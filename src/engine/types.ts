@@ -3,6 +3,9 @@
 // Primer borrador: 2026-12-21. Versión de formato 2: 2026-12-21 (generación de
 // mapas, Jugador.inicio, API de hex/aleatorio/niebla). Revisión de la etapa 2
 // (2026-12-21, formato sigue en 2): DefTerreno.aspecto y ApiHex.pixelAHex.
+// Versión de formato 3: 2026-12-21 (etapa 3, turnos y ciudades): vida de los
+// asentamientos, eventos nuevos, previsión con fuerzas, reglas de economía y
+// combate, ApiRendimiento (src/engine/rendimiento.ts).
 // Explicación completa y historial en docs/contratos.md.
 //
 // Este archivo SOLO declara tipos: no tiene lógica ni imports (sin DOM ni Three).
@@ -140,7 +143,7 @@ export interface Punto2D {
 
 export interface EstadoJuego {
   /**
-   * Versión del formato de guardado (actual: 2). Sube SOLO cuando cambia la
+   * Versión del formato de guardado (actual: 3). Sube SOLO cuando cambia la
    * forma de EstadoJuego (lo que se guarda). Cambios en DatosJuego o en las
    * firmas de funciones no la suben (para los datos está versionDatos).
    */
@@ -254,6 +257,11 @@ export interface AsentamientoLibre {
   id: IdAsentamiento;
   nombre: string;
   poblacion: number;
+  /**
+   * Nuevo en formato 3. Nace en reglas.vidaAsentamiento; baja al atacarlo y en 0
+   * lo captura el atacante cuerpo a cuerpo. Se cura al cerrar cada ronda.
+   */
+  vida: number;
 }
 
 export interface Ciudad {
@@ -276,9 +284,13 @@ export interface Ciudad {
   especializacion: Especializacion | null;
   /** Etapas del Proyecto Horizonte construidas aquí (solo en Academias). */
   etapasHorizonte: number;
-  /** Defensa de la ciudad; en 0 se puede capturar. */
+  /** Vida de la ciudad (máximo: vidaMaxCiudad de rendimiento.ts). En 0 se puede capturar. */
   vida: number;
-  /** Compras hechas este turno en esta ciudad (para el límite por turno). */
+  /**
+   * Compras hechas este turno en esta ciudad (límite: reglas.comprasPorCiudadPorTurno).
+   * Cuentan unidades y edificios; las mejoras solo si reglas.mejorasCuentanComoCompra.
+   * Vuelve a 0 al cerrar el turno del dueño.
+   */
   comprasEsteTurno: number;
 }
 
@@ -290,9 +302,9 @@ export interface Unidad {
   posicion: Hex;
   /** 0..reglas.vidaUnidad. */
   vida: number;
-  /** Puntos de movimiento que le quedan este turno. */
+  /** Puntos de movimiento que le quedan este turno (vuelve a DefUnidad.movimiento al cerrar el turno del dueño). */
   movimientosRestantes: number;
-  /** Ya atacó o fundó este turno. */
+  /** Ya atacó este turno (atacar también deja movimientosRestantes en 0). */
   haActuado: boolean;
   experiencia: number;
   /** 0 = recluta. Sube con experiencia (reglas.experienciaPorRango). */
@@ -368,7 +380,10 @@ export interface ConfigPartida {
   /** Entero 0..2^32-1. Misma semilla + mismas acciones = misma partida. */
   semilla: number;
   tamano: TamanoMapa;
-  /** El primero suele ser el humano. Largo = 1 + reglasPorTamano[tamano].rivales. */
+  /**
+   * El primero suele ser el humano. Largo entre 1 y 1 + reglasPorTamano[tamano].rivales
+   * (desde la etapa 3 se permite jugar con menos rivales, o solo: partida de 1 jugador).
+   */
   jugadores: ConfigJugador[];
   /** Dificultad de todos los rivales. */
   dificultad: Dificultad;
@@ -502,7 +517,11 @@ export interface EventoBase {
 /** Eventos para avisos, resumen de rivales y crónica. Ampliable. */
 export type Evento = EventoBase &
   (
-    | { tipo: 'turno-iniciado'; ingreso: Rendimiento }
+    // Formato 3: 'turno-iniciado' ya no lleva el ingreso; los ingresos van en 'ingresos'.
+    | { tipo: 'turno-iniciado' }
+    | { tipo: 'ingresos'; ingreso: Rendimiento }
+    | { tipo: 'unidad-movida'; unidad: IdUnidad; camino: Hex[] }
+    | { tipo: 'ciudad-especializada'; ciudad: IdCiudad; especializacion: Especializacion }
     | { tipo: 'ciudad-fundada'; ciudad: IdCiudad }
     | { tipo: 'ciudad-crecio'; ciudad: IdCiudad; poblacion: number }
     | { tipo: 'ciudad-subio-nivel'; ciudad: IdCiudad; nivel: number; puedeEspecializar: boolean }
@@ -532,6 +551,9 @@ export interface PrevisionCombatePosible {
   posible: true;
   /** Qué hay en la casilla objetivo. */
   objetivo: { clase: 'unidad'; unidad: IdUnidad } | { clase: 'ciudad'; ciudad: IdCiudad } | { clase: 'asentamiento'; asentamiento: IdAsentamiento };
+  /** Fuerzas ya con todos los bonos (rango, heridas, terreno…), redondeadas a 1 decimal. Nuevo en formato 3. */
+  fuerzaAtacante: number;
+  fuerzaDefensor: number;
   danoHecho: number;
   danoRecibido: number;
   vidaFinalAtacante: number;
@@ -541,6 +563,8 @@ export interface PrevisionCombatePosible {
   muereDefensor: boolean;
   /** Ataque a distancia: el atacante no recibe daño. */
   aDistancia: boolean;
+  /** El atacante entra a la casilla objetivo tras ganar (cuerpo a cuerpo). Nuevo en formato 3. */
+  atacanteAvanza: boolean;
 }
 export type PrevisionCombate = PrevisionCombatePosible | { posible: false; motivo: string };
 
@@ -600,7 +624,7 @@ export interface Motor {
   /** El consejero: hasta 3 tecnologías investigables, de mayor a menor puntaje. */
   sugerirInvestigacion(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): SugerenciaInvestigacion[];
   progresoVictorias(estado: SoloLectura<EstadoJuego>): ProgresoVictorias;
-  /** Puntos de Puntuación del jugador ahora mismo (para crónica, panel y simulador). */
+  /** Puntos de Puntuación del jugador ahora mismo (crónica, panel, simulador y final al límite). Desde la etapa 3. */
   puntos(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): number;
 }
 
@@ -756,7 +780,7 @@ export interface DefUnidad {
   clase: ClaseUnidad;
   era: Era;
   costoOro: number;
-  /** Fuerza cuerpo a cuerpo y de defensa (0 para civiles). */
+  /** Fuerza cuerpo a cuerpo y de defensa. ≥ 1 en todas las del MVP (colono y explorador atacan con fuerza baja). */
   fuerza: number;
   /** Solo clase 'distancia' (y barcos que disparan). */
   fuerzaDistancia?: number;
@@ -939,10 +963,57 @@ export interface ReglasGeneracion {
   intentosGeneracion: number;
 }
 
+/** Números del combate determinista (fórmula en docs/contratos.md → "Combate"). */
+export interface ReglasCombate {
+  /** Daño cuando las dos fuerzas son iguales (ej. 30). */
+  danoBase: number;
+  /** Diferencia de fuerza que duplica el daño hecho y lo divide entre 2 el recibido (ej. 25). */
+  escala: number;
+  /** 0..1. Cuánto baja la fuerza con la vida: fuerza × (1 − penalizacion × (1 − vida/vidaMax)). 0 = no baja. */
+  penalizacionHeridas: number;
+  /** % de fuerza que suma cada rango (ej. 10 → rango 2 = +20 %). */
+  bonoPorRango: number;
+  /** Fuerza de una ciudad: base + porPoblacion × población + efectos 'defensa-ciudad'. */
+  fuerzaCiudadBase: number;
+  fuerzaCiudadPorPoblacion: number;
+  /** Fuerza de un asentamiento libre al defenderse. */
+  fuerzaAsentamiento: number;
+  /** Experiencia que gana quien ataca, y el defensor que sobrevive. */
+  experienciaAtacar: number;
+  experienciaDefender: number;
+  /** Vida con que queda una ciudad o asentamiento recién capturado, como fracción de su máximo (ej. 0.5). */
+  fraccionVidaTrasCaptura: number;
+}
+
 /** Números de reglas (los ajusta datos-pueblos; el motor no los escribe a mano). */
 export interface ReglasGenerales {
   vidaUnidad: number;
   vidaCiudadBase: number;
+  /** Oro y cultura con que empieza cada jugador (nuevo en etapa 3). */
+  oroInicial: number;
+  culturaInicial: number;
+  /** Lo que suma un río a la casilla (decisión de Samir: { comida: 1 }). */
+  rendimientoRio: RendimientoParcial;
+  /** Lo que da cada ciudad por existir, aparte de sus casillas. */
+  rendimientoCiudadBase: RendimientoParcial;
+  /** Lo que da cada habitante, aparte de la casilla que trabaja. */
+  rendimientoPorHabitante: RendimientoParcial;
+  /** Población con que nace una ciudad fundada por un colono. */
+  poblacionInicialCiudad: number;
+  /** Distancia hex mínima entre la casilla de una ciudad nueva y cualquier ciudad o asentamiento libre. */
+  distanciaMinimaCiudades: number;
+  /** Distancia hex máxima de una unidad propia al asentamiento para sumarlo por cultura u oro. */
+  distanciaSumarAsentamiento: number;
+  /** Vida con que nace cada asentamiento libre (su máximo). */
+  vidaAsentamiento: number;
+  /** Una ciudad ve hasta radioTerritorio + visionCiudad. */
+  visionCiudad: number;
+  /** Vida que se recupera al cerrar el turno (unidad que no se movió ni actuó; ciudad y asentamiento siempre). */
+  curacion: { unidad: number; unidadEnTerritorio: number; ciudad: number; asentamiento: number };
+  /** true = la unidad comprada puede moverse el mismo turno; false = llega con 0 de movimiento. */
+  unidadCompradaPuedeActuar: boolean;
+  /** true = comprar una mejora gasta una compra de la ciudad dueña de la casilla. */
+  mejorasCuentanComoCompra: boolean;
   /** Umbral de población para cada nivel: índice = nivel. */
   poblacionPorNivel: number[];
   /** Comida para crecer: base + porPoblacion × población actual. */
@@ -957,7 +1028,8 @@ export interface ReglasGenerales {
   costoSumarAsentamiento: Record<ViaSumarAsentamiento, number>;
   premiosVestigio: { oro: number; ciencia: number; unidad: IdTipoUnidad };
   experienciaPorRango: number[];
-  combate: { danoBase: number; escala: number };
+  /** Números de la fórmula de combate (docs/contratos.md, "Combate"). */
+  combate: ReglasCombate;
   horizonte: { tecnologiaRequerida: IdTecnologia; costoOroPorEtapa: number[] };
   puntos: {
     porPoblacion: number;
@@ -1056,4 +1128,60 @@ export interface ApiNiebla {
   nieblaInicial(dim: DimensionesMapa, inicio: Hex, radio: number): EstadoNiebla[];
   /** Qué ve `jugador` en `lugar` ahora (0 si el lugar cae fuera del mapa o el jugador no existe). */
   nivelNiebla(estado: SoloLectura<EstadoJuego>, jugador: IdJugador, lugar: Lugar): EstadoNiebla;
+}
+
+/** Lo que rinde una ciudad en un turno, con su desglose (para el motor y la tarjeta de ciudad). */
+export interface RendimientoCiudad {
+  /** Lo que entra al cerrar el turno del dueño: ya con porcentajes y redondeado (enteros ≥ 0). */
+  total: Rendimiento;
+  /** Casillas que trabaja: el centro primero y luego `poblacion` casillas elegidas solas (contratos.md). */
+  casillasTrabajadas: Hex[];
+  /** Comida que le falta para el próximo habitante (≥ 0). */
+  comidaFaltante: number;
+  /** Turnos para crecer con la comida de ahora; null si total.comida es 0. */
+  turnosParaCrecer: number | null;
+}
+
+/**
+ * Lo que exporta src/engine/rendimiento.ts (nuevo en la etapa 3). Funciones puras de
+ * solo lectura: las usa el motor al cerrar el turno y la UI para las tarjetas, así la
+ * tarjeta muestra exactamente lo que el motor cobrará.
+ */
+export interface ApiRendimiento {
+  /** Efectos de alcance jugador: ventaja del pueblo + `desbloquea.efectos` de sus tecnologías conocidas, en ese orden. */
+  efectosDeJugador(datos: SoloLectura<DatosJuego>, jugador: SoloLectura<Jugador>): SoloLectura<Efecto>[];
+  /** Efectos de alcance ciudad: sus edificios (en orden de `edificios`) + su especialización en los niveles ya alcanzados. */
+  efectosDeCiudad(datos: SoloLectura<DatosJuego>, ciudad: SoloLectura<Ciudad>): SoloLectura<Efecto>[];
+  /**
+   * Rendimiento de una casilla = terreno + recurso (solo si la casilla tiene la mejora
+   * de ese recurso) + mejora + río (reglas.rendimientoRio) + efectos 'rendimiento-terreno'
+   * y 'rendimiento-recurso' del jugador y de la ciudad. Sin porcentajes (van por ciudad).
+   * Con jugador null y sin efectosCiudad: solo lo del mapa. Cada número ≥ 0.
+   */
+  rendimientoCasilla(
+    datos: SoloLectura<DatosJuego>,
+    casilla: SoloLectura<Casilla>,
+    jugador?: SoloLectura<Jugador> | null,
+    efectosCiudad?: readonly SoloLectura<Efecto>[],
+  ): Rendimiento;
+  /** Rinde la ciudad `ciudad` ahora mismo (Error si no existe). */
+  rendimientoCiudad(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, ciudad: IdCiudad): RendimientoCiudad;
+  /** Suma de `total` de todas sus ciudades (lo que irá a ultimoIngreso). */
+  ingresoJugador(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, jugador: IdJugador): Rendimiento;
+  /** Vida máxima de la ciudad (reglas.vidaCiudadBase en el MVP). */
+  vidaMaxCiudad(datos: SoloLectura<DatosJuego>, ciudad: SoloLectura<Ciudad>): number;
+  /**
+   * Oro que cuesta ahora una compra para `jugador` en `ciudad`, con los descuentos
+   * 'descuento-compra' del jugador y de la ciudad (suma de %, tope 90 %), redondeado.
+   * `ciudad` null para mejoras en casillas sin ciudad dueña (no pasa en el MVP).
+   * null si el id no existe en los datos.
+   */
+  costoCompra(
+    datos: SoloLectura<DatosJuego>,
+    estado: SoloLectura<EstadoJuego>,
+    jugador: IdJugador,
+    ciudad: IdCiudad | null,
+    que: 'unidad' | 'edificio' | 'mejora',
+    id: string,
+  ): number | null;
 }

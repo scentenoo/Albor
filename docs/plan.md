@@ -83,12 +83,16 @@ Contrato (21 dic, formato sigue en 2): `DefTerreno.aspecto`, `ApiHex.pixelAHex` 
 
 ## Etapa 3 — Turnos y ciudades (25 ene – 14 feb 2027) [ ]
 
+Contrato **formato 3** (21 dic): sección "Turnos y ciudades" de `docs/contratos.md` y `ApiRendimiento`
+en `types.ts`. Las reglas marcadas **(P-1…P-15)** las decidió Samir el 21 dic (ver "Decisiones tomadas").
+
 | Orden | Quién | Qué |
 | --- | --- | --- |
-| 1 | M ‖ D | M: `aplicarAccion`/`accionesValidas` para mover, atacar (`preverCombate`), fundar, comprar unidad/edificio/mejora, expandir frontera, especializar, terminar turno; ingresos, crecimiento, niveles, radio 1→2→3, vestigios, asentamientos libres. D: `unidades.json`, `edificios.json`, `especializaciones.json` (Forja y Academia) y la **era de las Aldeas del tronco** (4 tecnologías) |
+| 1 | M ‖ D | **D:** campos nuevos de `reglas.json` (`oroInicial`, `culturaInicial`, `rendimientoRio: {comida: 1}`, ciudad base, por habitante, distancias, curación, `combate` completo, dos sí/no), `unidades.json` (colono, explorador, guerrero, arquero), `edificios.json` (4 de aldea), `especializaciones.json` (forja, academia; niveles 3/5/7), `tecnologias` del tronco de las Aldeas (4) y `eras`, plantilla con `tecnologiaInicial` y `unidadesIniciales: ["colono", "guerrero"]`; `index.ts` arma todo. **M (en este orden):** (a) `VERSION_FORMATO = 3`, `vida` en asentamientos, 1..1+rivales jugadores, oro/cultura inicial, unidades iniciales fuera de agua/montaña/vestigio/asentamiento con su visión; (b) `rendimiento.ts` (`ApiRendimiento`); (c) recalcular niebla; (d) `terminar-turno` con el cierre exacto, `RegistroTurno`, `puntos` y fin al límite; (e) `mover-unidad` + vestigios; (f) `fundar-ciudad` y territorio; (g) compras; (h) `expandir-frontera`, `especializar`, `sumar-asentamiento`; (i) combate (`preverCombate` + `atacar`); (j) `accionesValidas` |
 | 2 | M | Acción `investigar` mínima: barra de ciencia y desbloqueos (sin aparición, inspiración ni consejero) |
-| 3 | UI | Línea de oro/ciencia/cultura, tarjetas de ciudad y unidad, botón grande de terminar turno, previsión de combate antes de atacar, lista simple de investigación |
-| 4 | P | Pruebas: previsto = ocurrido, crecimiento, especialización a nivel 3, compras, determinismo con acciones repetidas, el estado no se muta |
+| 2 | P (tras 1a–1d) | Ajustar `datos.test.ts` (esquema de reglas nuevas, unidades, edificios, especializaciones, `desbloquea` = `requiereTecnologia`, efectos válidos en ciudad) y `mapa.test.ts` (formato 3, partida de 1 jugador); `rendimiento.ts` en la lista de imports permitidos de `src/ui` |
+| 3 | UI | Línea de oro/ciencia/cultura con "+N", tarjetas de ciudad (`rendimientoCiudad`) y unidad, casillas resaltadas desde `accionesValidas`, previsión de combate antes de atacar, avisos con los eventos, botón grande de terminar turno, lista simple de investigación; config de 1 jugador con `victoriasActivas: ['puntuacion']` |
+| 4 | P | Pruebas: previsto = ocurrido, `accionesValidas` ⇔ `aplicarAccion`, orden del cierre, crecimiento y niveles, especialización a nivel 3, compras y su límite, vestigios, río +1, niebla al mover, fin al límite (40 turnos en pequeño), determinismo con acciones repetidas (incluida una partida al azar con semilla), el estado no se muta, sin `Math.exp/pow/log` en el motor |
 
 **Árbol mínimo ya aquí:** sí. Comprar unidades y edificios depende de `requiereTecnologia`, y la ciencia
 es uno de los 3 números globales; si no hay nada que investigar, ese número no sirve hasta marzo.
@@ -156,6 +160,7 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | Hosting | **Render, Static Site** `albor` (https://albor-lkgj.onrender.com), repo privado de GitHub, auto-deploy en push a `main`, `NODE_VERSION=24` |
 | Montaña | **Transitable** (21 dic): cuesta 3 de movimiento, +50 % defensa, +2 de vista. Pantano: 3 de movimiento, −10 % defensa. Números de generación del mapa aprobados como los dejó datos-pueblos |
 | Ríos | **+1 de comida** a la casilla por donde pasa (21 dic). Entra en la etapa 3 con `rendimientoCasilla` del motor; el número va en los datos (reglas), no escrito en el código |
+| Reglas de la etapa 3 | Samir (21 dic) aceptó P-1…P-15 (`docs/contratos.md`, "Turnos y ciudades"): casillas trabajadas solas, sin consumo de comida, 1 unidad por casilla, unidad comprada sin mover, sin mantenimiento, heridas hasta −50 %, curación 10/20, a distancia no captura, cuerpo a cuerpo avanza y captura, 1 compra por ciudad y turno, cambiar investigación no pierde ciencia, siempre un paso más, atacar gasta el movimiento, colono + guerrero al inicio. Cambios: **se funda también en montaña**; **colono y explorador atacan** con fuerza baja. Ingresos al cerrar el turno de cada jugador; P-11 (sumar con una unidad al lado) la eligió el integrador |
 | Niebla | **Azul pizarra oscuro** (`?niebla=1`, por defecto), elegida por Samir el 21 dic; las variantes 2 y 3 quedan solo para comparar. Bandera simple por ahora: se rediseña en la etapa 4 con los pueblos |
 
 ## Riesgos abiertos
