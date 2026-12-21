@@ -1,0 +1,358 @@
+// Controlador de la partida en pantalla: convierte toques en acciones del motor y, cada vez que
+// el estado cambia, vuelve a dibujar el mapa, la línea de recursos, la tarjeta y los avisos.
+//
+// Qué hace un toque en el mapa (en este orden):
+//  1. Con una unidad propia elegida: casilla clara → moverse; casilla roja → previsión de combate.
+//  2. Casilla con unidad propia → tarjeta de la unidad (otro toque ahí: la ciudad, si hay).
+//  3. Casilla con ciudad propia → tarjeta de la ciudad.
+//  4. Cualquier otra casilla vista → tarjeta de la casilla. Niebla 0 o fuera del mapa → cierra.
+import { Vector3 } from 'three';
+import { igualHex, indiceDeHex } from '../engine/hex.ts';
+import type { Accion, EstadoJuego, Evento, IdCiudad, IdUnidad, SoloLectura } from '../engine/types.ts';
+import type { Escena } from '../render/escena.ts';
+import { jugadorPantalla } from '../render/jugadorPantalla.ts';
+import type { MapaDibujado } from '../render/mapa3d.ts';
+import { crearAvisos } from './avisos.ts';
+import { crearBotonTurno } from './botonTurno.ts';
+import { contenidoCasilla, contenidoCiudad, contenidoPrevision, contenidoUnidad, opcionesUnidad, type Contexto } from './contenidos.ts';
+import { crearEtiquetas } from './etiquetas.ts';
+import { crearPantallaFin } from './fin.ts';
+import { crearPantallaInvestigacion } from './investigacion.ts';
+import { alCambiar, enviar, motor, nuevaPartida, partidaActual, sortearSemilla } from './partida.ts';
+import { crearLineaRecursos } from './recursos.ts';
+import { crearTarjeta } from './tarjeta.ts';
+import { textoEvento } from './textos.ts';
+
+/** Qué está elegido ahora (unión discriminada por `tipo`, como en las acciones). */
+type Seleccion =
+  | { tipo: 'casilla'; indice: number }
+  | { tipo: 'unidad'; id: IdUnidad }
+  | { tipo: 'ciudad'; id: IdCiudad }
+  | { tipo: 'prevision'; unidad: IdUnidad; indice: number };
+
+export interface Juego {
+  /** Llamar después de cada dibujo: mueve la tarjeta y los letreros con la cámara. */
+  despuesDeDibujar(): void;
+  /** Toque simple en el mapa, en píxeles del canvas. */
+  tocar(x: number, y: number): void;
+}
+
+export function crearJuego(capa: HTMLElement, esc: Escena, mapa: MapaDibujado, params: URLSearchParams): Juego {
+  const datos = motor.datos;
+  let estado: SoloLectura<EstadoJuego> = partidaActual(); // copia de lectura de la partida actual
+  let yo = jugadorPantalla(estado).id;
+  let validas: readonly Accion[] = motor.accionesValidas(estado, yo);
+  let sel: Seleccion | null = null;
+  let reiniciando = false;
+
+  const etiquetas = crearEtiquetas(capa);
+  const recursos = crearLineaRecursos(capa, datos, () => {
+    cerrarTarjeta();
+    investigacion.abrir();
+  });
+  const botonTurno = crearBotonTurno(capa, terminarTurno, siguienteUnidad);
+  const tarjeta = crearTarjeta(capa, () => {
+    sel = null;
+    mapa.seleccionar(null);
+    mapa.resaltar(null);
+  });
+  const avisos = crearAvisos(capa);
+  const investigacion = crearPantallaInvestigacion(capa, {
+    datos,
+    estado: () => estado,
+    yo: () => yo,
+    validas: () => validas,
+    hacer,
+  });
+  const fin = crearPantallaFin(capa, motor, () => {
+    fin.cerrar();
+    reiniciando = true;
+    nuevaPartida(params, sortearSemilla());
+  });
+
+  function contexto(): Contexto {
+    return { datos, estado, yo, validas, hacer };
+  }
+
+  /** Manda la acción; si el motor la rechaza, el motivo va a un aviso. Devuelve si se hizo. */
+  function hacer(accion: Accion): boolean {
+    const r = enviar(accion); // si sale bien, el oyente de abajo ya redibujó todo
+    if (!r.ok) {
+      avisos.urgente(r.motivo);
+      return false;
+    }
+    // Después de algunas acciones conviene elegir otra cosa.
+    if (accion.tipo === 'fundar-ciudad') {
+      const nueva = r.eventos.find((e) => e.tipo === 'ciudad-fundada');
+      sel = nueva !== undefined && nueva.tipo === 'ciudad-fundada' ? { tipo: 'ciudad', id: nueva.ciudad } : null;
+    } else if (accion.tipo === 'atacar') {
+      sel = estado.unidades[accion.unidad] !== undefined ? { tipo: 'unidad', id: accion.unidad } : null;
+    } else if (accion.tipo === 'sumar-asentamiento') {
+      const suma = r.eventos.find((e) => e.tipo === 'asentamiento-sumado');
+      sel = suma !== undefined && suma.tipo === 'asentamiento-sumado' ? { tipo: 'ciudad', id: suma.ciudad } : sel;
+    } else if (accion.tipo === 'investigar') {
+      investigacion.cerrar();
+    }
+    refrescarSeleccion();
+    return true;
+  }
+
+  // --- Cuando cambia el estado ---------------------------------------------------------------
+
+  function alCambiarEstado(nuevo: SoloLectura<EstadoJuego>, eventos: readonly SoloLectura<Evento>[]): void {
+    const anterior = estado;
+    estado = nuevo;
+    yo = jugadorPantalla(estado).id;
+    validas = motor.accionesValidas(estado, yo);
+    if (reiniciando) {
+      reiniciando = false;
+      sel = null;
+      avisos.limpiar();
+      mapa.reiniciar(estado);
+      esc.camara.configurar(mapa.limites(), mapa.centroInicio());
+      bienvenida();
+    } else {
+      mapa.actualizar(estado);
+    }
+    refrescarPantalla();
+    for (const ev of eventos) {
+      const t = textoEvento(datos, anterior, estado, ev, yo);
+      if (t !== null) avisos.agregar(t.texto, t.tono);
+    }
+    if (eventos.some((e) => e.tipo === 'turno-iniciado')) pedirInvestigacion();
+    if (eventos.some((e) => e.tipo === 'partida-terminada')) {
+      cerrarTarjeta();
+      investigacion.cerrar();
+      avisos.limpiar(); // el final se lee solo, sin avisos encima
+      fin.mostrar(estado, yo);
+    }
+  }
+
+  /** Todo lo que se dibuja fuera del 3D: recursos, botón, letreros, tarjeta, investigación. */
+  function refrescarPantalla(): void {
+    const j = estado.jugadores[yo];
+    if (j !== undefined) recursos.actualizar(j, estado.turno, estado.limiteTurnos);
+    const terminada = estado.final.estado === 'terminada';
+    botonTurno.actualizar(pendientes().length, estado.jugadorActivo === yo, terminada);
+    const m = estado.mundos[mapa.mundo];
+    etiquetas.poner(
+      Object.values(estado.ciudades)
+        .filter((c) => c.mundo === mapa.mundo)
+        .flatMap((c) => {
+          const i = m === undefined ? null : indiceDeHex(m, c.posicion);
+          if (i === null || (m?.niebla[yo]?.[i] ?? 0) !== 2) return [];
+          return [{ indice: i, texto: `${c.nombre} · ${c.poblacion}`, propio: c.dueno === yo }];
+        }),
+    );
+    refrescarSeleccion();
+    investigacion.refrescar();
+    esc.pedirDibujo();
+  }
+
+  function pedirInvestigacion(): void {
+    const j = estado.jugadores[yo];
+    if (j !== undefined && j.investigacionActual === null && validas.some((a) => a.tipo === 'investigar')) {
+      avisos.agregar('Elige qué investigar: toca la ciencia, arriba', 'info');
+    }
+  }
+
+  function bienvenida(): void {
+    avisos.agregar(`Turno 1 de ${estado.limiteTurnos}. Toca tu colono y funda tu primera ciudad`, 'info');
+    pedirInvestigacion();
+  }
+
+  // --- Selección y tarjeta -------------------------------------------------------------------
+
+  function indiceDe(h: { q: number; r: number }): number | null {
+    const m = estado.mundos[mapa.mundo];
+    return m === undefined ? null : indiceDeHex(m, h);
+  }
+
+  function nieblaEn(i: number): 0 | 1 | 2 {
+    return estado.mundos[mapa.mundo]?.niebla[yo]?.[i] ?? 0;
+  }
+
+  /** Casilla donde va la tarjeta y el anillo de la selección actual. */
+  let indiceTarjeta: number | null = null;
+
+  function cerrarTarjeta(): void {
+    sel = null;
+    tarjeta.cerrar();
+    mapa.seleccionar(null);
+    mapa.resaltar(null);
+    indiceTarjeta = null;
+  }
+
+  /** Arma la tarjeta y los resaltes de la selección actual con el estado de ahora. */
+  function refrescarSeleccion(): void {
+    const ctx = contexto();
+    const s = sel;
+    if (s === null) {
+      cerrarTarjeta();
+      return;
+    }
+    switch (s.tipo) {
+      case 'unidad': {
+        const u = estado.unidades[s.id];
+        const i = u === undefined ? null : indiceDe(u.posicion);
+        if (u === undefined || i === null || nieblaEn(i) !== 2) return cerrarTarjeta();
+        const op = u.dueno === yo ? opcionesUnidad(ctx, u) : { mover: [], atacar: [] };
+        mostrarEn(i, contenidoUnidad(ctx, u), { mover: op.mover, atacar: op.atacar, trabajadas: [] });
+        return;
+      }
+      case 'ciudad': {
+        const c = estado.ciudades[s.id];
+        const i = c === undefined ? null : indiceDe(c.posicion);
+        if (c === undefined || i === null || nieblaEn(i) !== 2) return cerrarTarjeta();
+        const { nodos, trabajadas } = contenidoCiudad(ctx, c);
+        const idx = trabajadas.map((h) => indiceDe(h)).filter((x): x is number => x !== null && x !== i);
+        mostrarEn(i, nodos, { mover: [], atacar: [], trabajadas: idx });
+        return;
+      }
+      case 'casilla': {
+        const n = nieblaEn(s.indice);
+        if (n === 0) return cerrarTarjeta();
+        mostrarEn(s.indice, contenidoCasilla(ctx, mapa.mundo, s.indice, n), null);
+        return;
+      }
+      case 'prevision': {
+        const u = estado.unidades[s.unidad];
+        const m = estado.mundos[mapa.mundo];
+        const objetivo = m?.casillas[s.indice]?.hex;
+        if (u === undefined || objetivo === undefined) return cerrarTarjeta();
+        const p = motor.preverCombate(estado, s.unidad, objetivo);
+        if (!p.posible) {
+          avisos.urgente(p.motivo);
+          sel = { tipo: 'unidad', id: s.unidad };
+          return refrescarSeleccion();
+        }
+        const accion: Accion = { tipo: 'atacar', jugador: yo, unidad: s.unidad, objetivo: { q: objetivo.q, r: objetivo.r } };
+        const nodos = contenidoPrevision(
+          ctx,
+          u,
+          p,
+          () => {
+            hacer(accion);
+          },
+          () => {
+            sel = { tipo: 'unidad', id: s.unidad };
+            refrescarSeleccion();
+          },
+        );
+        mostrarEn(s.indice, nodos, { mover: [], atacar: [s.indice], trabajadas: [] });
+        return;
+      }
+    }
+  }
+
+  function mostrarEn(indice: number, nodos: Node[], resaltes: Parameters<MapaDibujado['resaltar']>[0]): void {
+    indiceTarjeta = indice;
+    tarjeta.mostrar(nodos);
+    mapa.seleccionar(indice);
+    mapa.resaltar(resaltes);
+    colocarTarjeta();
+  }
+
+  const punto = new Vector3();
+  function colocarTarjeta(): void {
+    if (indiceTarjeta === null || !tarjeta.abierta()) return;
+    punto.copy(mapa.puntoSobre(indiceTarjeta)).project(esc.camara.camara); // a coordenadas -1..1
+    const { ancho, alto } = esc.tamano();
+    tarjeta.colocar(((punto.x + 1) / 2) * ancho, ((1 - punto.y) / 2) * alto);
+  }
+
+  // --- Toques --------------------------------------------------------------------------------
+
+  function tocar(x: number, y: number): void {
+    const i = mapa.casillaEn(x, y);
+    if (i === null || nieblaEn(i) === 0) return cerrarTarjeta();
+    const m = estado.mundos[mapa.mundo];
+    const casilla = m?.casillas[i];
+    if (m === undefined || casilla === undefined) return cerrarTarjeta();
+
+    // 1. Unidad propia elegida: mover o atacar según lo que el motor dice que se puede.
+    const elegida = sel?.tipo === 'unidad' || sel?.tipo === 'prevision' ? estado.unidades[sel.tipo === 'unidad' ? sel.id : sel.unidad] : undefined;
+    if (elegida !== undefined && elegida.dueno === yo) {
+      const op = opcionesUnidad(contexto(), elegida);
+      if (op.atacar.includes(i)) {
+        sel = { tipo: 'prevision', unidad: elegida.id, indice: i };
+        return refrescarSeleccion();
+      }
+      if (op.mover.includes(i)) {
+        hacer({ tipo: 'mover-unidad', jugador: yo, unidad: elegida.id, destino: { q: casilla.hex.q, r: casilla.hex.r } });
+        return;
+      }
+    }
+
+    const visible = nieblaEn(i) === 2;
+    const unidad = visible ? Object.values(estado.unidades).find((u) => u.mundo === mapa.mundo && igualHex(u.posicion, casilla.hex)) : undefined;
+    const ciudad = visible ? Object.values(estado.ciudades).find((c) => c.mundo === mapa.mundo && igualHex(c.posicion, casilla.hex)) : undefined;
+
+    // 2. Unidad propia (un segundo toque en la misma casilla pasa a la ciudad o a la casilla).
+    if (unidad !== undefined && unidad.dueno === yo && !(sel?.tipo === 'unidad' && sel.id === unidad.id)) {
+      sel = { tipo: 'unidad', id: unidad.id };
+    } else if (ciudad !== undefined && ciudad.dueno === yo && !(sel?.tipo === 'ciudad' && sel.id === ciudad.id)) {
+      // 3. Ciudad propia.
+      sel = { tipo: 'ciudad', id: ciudad.id };
+    } else if (sel?.tipo === 'casilla' && sel.indice === i) {
+      // Tocar de nuevo la misma casilla: cierra (o vuelve a la unidad si hay).
+      sel = unidad !== undefined && unidad.dueno === yo ? { tipo: 'unidad', id: unidad.id } : null;
+    } else {
+      // 4. Casilla (muestra también lo ajeno: asentamiento, unidad o ciudad de otro).
+      sel = { tipo: 'casilla', indice: i };
+    }
+    refrescarSeleccion();
+  }
+
+  // --- Turno ---------------------------------------------------------------------------------
+
+  /** Unidades propias que aún pueden moverse, atacar o fundar (según accionesValidas). */
+  function pendientes(): IdUnidad[] {
+    const ids: IdUnidad[] = [];
+    for (const a of validas) {
+      if ((a.tipo === 'mover-unidad' || a.tipo === 'atacar' || a.tipo === 'fundar-ciudad') && !ids.includes(a.unidad)) ids.push(a.unidad);
+    }
+    // Mismo orden que el motor (por número de id).
+    return ids.sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  }
+
+  function siguienteUnidad(): void {
+    const lista = pendientes();
+    if (lista.length === 0) return;
+    const actual = sel?.tipo === 'unidad' ? lista.indexOf(sel.id) : -1;
+    const id = lista[(actual + 1) % lista.length]!;
+    const u = estado.unidades[id];
+    if (u === undefined) return;
+    sel = { tipo: 'unidad', id };
+    const i = indiceDe(u.posicion);
+    if (i !== null) {
+      const c = mapa.centroDe(i);
+      esc.camara.centrar(c.x, c.z);
+    }
+    refrescarSeleccion();
+  }
+
+  function terminarTurno(): void {
+    if (estado.final.estado === 'terminada') {
+      fin.mostrar(estado, yo);
+      return;
+    }
+    cerrarTarjeta();
+    hacer({ tipo: 'terminar-turno', jugador: yo });
+  }
+
+  // --- Arranque ------------------------------------------------------------------------------
+
+  alCambiar(alCambiarEstado);
+  refrescarPantalla();
+  bienvenida();
+
+  return {
+    tocar,
+    despuesDeDibujar() {
+      colocarTarjeta();
+      const { ancho, alto } = esc.tamano();
+      etiquetas.colocar(esc.camara.camara, ancho, alto, (i) => mapa.puntoSobre(i, 1.05));
+    },
+  };
+}

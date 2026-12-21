@@ -316,6 +316,8 @@ Donde la regla es un número o un sí/no, va en `reglas`.
   territorio (`ciudadDuena === ciudad.id`, sin el centro) elegidas solas: mayor suma
   comida+oro+ciencia+cultura, si empatan mayor comida, si empatan la primera en `hexesEnRadio(centro, 3)`.
   Si hay menos casillas que habitantes, el resto no trabaja casilla (igual da `rendimientoPorHabitante`).
+- **`turnosParaCrecer`:** `null` si `total.comida === 0`; si no, `max(1, techo(comidaFaltante / total.comida))`
+  (con enteros: `floor((a + b − 1) / b)`). Nunca es 0: aunque ya sobre comida, crece al cerrar el turno.
 - **Total de la ciudad:** Σ casillas trabajadas + `reglas.rendimientoCiudadBase` +
   `poblacion × reglas.rendimientoPorHabitante` + `rendimiento` de cada edificio + efectos
   `rendimiento-ciudad`; luego, por cada recurso, `× (100 + Σ porcentajes) / 100` y `redondear`, mínimo 0.
@@ -357,8 +359,9 @@ y turno. Si es `'en-curso'`, gana quien tenga más `puntos` (empate: el primero 
 - En la etapa 3 el motor **no** revisa victorias Dominio ni Ciencia (etapa 5): con 1 jugador, Dominio
   sería instantáneo. La config de la etapa 3 en la UI usa `victoriasActivas: ['puntuacion']`.
 - `RegistroTurno.porJugador[X]`: `ciencia/oro/cultura` = `ultimoIngreso`; `tesoro` = `oro`; `poblacion`,
-  `ciudades`, `tecnologias`, `territorio` (casillas con dueño X), `puntos`; `fuerzaMilitar` = Σ
-  `fuerza × vida / vidaUnidad` de sus unidades que no son `civil` ni `exploracion`.
+  `ciudades`, `tecnologias`, `territorio` (casillas con dueño X), `puntos`; `fuerzaMilitar` =
+  `redondear(S × 10) / 10` con S = Σ `fuerza × vida / vidaUnidad` de sus unidades que no son `civil` ni
+  `exploracion` (1 decimal, como las fuerzas de la previsión; se suma sin redondear y se redondea al final).
 - Eliminado: un jugador sin ciudades ni unidades pasa a `eliminado: true` (evento `jugador-eliminado`) y
   se salta en el orden. Si no queda nadie (no pasa en el MVP), fin como al límite.
 
@@ -370,13 +373,15 @@ pone un inicio por jugador; vestigios, asentamientos y ríos no cambian. Sin par
 `oro = reglas.oroInicial`, `cultura = reglas.culturaInicial`. Cada tipo de `unidadesIniciales`, en orden, va
 a la primera casilla de `hexesEnRadio(inicio, max(ancho, alto))` que esté en el mapa y sea: tierra
 transitable con `generacion.banda` `'llano'` o `'colina'` (**nunca agua ni montaña**), sin vestigio, sin
-asentamiento y sin otra unidad. La primera cae en el inicio. Llegan con movimiento completo, experiencia
+asentamiento, sin otra unidad y **que no sea una ciudad de otro jugador** (en `crearPartida` aún no hay
+ciudades; importa cuando la regla se usa para el premio de vestigio). La primera cae en el inicio. Llegan con movimiento completo, experiencia
 = efectos `experiencia-inicial` del jugador (con su rango). La niebla inicial = `nieblaInicial` + lo que ven
 esas unidades (paso 9 de la generación).
 
 ### Moverse (`mover-unidad`)
 - Válido si la unidad es del jugador, `!haActuado`, `movimientosRestantes > 0` y el destino se alcanza
-  **este turno** (no hay órdenes de varios turnos).
+  **este turno** (no hay órdenes de varios turnos). Mover a la casilla donde ya está → `ok: false`
+  ("La unidad ya está en esa casilla."); `accionesValidas` no la lista.
 - **Una unidad por casilla (P-3).** Se puede **pasar** por casillas con unidades propias, no terminar en ellas.
   No se entra (ni se pasa) a casillas con unidad o ciudad de otro jugador ni a asentamientos libres.
   Unidades no `naval` no entran al agua (`esAgua`); las `naval` solo al agua (etapa 4). Se puede entrar a
@@ -386,15 +391,18 @@ esas unidades (paso 9 de la generación).
 - **Camino (determinista):** búsqueda que guarda, por casilla, el mayor movimiento restante con que se
   llega. Se expande primero la casilla con más restante; si empatan, la de menor índice de casilla. Las
   vecinas en el orden de `vecinos`. Si dos caminos llegan con el mismo restante, queda el primero hallado.
-- **Al entrar** en cada casilla del camino (en orden, incluido el destino) se recoge el vestigio si hay.
-  Evento `unidad-movida` con `camino` (sin la casilla de salida, con el destino).
+- **Orden al moverse:** (1) la unidad queda ya en su **destino** con su restante nuevo; (2) evento
+  `unidad-movida` con `camino` (sin la casilla de salida, con el destino); (3) se recogen los vestigios de
+  las casillas del camino en orden (incluido el destino), un evento `vestigio-encontrado` por cada uno,
+  **después** de `unidad-movida`. Como la unidad ya está en el destino, un premio de unidad nunca cae encima.
 
 ### Vestigios
 Lo recoge cualquier unidad al entrar. `casilla.vestigio = null`; evento `vestigio-encontrado` con `premio`
 en español ("+30 de oro", "+20 de ciencia", "Un explorador se une"). `oro` → `jugador.oro +=
 premiosVestigio.oro`; `ciencia` → `progresoInvestigacion += premiosVestigio.ciencia` (se resuelve en el
 cierre); `unidad` → nueva unidad de `premiosVestigio.unidad` con 0 de movimiento en la casilla más cercana
-a la del vestigio, buscando en `hexesEnRadio(vestigio, 2)` con la regla de las unidades iniciales; si no hay
+a la del vestigio, buscando en `hexesEnRadio(vestigio, 2)` con la regla de las unidades iniciales (sin otra
+unidad, contando la que se movió, que ya está en su destino; nunca en ciudad de otro jugador); si no hay
 lugar o el tipo no existe en los datos, da el premio de oro.
 
 ### Fundar (`fundar-ciudad`) (P-10)
@@ -403,7 +411,8 @@ lugar o el tipo no existe en los datos, da el premio de oro.
   generador sigue siendo solo llano o colina), sin dueño de otro jugador, a `distanciaMinimaCiudades` o más de toda ciudad y todo
   asentamiento libre.
 - Ciudad nueva: id `c{contadores.ciudad}`; `nombre` = `nombresCiudades[k]` con `k` = ciudades que ya fundaron
-  jugadores del mismo pueblo (con " II", " III" al acabarse, `nombres.ts`); `fundador` = X; `poblacion =
+  jugadores del mismo pueblo (con " II", " III" al acabarse, `nombres.ts`; si el pueblo no tiene
+  `nombresCiudades` en los datos, resguardo `"Ciudad {k + 1}"` en vez de lanzar `Error`); `fundador` = X; `poblacion =
   poblacionInicialCiudad`; `comida 0`; `nivel` según población; `radioTerritorio 1`; `edificios []`;
   `especializacion null`; `etapasHorizonte 0`; `vida = vidaMaxCiudad`; `comprasEsteTurno 0`.
 - Si `jugador.capitalOriginal === null`, esta es la capital: `esCapitalOriginal = true` y se guarda el id.
@@ -436,6 +445,7 @@ lugar o el tipo no existe en los datos, da el premio de oro.
 - `investigar`: tecnología que existe, no conocida, con todos los `requisitos` conocidos y capa `'tronco'`
   (desde la etapa 4 también `'propia'` del pueblo y `'terreno'` aparecida). Se puede cambiar cuando sea; la
   barra es una sola y **no se pierde nada al cambiar (P-13)**. Costo en la etapa 3 = `costo` (sin inspiración).
+  Pedir la que ya se está investigando → `ok: false` ("Ya estás investigando …"); `accionesValidas` no la lista.
 - `sumar-asentamiento` (P-11): asentamiento con niebla 2 para X, una unidad de X a
   `distanciaSumarAsentamiento` o menos, `cultura` u `oro` ≥ `costoSumarAsentamiento[via]`. Se vuelve ciudad
   de X: `fundador null`, `nombre` y `poblacion` del asentamiento, resto como al fundar; `casilla.asentamiento
@@ -493,7 +503,8 @@ la que era 2 y ya no se ve → 1; 0 queda 0 si no se ve. (Lo que solo se veía p
   que no está en la lista da `ok: false`). Orden fijo: por `tipo` en el orden de la unión `Accion`, luego
   unidad/ciudad por id numérico, luego casilla por índice, luego id de datos en orden alfabético.
   `terminar-turno` siempre está (si la partida no terminó). Etapa 3: no lista diplomacia ni
-  `comprar-etapa-horizonte` (dan `ok: false`, "Llega en la etapa 5").
+  `comprar-etapa-horizonte` (dan `ok: false`, "Llega en la etapa 5"). Unidades `naval`: comprarlas o
+  atacar con ellas da `ok: false` ("Los barcos llegan en la etapa 4.").
 - **UI, resaltar casillas:** al tocar una unidad, `accionesValidas(estado, yo)` filtrado por
   `tipo === 'mover-unidad' && unidad === id` (destinos) y `tipo === 'atacar'` (objetivos).
 - **UI, antes de atacar:** `preverCombate(estado, unidad, objetivo)` → tarjeta con `fuerzaAtacante` vs
@@ -560,3 +571,4 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-21 | 2 (sin cambio) | Etapa 2: `DefTerreno.aspecto?` (`AspectoTerreno`: `color`, `relieve`) con tabla por defecto por banda; `ApiHex.pixelAHex`; reglas de render y UI (solo leen, qué importa cada carpeta, jugador de la pantalla, niebla 0/1/2 y "lo recordado", tarjeta de casilla, semilla elegida en la UI); regla de cuándo sube `versionFormato` | El mapa en pantalla necesita colores y alturas desde datos, tocar casillas y no ver a través de la niebla (OK del integrador, propuestas b1–b3 y c3) | motor (`pixelAHex`), datos-pueblos (`aspecto`), interfaz-arte, pruebas-balance |
 | 2026-12-21 | 3 | `AsentamientoLibre.vida`; eventos `ingresos`, `unidad-movida`, `ciudad-especializada` y `turno-iniciado` sin ingreso; `PrevisionCombatePosible.fuerzaAtacante/fuerzaDefensor/atacanteAvanza`; en `ReglasGenerales`: `oroInicial`, `culturaInicial`, `rendimientoRio`, `rendimientoCiudadBase`, `rendimientoPorHabitante`, `poblacionInicialCiudad`, `distanciaMinimaCiudades`, `distanciaSumarAsentamiento`, `vidaAsentamiento`, `visionCiudad`, `curacion`, `unidadCompradaPuedeActuar`, `mejorasCuentanComoCompra`; `combate` pasa a `ReglasCombate`; `ApiRendimiento` + `RendimientoCiudad` (`rendimiento.ts`); `config.jugadores` de 1 a 1+rivales; ingresos al **cerrar** el turno; sección "Turnos y ciudades" (cierre, fin al límite, puntos, movimiento, vestigios, fundar, compras, combate, niebla, `accionesValidas`, mínimo de datos) | Etapa 3: que motor y datos-pueblos implementen sin adivinar; reglas de juego marcadas (P-n) esperan a Samir (OK del integrador) | motor, datos-pueblos, interfaz-arte, pruebas-balance |
 | 2026-12-21 | 3 (sin cambio) | Samir decidió P-1…P-15 (dejan de ser provisionales): fundar también en montaña (P-10); colonos y exploradores atacan con su fuerza (P-15), así que deben tener `fuerza ≥ 1`; el caso "fuerza 0" queda solo de resguardo; `DefUnidad.fuerza` sin "0 para civiles" | Respuestas de Samir del 21 dic (OK del integrador) | motor (fundar, quién ataca), datos-pueblos (fuerza de colono y explorador), pruebas-balance |
+| 2026-12-21 | 3 (sin cambio) | Se escriben las decisiones mínimas de motor: unidad inicial o de vestigio nunca en ciudad ajena; al moverse la unidad queda en su destino antes de repartir vestigios y `unidad-movida` va antes de los `vestigio-encontrado`; `turnosParaCrecer ≥ 1` (o `null`); rechazos de investigar la misma, mover a la misma casilla y unidades navales ("etapa 4"); nombre de resguardo "Ciudad N". `RegistroTurno…fuerzaMilitar` se redondea a 1 decimal (`redondear(S×10)/10`); comentarios de `types.ts` al día | El contrato callaba esos casos (entrada de motor, etapa 3); `fuerzaMilitar` igual que las fuerzas de la previsión (OK del integrador) | motor (aplicar el redondeo de `fuerzaMilitar` en `turno.ts`), pruebas-balance, interfaz-arte (orden de eventos) |

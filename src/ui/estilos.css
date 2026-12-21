@@ -47,20 +47,6 @@ body {
   touch-action: none;
 }
 
-.marca {
-  position: fixed;
-  top: calc(var(--seguro-arriba) + 12px);
-  left: calc(var(--seguro-izquierda) + 16px);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  opacity: 0.85;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  /* Los toques pasan al canvas */
-  pointer-events: none;
-}
-
 /* --- Capa de UI sobre el canvas ------------------------------------------------------------ */
 .capa {
   position: fixed;
@@ -96,7 +82,12 @@ body {
   font-size: 17px;
   line-height: 1.35;
   pointer-events: auto;
-  touch-action: manipulation;
+  /* Se puede desplazar con el dedo si es larga (ciudad con muchas compras); el mapa no se mueve. */
+  touch-action: pan-y;
+  max-height: calc(100dvh - var(--seguro-arriba) - var(--seguro-abajo) - 88px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 20;
   /* La posición se cambia con transform (no hace recalcular el diseño de la página). */
   will-change: transform;
 }
@@ -194,4 +185,425 @@ body {
   background: #7a2a1f;
   color: #fff;
   font-size: 17px;
+}
+
+/* --- Línea de recursos (arriba, una sola línea) ------------------------------------------- */
+.recursos {
+  position: fixed;
+  top: calc(var(--seguro-arriba) + 6px);
+  left: calc(var(--seguro-izquierda) + 8px);
+  right: calc(var(--seguro-derecha) + 8px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+}
+.recurso {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(38, 27, 21, 0.82);
+  color: var(--texto);
+  font: inherit;
+  font-size: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+button.recurso {
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+button.recurso:active {
+  background: rgba(70, 50, 38, 0.95);
+}
+.recurso-punto {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  align-self: center;
+  background: currentColor;
+}
+.recurso-oro .recurso-punto { color: #f2c94c; }
+.recurso-ciencia .recurso-punto { color: #8fd0f0; }
+.recurso-cultura .recurso-punto { color: #e59ad6; }
+.recurso-nombre {
+  opacity: 0.7;
+  font-size: 14px;
+}
+.recurso-valor {
+  font-size: 18px;
+}
+.recurso-mas {
+  font-size: 14px;
+  color: #b9e07a;
+}
+.recurso-ciencia {
+  border: 1px solid rgba(143, 208, 240, 0.45);
+}
+.recurso-pide {
+  border-color: #8fd0f0;
+  box-shadow: 0 0 0 2px rgba(143, 208, 240, 0.35), 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.recurso-elige {
+  font-size: 13px;
+  font-weight: 700;
+  color: #8fd0f0;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.recurso-turno {
+  margin-left: auto;
+}
+
+/* --- Contenido de las tarjetas ------------------------------------------------------------- */
+.tarjeta-rango {
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+.tarjeta-seccion {
+  margin: 12px 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.75;
+}
+.barra {
+  position: relative;
+  height: 28px;
+  margin: 6px 0;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.barra-llena {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #7ccf5a;
+  opacity: 0.55;
+}
+.barra-comida .barra-llena { background: #b9e07a; }
+.barra-ciencia .barra-llena { background: #8fd0f0; }
+.barra-texto {
+  position: relative;
+  display: block;
+  padding: 0 10px;
+  line-height: 28px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Botones táctiles: al menos 44 px de alto; el apagado se puede tocar para saber por qué. */
+.boton {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  margin: 6px 0 0;
+  padding: 8px 14px;
+  border: 1px solid rgba(246, 231, 207, 0.2);
+  border-radius: 12px;
+  background: rgba(246, 231, 207, 0.1);
+  color: var(--texto);
+  font: inherit;
+  font-size: 17px;
+  text-align: left;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.boton:active {
+  background: rgba(246, 231, 207, 0.22);
+}
+.boton-texto {
+  font-weight: 700;
+}
+.boton-detalle {
+  font-size: 14px;
+  opacity: 0.75;
+}
+.boton-apagado {
+  opacity: 0.45;
+}
+.boton-principal {
+  background: #c9822f;
+  border-color: #e3a456;
+  color: #fff8ec;
+}
+.boton-principal:active {
+  background: #a96a22;
+}
+.boton-peligro {
+  background: #b23a2a;
+  border-color: #d8604c;
+  color: #fff;
+  align-items: center;
+}
+.botones-fila {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+.botones-fila .boton {
+  align-items: center;
+  margin: 0;
+}
+
+/* Previsión de combate */
+.versus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.versus-lado {
+  flex: 1;
+  white-space: pre-line;
+  text-align: center;
+  font-weight: 700;
+  font-size: 17px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.versus-contra {
+  font-size: 14px;
+  opacity: 0.7;
+}
+.prevision-resultado {
+  margin: 8px 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.prevision-resultado.bueno { color: #b9e07a; }
+.prevision-resultado.malo { color: #f08a78; }
+
+/* --- Letreros de ciudades ------------------------------------------------------------------ */
+.etiquetas {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.etiqueta {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(38, 27, 21, 0.85);
+  border: 1px solid rgba(246, 231, 207, 0.25);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  will-change: transform;
+}
+.etiqueta-propia {
+  border-color: #fff1c4;
+}
+.etiqueta[hidden] {
+  display: none;
+}
+
+/* --- Botón de terminar turno (abajo a la derecha, zona segura) ----------------------------- */
+.zona-turno {
+  position: fixed;
+  right: calc(var(--seguro-derecha) + 16px);
+  bottom: calc(var(--seguro-abajo) + 16px);
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 10;
+}
+.boton-turno,
+.boton-siguiente {
+  pointer-events: auto;
+  touch-action: manipulation;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.boton-turno {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 200px;
+  min-height: 76px;
+  padding: 10px 22px;
+  border-radius: 20px;
+  background: #c9822f;
+  color: #fff8ec;
+}
+.boton-turno:active {
+  background: #a96a22;
+}
+.boton-turno:disabled {
+  opacity: 0.5;
+}
+.boton-turno-texto {
+  font-size: 22px;
+  font-weight: 800;
+}
+.boton-turno-detalle {
+  font-size: 14px;
+  opacity: 0.9;
+}
+.boton-turno-detalle:empty {
+  display: none;
+}
+.boton-turno-pendiente {
+  background: #9c6a35;
+}
+.boton-siguiente {
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: rgba(38, 27, 21, 0.9);
+  color: var(--texto);
+  font-size: 16px;
+  font-weight: 700;
+}
+.boton-siguiente[hidden] {
+  display: none;
+}
+
+/* --- Avisos: uno a la vez, abajo al centro (encima del botón de turno) --------------------- */
+.aviso {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--seguro-abajo) + 108px);
+  transform: translateX(-50%);
+  max-width: min(520px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(38, 27, 21, 0.94);
+  border: 1px solid rgba(246, 231, 207, 0.25);
+  color: var(--texto);
+  font-size: 17px;
+  text-align: center;
+  pointer-events: auto;
+  touch-action: manipulation;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  z-index: 30;
+}
+.aviso[hidden] {
+  display: none;
+}
+.aviso-bueno { border-color: #b9e07a; }
+.aviso-malo { border-color: #f08a78; background: rgba(90, 30, 22, 0.95); }
+
+/* --- Pantallas aparte (investigación y fin) ------------------------------------------------ */
+.pantalla {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 14, 11, 0.94);
+  pointer-events: auto;
+  touch-action: pan-y;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+}
+.pantalla[hidden] {
+  display: none;
+}
+.pantalla-hoja {
+  width: min(640px, 100%);
+  box-sizing: border-box;
+  padding: calc(var(--seguro-arriba) + 16px) calc(var(--seguro-derecha) + 20px) calc(var(--seguro-abajo) + 24px)
+    calc(var(--seguro-izquierda) + 20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 17px;
+}
+.pantalla-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pantalla-cabeza .boton {
+  width: auto;
+  margin: 0;
+  align-items: center;
+}
+.pantalla-titulo {
+  margin: 0 0 8px;
+  font-size: 26px;
+}
+.pantalla-seccion {
+  margin: 20px 0 6px;
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.75;
+}
+.pantalla-nota {
+  margin: 4px 0;
+  opacity: 0.8;
+}
+.pantalla-aviso {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #8fd0f0;
+  color: #cdeefc;
+}
+.pantalla-pie {
+  margin-top: 24px;
+  font-size: 13px;
+  opacity: 0.5;
+}
+.tec {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(246, 231, 207, 0.07);
+}
+.tec-actual {
+  border: 1px solid #8fd0f0;
+}
+.tec-nombre {
+  font-size: 19px;
+  font-weight: 700;
+}
+.tec-detalle {
+  font-size: 15px;
+  opacity: 0.85;
+}
+.tec-detalle:empty {
+  display: none;
+}
+.tec-descripcion {
+  margin: 4px 0;
+  font-size: 15px;
+  font-style: italic;
+  opacity: 0.7;
+}
+.pantalla-fin {
+  align-items: center;
+}
+.pantalla-fin .pantalla-hoja {
+  max-height: 100%;
+  text-align: left;
+}
+.fin-puntos {
+  margin: 8px 0 12px;
+  font-size: 44px;
+  font-weight: 800;
+  color: #f2c94c;
 }

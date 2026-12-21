@@ -1,6 +1,7 @@
 // Reglas de las capas de pantalla (docs/contratos.md, "Mapa en pantalla: render y UI"):
 // - src/render solo importa types.ts, hex.ts, niebla.ts, Three.js y otros archivos de src/render.
-// - src/ui (y src/main.ts) además pueden importar motor.ts y src/data/index.ts (y sus .css).
+// - src/ui (y src/main.ts) además pueden importar motor.ts, rendimiento.ts (desde la etapa 3, para las
+//   tarjetas de ciudad y los precios) y src/data/index.ts (y sus .css). src/render NO importa rendimiento.ts.
 // - Ni render ni UI cambian campos del estado: solo el motor crea estados nuevos.
 // - Ni render ni UI usan Math.random (lo decorativo se deriva de la semilla o del índice).
 import { posix } from 'node:path';
@@ -33,7 +34,7 @@ function resolverImport(archivo: string, ruta: string): string {
 
 const esThree = (r: string): boolean => r === 'three' || r.startsWith('three/');
 const PERMITIDOS_RENDER = ['src/engine/types', 'src/engine/hex', 'src/engine/niebla'];
-const PERMITIDOS_UI_EXTRA = ['src/engine/motor', 'src/data/index', 'src/data'];
+const PERMITIDOS_UI_EXTRA = ['src/engine/motor', 'src/engine/rendimiento', 'src/data/index', 'src/data'];
 
 function importPermitido(capa: 'render' | 'ui', r: string): boolean {
   if (esThree(r) || PERMITIDOS_RENDER.includes(r) || r.startsWith('src/render/')) return true;
@@ -136,7 +137,7 @@ describe('reglas de src/ui y src/main.ts', () => {
     expect(archivos.filter((a) => a.includes('/src/ui/')).length).toBeGreaterThan(0);
   });
 
-  it('solo importa lo de render más motor.ts, src/data/index.ts, src/ui y .css', () => {
+  it('solo importa lo de render más motor.ts, rendimiento.ts, src/data/index.ts, src/ui y .css', () => {
     const fallas = archivos.flatMap((a) => importsProhibidos('ui', a, fuentesUi[a]!).map((p) => `${a}: ${p}`));
     expect(fallas).toEqual([]);
   });
@@ -186,6 +187,8 @@ describe('el revisor de render/UI detecta casos', () => {
     expect(importsProhibidos('render', R, `import { datos } from '../data/index.ts';`)).toHaveLength(1);
     expect(importsProhibidos('render', R, `import t from '../data/terrenos.json';`)).toHaveLength(1);
     expect(importsProhibidos('render', R, `import { a } from '../engine/aleatorio.ts';`)).toHaveLength(1);
+    expect(importsProhibidos('render', R, `import { rendimientoCiudad } from '../engine/rendimiento.ts';`)).toHaveLength(1);
+    expect(importsProhibidos('render', R, `import { recalcularNiebla } from '../engine/vision.ts';`)).toHaveLength(1);
     expect(importsProhibidos('render', R, `import { t } from '../ui/tarjeta.ts';`)).toHaveLength(1);
     expect(importsProhibidos('render', R, `const m = await import('../engine/motor.ts');`)).toHaveLength(1);
     expect(importsProhibidos('render', R, `import x from 'lodash';`)).toHaveLength(1);
@@ -195,6 +198,7 @@ describe('el revisor de render/UI detecta casos', () => {
     const bien = [
       `import { crearMotor } from '../engine/motor.ts';`,
       `import { datos } from '../data/index.ts';`,
+      `import { rendimientoCiudad, costoCompra } from '../engine/rendimiento.ts';`,
       `import { dibujar } from '../render/mapa.ts';`,
       `import './tarjeta.css';`,
       `import { x } from './otra.ts';`,
@@ -202,6 +206,8 @@ describe('el revisor de render/UI detecta casos', () => {
     expect(importsProhibidos('ui', U, bien)).toEqual([]);
     expect(importsProhibidos('ui', U, `import { generarMapa } from '../engine/generador.ts';`)).toHaveLength(1);
     expect(importsProhibidos('ui', U, `import t from '../data/terrenos.json';`)).toHaveLength(1);
+    expect(importsProhibidos('ui', U, `import { calcularCombate } from '../engine/combate.ts';`)).toHaveLength(1);
+    expect(importsProhibidos('ui', U, `import { terminarTurno } from '../engine/turno.ts';`)).toHaveLength(1);
   });
 
   it('detecta escrituras en el estado', () => {

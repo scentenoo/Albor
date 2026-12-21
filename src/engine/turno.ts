@@ -3,7 +3,7 @@
 // Las funciones que reciben `EstadoJuego` modifican esa copia (la hizo aplicarAccion).
 import { casillaMut, evento, nivelDePoblacion } from './comun.ts';
 import { RECURSOS_RENDIMIENTO, rendimientoCero, rendimientoCiudad, umbralCrecer, vidaMaxCiudad } from './rendimiento.ts';
-import { idsOrdenados, tiene, type Datos, type Estado } from './util.ts';
+import { idsOrdenados, redondear, tiene, type Datos, type Estado } from './util.ts';
 import type { EstadisticasJugador, EstadoJuego, Evento, IdJugador, RegistroTurno } from './types.ts';
 
 // ---------------------------------------------------------------------------
@@ -51,14 +51,16 @@ function estadisticas(datos: Datos, estado: Estado, jugador: IdJugador): Estadis
     poblacion += c.poblacion;
     ciudades++;
   }
-  let fuerzaMilitar = 0;
+  // Se suma sin redondear y se redondea a 1 decimal al final (contrato: redondear(S × 10) / 10).
+  let sumaFuerza = 0;
   for (const id of idsOrdenados(estado.unidades)) {
     const u = estado.unidades[id]!;
     if (u.dueno !== jugador || !tiene(datos.unidades, u.tipo)) continue;
     const def = datos.unidades[u.tipo]!;
     if (def.clase === 'civil' || def.clase === 'exploracion') continue;
-    fuerzaMilitar += (def.fuerza * u.vida) / datos.reglas.vidaUnidad;
+    sumaFuerza += (def.fuerza * u.vida) / datos.reglas.vidaUnidad;
   }
+  const fuerzaMilitar = redondear(sumaFuerza * 10) / 10;
   return {
     poblacion,
     ciencia: j.ultimoIngreso.ciencia,

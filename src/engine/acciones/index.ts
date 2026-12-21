@@ -44,7 +44,11 @@ const HITOS: readonly TipoEvento[] = [
   'partida-terminada',
 ];
 
-const ESPECIALIZACIONES: readonly Especializacion[] = ['academia', 'forja']; // orden alfabético
+// Una entrada por cada Especializacion: `satisfies Record<...>` hace que tsc avise si la unión crece
+// y aquí falta una clave (o sobra una). La lista se ordena alfabéticamente para que sea determinista.
+const TODAS_ESPECIALIZACIONES = { academia: true, forja: true } as const satisfies Record<Especializacion, true>;
+// Object.keys devuelve string[]; el cast es seguro porque las claves salen del Record de arriba.
+const ESPECIALIZACIONES = clavesAlfabeticas(TODAS_ESPECIALIZACIONES) as readonly Especializacion[];
 const VIAS_SUMAR: readonly ViaSumarAsentamiento[] = ['cultura', 'oro']; // orden alfabético
 
 /** Revisión común: partida en curso, jugador que existe y tiene el turno. */

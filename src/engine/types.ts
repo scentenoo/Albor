@@ -341,7 +341,7 @@ export interface EstadisticasJugador {
   tesoro: number;
   /** Casillas con dueno == jugador. */
   territorio: number;
-  /** Suma de fuerza × vida/vidaMax de sus unidades militares. */
+  /** Suma de fuerza × vida/vidaMax de sus unidades militares, redondeada a 1 decimal (redondear(S×10)/10). */
   fuerzaMilitar: number;
   ciudades: number;
   tecnologias: number;
@@ -1138,7 +1138,7 @@ export interface RendimientoCiudad {
   casillasTrabajadas: Hex[];
   /** Comida que le falta para el próximo habitante (≥ 0). */
   comidaFaltante: number;
-  /** Turnos para crecer con la comida de ahora; null si total.comida es 0. */
+  /** Turnos para crecer con la comida de ahora (≥ 1, nunca 0); null si total.comida es 0. */
   turnosParaCrecer: number | null;
 }
 

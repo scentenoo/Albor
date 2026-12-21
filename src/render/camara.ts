@@ -39,6 +39,12 @@ export class CamaraMesa {
     this.aplicar();
   }
 
+  /** Lleva la vista a un punto de la mesa sin cambiar el zoom (p. ej. a la siguiente unidad). */
+  centrar(x: number, z: number): void {
+    this.objetivo.set(x, 0, z);
+    this.aplicar();
+  }
+
   ajustarAspecto(ancho: number, alto: number): void {
     this.camara.aspect = ancho / Math.max(1, alto);
     this.camara.updateProjectionMatrix();

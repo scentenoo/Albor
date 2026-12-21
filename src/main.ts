@@ -1,14 +1,12 @@
-// Punto de entrada: crea la partida, dibuja el mapa y conecta los gestos con la tarjeta.
+// Punto de entrada: crea la partida, dibuja el mapa y conecta los gestos con el controlador del juego.
 import './ui/estilos.css';
-import { Vector3 } from 'three';
 import { varianteNiebla } from './render/aspecto.ts';
 import { crearEscena } from './render/escena.ts';
-import { jugadorPantalla } from './render/jugadorPantalla.ts';
 import { crearMapa } from './render/mapa3d.ts';
 import { crearContadorFps } from './ui/fps.ts';
 import { escucharGestos } from './ui/gestos.ts';
+import { crearJuego } from './ui/juego.ts';
 import { motor, nuevaPartida, partidaActual } from './ui/partida.ts';
-import { crearTarjeta } from './ui/tarjeta.ts';
 
 function iniciar(): void {
   // querySelector<T>: le dice a TypeScript qué tipo de elemento esperamos (puede ser null).
@@ -33,32 +31,16 @@ function iniciar(): void {
     suavizado: aa === '1' ? true : aa === '0' ? false : null,
   });
   const mapa = crearMapa(esc, estado, motor.datos, { niebla: varianteNiebla(params.get('niebla')) });
-  esc.camara.configurar(mapa.limites, mapa.centroInicio);
+  esc.camara.configurar(mapa.limites(), mapa.centroInicio());
   if (params.get('vista') === 'mapa') {
     // ?vista=mapa: empieza con el mapa entero a la vista (el caso más caro, para medir fps).
     const { ancho, alto } = esc.tamano();
     esc.camara.acercar(ancho / 2, alto / 2, 0.01, ancho, alto);
   }
 
-  // Semilla visible y discreta: sirve para repetir el mismo mapa con ?semilla=N.
-  const marca = document.querySelector<HTMLElement>('#marca');
-  if (marca !== null) marca.textContent = `Albor · semilla ${estado.semilla}`;
+  const juego = crearJuego(capa, esc, mapa, params);
 
-  let seleccion: number | null = null;
-  const tarjeta = crearTarjeta(capa, motor.datos, () => {
-    seleccion = null;
-    mapa.seleccionar(null);
-  });
-
-  // Después de cada dibujo: la tarjeta sigue a su casilla aunque la cámara se mueva.
-  const punto = new Vector3();
   const fps = medirFps ? crearContadorFps(capa) : null;
-  function colocarTarjeta(): void {
-    if (seleccion === null || !tarjeta.abierta()) return;
-    punto.copy(mapa.puntoSobre(seleccion)).project(esc.camara.camara); // a coordenadas -1..1
-    const { ancho, alto } = esc.tamano();
-    tarjeta.colocar(((punto.x + 1) / 2) * ancho, ((1 - punto.y) / 2) * alto);
-  }
   esc.alDibujar = () => {
     if (fps !== null) {
       const info = esc.renderer.info.render; // se reinicia sola en cada render()
@@ -69,7 +51,7 @@ function iniciar(): void {
         suavizado: esc.renderer.getContext().getContextAttributes()?.antialias === true,
       });
     }
-    colocarTarjeta();
+    juego.despuesDeDibujar(); // la tarjeta y los letreros siguen a su casilla aunque la cámara se mueva
   };
 
   escucharGestos(canvas, {
@@ -81,23 +63,7 @@ function iniciar(): void {
       const { ancho, alto } = esc.tamano();
       esc.camara.acercar(x, y, factor, ancho, alto);
     },
-    tocar: (x, y) => {
-      const actual = partidaActual();
-      const indice = mapa.casillaEn(x, y);
-      const mundo = actual.mundos[mapa.mundo];
-      const yo = jugadorPantalla(actual);
-      const niebla = indice === null ? 0 : (mundo?.niebla[yo.id]?.[indice] ?? 0);
-      const casilla = indice === null ? undefined : mundo?.casillas[indice];
-      // Niebla 0 o fuera del mapa: no se abre nada (y se cierra lo que hubiera).
-      if (indice === null || casilla === undefined || niebla === 0) {
-        tarjeta.cerrar();
-        return;
-      }
-      seleccion = indice;
-      mapa.seleccionar(indice);
-      tarjeta.mostrar(casilla, niebla);
-      colocarTarjeta(); // ya, para que no aparezca un instante en el lugar anterior
-    },
+    tocar: (x, y) => juego.tocar(x, y),
   });
 }
 

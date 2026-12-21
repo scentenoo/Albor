@@ -1,4 +1,4 @@
-// La maqueta del mapa: casillas, agua, ríos, recursos, piezas y el resaltado de la casilla tocada.
+// La maqueta del mapa: casillas, agua, ríos, recursos, fronteras, ciudades, unidades y resaltes.
 // Solo LEE el estado (SoloLectura): nunca lo cambia. Todo lo repetido va en InstancedMesh
 // (una sola llamada de dibujo para cientos de piezas iguales: clave para el iPad).
 import {
@@ -9,7 +9,6 @@ import {
   ConeGeometry,
   CylinderGeometry,
   Group,
-  IcosahedronGeometry,
   InstancedMesh,
   Material,
   Matrix4,
@@ -21,7 +20,7 @@ import {
   RingGeometry,
   Vector3,
 } from 'three';
-import { hexAPixel, hexDeIndice, indiceDeHex, pixelAHex, vecinosEnMapa } from '../engine/hex.ts';
+import { hexAPixel, hexDeIndice, indiceDeHex, pixelAHex, vecinos, vecinosEnMapa } from '../engine/hex.ts';
 import type {
   CategoriaRecurso,
   Casilla,
@@ -37,6 +36,20 @@ import { ESTILOS_NIEBLA, aspectoVisible, azarDecorativo, type EstiloNiebla, type
 import type { LimitesMesa } from './camara.ts';
 import type { Escena } from './escena.ts';
 import { jugadorPantalla } from './jugadorPantalla.ts';
+import {
+  LUGARES_CASAS,
+  SILUETAS,
+  SILUETA_POR_CLASE,
+  casasPorNivel,
+  figura,
+  formaTecho,
+  FORMAS_TECHO,
+  pared,
+  techo,
+  torre,
+  type FormaTecho,
+  type Silueta,
+} from './piezas.ts';
 
 /** Radio de una casilla en unidades 3D (el `tamano` de hexAPixel). */
 export const TAMANO = 1;
@@ -51,6 +64,14 @@ const MEZCLA_AGUA = 0.55;
 const COLOR_RIO = '#3d8fd6';
 const COLOR_MESA = '#5a3b28';
 const COLOR_RESALTE = '#fff1c4';
+const COLOR_MOVER = '#fff1c4';
+const COLOR_ATACAR = '#e0503a';
+const COLOR_TRABAJADA = '#f2c94c';
+/** Base de las unidades propias que todavía pueden hacer algo este turno. */
+const COLOR_LISTA = '#fff1c4';
+const COLOR_PARED = '#e6d3ad';
+const COLOR_PIEDRA = '#b9ae98';
+const COLOR_EQUIPO = '#6b4a2f';
 const COLOR_RECURSO: Record<CategoriaRecurso, string> = {
   basico: '#f2c94c',
   estrategico: '#b8c4cc',
@@ -58,20 +79,34 @@ const COLOR_RECURSO: Record<CategoriaRecurso, string> = {
   'natural-unico': '#ffffff',
 };
 
+/** Casillas a resaltar al elegir una unidad o una ciudad (índices de `Mundo.casillas`). */
+export interface Resaltes {
+  readonly mover: readonly number[];
+  readonly atacar: readonly number[];
+  readonly trabajadas: readonly number[];
+}
+
 /** Lo que el resto del juego necesita del mapa dibujado. */
 export interface MapaDibujado {
   readonly mundo: IdMundo;
-  readonly limites: LimitesMesa;
+  /** Rectángulo de la mesa (cambia solo con reiniciar). */
+  limites(): LimitesMesa;
   /** Centro del inicio del jugador de la pantalla (para la cámara). */
-  readonly centroInicio: { x: number; z: number };
+  centroInicio(): { x: number; z: number };
   /** Índice de la casilla bajo (x, y) en píxeles, o null si no hay casilla ahí. */
   casillaEn(x: number, y: number): number | null;
   /** Resalta una casilla (null = ninguna). */
   seleccionar(indice: number | null): void;
-  /** Punto 3D encima de la casilla (para poner la tarjeta al lado). */
-  puntoSobre(indice: number): Vector3;
+  /** Marca destinos, objetivos y casillas trabajadas (null = borra todo). */
+  resaltar(r: Resaltes | null): void;
+  /** Punto 3D encima de la casilla (para poner la tarjeta o un letrero al lado). */
+  puntoSobre(indice: number, alto?: number): Vector3;
+  /** Centro de la casilla en la mesa (para centrar la cámara). */
+  centroDe(indice: number): { x: number; z: number };
   /** Vuelve a armar todo desde un estado nuevo (p. ej. tras una acción del motor). */
   actualizar(estado: SoloLectura<EstadoJuego>): void;
+  /** Partida nueva: recalcula también los límites de la mesa y el inicio. */
+  reiniciar(estado: SoloLectura<EstadoJuego>): void;
 }
 
 // --- Ayudantes para armar instancias -------------------------------------------------------
@@ -96,6 +131,7 @@ function instanciar(geometria: BufferGeometry, material: Material, piezas: reado
   // count = 0 está permitido; igual se crea para que el código de abajo no tenga casos raros.
   const malla = new InstancedMesh(geometria, material, Math.max(1, piezas.length));
   malla.count = piezas.length;
+  malla.visible = piezas.length > 0; // sin piezas: ni siquiera se intenta dibujar
   piezas.forEach((p, i) => {
     _q.setFromAxisAngle(EJE_Y, p.rotY ?? 0);
     _p.set(p.x, p.y, p.z);
@@ -116,8 +152,20 @@ function instanciar(geometria: BufferGeometry, material: Material, piezas: reado
  */
 const MATERIAL_PLANO = new MeshLambertMaterial({ color: 0xffffff, flatShading: true });
 const MATERIAL_MESA = new MeshLambertMaterial({ color: COLOR_MESA });
+/** Resaltes: sin luz, semitransparentes y sin escribir profundidad (no tapan a las unidades). */
+const MATERIAL_RESALTE = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });
 /** Lo que vive todo el juego: no se suelta al rearmar el mapa (soltarlo obligaría a recompilar). */
-const COMPARTIDOS = new Set<Material>([MATERIAL_PLANO, MATERIAL_MESA]);
+const COMPARTIDOS = new Set<Material>([MATERIAL_PLANO, MATERIAL_MESA, MATERIAL_RESALTE]);
+
+/**
+ * Geometrías que se crean una vez y se reusan en cada rearmado (rearmar tras cada acción tiene que
+ * ser barato: solo cambian las matrices y colores de las instancias).
+ */
+const GEOMETRIAS_COMPARTIDAS = new Set<BufferGeometry>();
+function compartida<T extends BufferGeometry>(g: T): T {
+  GEOMETRIAS_COMPARTIDAS.add(g);
+  return g;
+}
 
 /**
  * Prisma hexagonal de alto 1 con la base en y = 0: tapa de arriba + 6 paredes, SIN tapa de abajo
@@ -151,6 +199,22 @@ function geometriaCasilla(radio: number): BufferGeometry {
   return g;
 }
 
+// Geometrías de una sola vez (se crean al cargar el módulo; son pocas y chicas).
+const G_CASILLA = compartida(geometriaCasilla(RADIO_CASILLA));
+const G_RIO = compartida(new BoxGeometry(1, 0.03, 0.24).translate(0.5, 0, 0)); // de x=0 a x=1
+const G_NUDO_RIO = compartida(new CylinderGeometry(0.12, 0.12, 0.03, 8));
+const G_GEMA = compartida(new OctahedronGeometry(0.17, 0));
+const G_CHOZA = compartida(new BoxGeometry(0.24, 0.2, 0.24).translate(0, 0.1, 0));
+const G_TECHO_CHOZA = compartida(new ConeGeometry(0.22, 0.2, 4).translate(0, 0.1, 0)); // pirámide
+const G_PIEDRA = compartida(new BoxGeometry(0.09, 0.34, 0.09).translate(0, 0.17, 0));
+const G_FICHA = compartida(new CylinderGeometry(0.2, 0.22, 0.05, 12).translate(0, 0.025, 0)); // base de la unidad
+const G_BARRA = compartida(new BoxGeometry(1, 0.045, 0.02)); // barra de vida (se escala en x)
+const G_BORDE = compartida(new BoxGeometry(1, 0.05, 0.07)); // tramo de frontera
+const G_MURO = compartida(new BoxGeometry(1, 0.12, 0.06).translate(0, 0.06, 0)); // muralla
+const G_RESALTE_MOVER = compartida(new CylinderGeometry(0.62, 0.62, 0.02, 6));
+const G_RESALTE_ATACAR = compartida(new RingGeometry(0.55, 0.85, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2));
+const G_RESALTE_TRABAJADA = compartida(new CylinderGeometry(0.16, 0.16, 0.02, 6));
+
 /** Lo visto antes (niebla 1) se ve apagado: menos saturado y más oscuro. */
 function apagar(color: Color, niebla: EstadoNiebla): Color {
   if (niebla !== 1) return color;
@@ -161,14 +225,19 @@ function apagar(color: Color, niebla: EstadoNiebla): Color {
 function libera(grupo: Group): void {
   grupo.traverse((o) => {
     if (o instanceof Mesh) {
-      // Las geometrías y materiales de este grupo no se comparten con otros: se pueden soltar.
-      o.geometry.dispose();
+      // Lo compartido sigue vivo; lo demás de este grupo no se usa en otro lado y se puede soltar.
+      if (!GEOMETRIAS_COMPARTIDAS.has(o.geometry)) o.geometry.dispose();
       const mats: Material[] = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) if (!COMPARTIDOS.has(m)) m.dispose();
       if (o instanceof InstancedMesh) o.dispose();
     }
   });
   grupo.clear();
+}
+
+/** Color de un jugador para piezas 3D (si el id no existe, blanco). */
+function colorJugador(estado: SoloLectura<EstadoJuego>, id: string): Color {
+  return new Color(estado.jugadores[id]?.color ?? '#ffffff');
 }
 
 // --- El mapa ---------------------------------------------------------------------------------
@@ -185,13 +254,13 @@ export function crearMapa(
   opciones: OpcionesMapa = { niebla: 1 },
 ): MapaDibujado {
   const estiloNiebla = ESTILOS_NIEBLA[opciones.niebla];
-  const jugador0 = jugadorPantalla(estadoInicial);
-  const idMundo = jugador0.inicio.mundo;
+  let idMundo = jugadorPantalla(estadoInicial).inicio.mundo;
 
   const grupo = new Group(); // todo lo que depende del estado; se rearma en actualizar()
-  esc.escena.add(grupo);
+  const grupoResaltes = new Group(); // destinos y objetivos: cambian sin rearmar el mapa
+  esc.escena.add(grupo, grupoResaltes);
 
-  // Resaltado: un anillo hexagonal que se dibuja encima de todo (depthTest: false).
+  // Resaltado de la casilla tocada: un anillo hexagonal que se dibuja encima de todo.
   const anillo = new Mesh(
     new RingGeometry(0.8, 0.99, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: COLOR_RESALTE, transparent: true, opacity: 0.95, depthTest: false }),
@@ -205,9 +274,10 @@ export function crearMapa(
   let alturas: number[] = [];
   let casillas: InstancedMesh | null = null;
   let seleccion: number | null = null;
+  let resaltes: Resaltes | null = null;
 
-  const limites = calcularLimites(mundo);
-  const inicio = hexAPixel(jugador0.inicio.hex, TAMANO);
+  let limites = calcularLimites(mundo);
+  let inicio = hexAPixel(jugadorPantalla(estado).inicio.hex, TAMANO);
 
   function construir(): void {
     libera(grupo);
@@ -242,14 +312,18 @@ export function crearMapa(
     });
 
     // Casillas: prisma hexagonal de alto 1 con la base en y = 0; la escala Y le da su altura.
-    casillas = instanciar(geometriaCasilla(RADIO_CASILLA), MATERIAL_PLANO, piezasCasilla);
+    casillas = instanciar(G_CASILLA, MATERIAL_PLANO, piezasCasilla);
     grupo.add(casillas);
 
     grupo.add(...construirRios(mundo, nivel, esAguaVisible, alturas));
     grupo.add(construirRecursos(mundo, nivel, alturas, datos));
-    grupo.add(...construirAsentamientosYVestigios(mundo, nivel, alturas, estado.semilla));
-    grupo.add(...construirUnidades(estado, idMundo, mundo, nivel, alturas));
-    grupo.add(construirBandera(jugador.inicio.hex, mundo, alturas, jugador.color));
+    grupo.add(...construirAsentamientosYVestigios(mundo, nivel, alturas, estado.semilla, datos));
+    grupo.add(construirFronteras(estado, mundo, nivel, alturas));
+    grupo.add(...construirCiudades(estado, idMundo, mundo, nivel, alturas, datos));
+    grupo.add(...construirUnidades(estado, idMundo, mundo, nivel, alturas, datos, jugador.id));
+    // La bandera marca dónde empezar; cuando ya hay una ciudad propia, sobra.
+    const tieneCiudad = Object.values(estado.ciudades).some((c) => c.dueno === jugador.id);
+    if (!tieneCiudad) grupo.add(construirBandera(jugador.inicio.hex, mundo, alturas, jugador.color));
 
     // Mesa: un tablón debajo del mapa; sus bordes "caen" como el canto de una mesa.
     const ancho = limites.maxX - limites.minX + 4;
@@ -259,6 +333,7 @@ export function crearMapa(
     grupo.add(mesa);
 
     seleccionar(seleccion);
+    dibujarResaltes();
   }
 
   function seleccionar(indice: number | null): void {
@@ -268,9 +343,28 @@ export function crearMapa(
     } else {
       const c = mundo.casillas[seleccion]!;
       const { x, y: z } = hexAPixel(c.hex, TAMANO);
-      anillo.position.set(x, (alturas[seleccion] ?? 0) + 0.03, z);
+      anillo.position.set(x, Math.max(alturas[seleccion] ?? 0, 0) + 0.03, z);
       anillo.visible = true;
     }
+    esc.pedirDibujo();
+  }
+
+  function dibujarResaltes(): void {
+    libera(grupoResaltes);
+    if (resaltes === null) return;
+    const piezas = (lista: readonly number[], color: string, dy: number): Pieza[] =>
+      lista
+        .filter((i) => i >= 0 && i < mundo.casillas.length)
+        .map((i) => {
+          const { x, y: z } = hexAPixel(mundo.casillas[i]!.hex, TAMANO);
+          return { x, y: Math.max(alturas[i] ?? 0, 0) + dy, z, color: new Color(color) };
+        });
+    const mover = instanciar(G_RESALTE_MOVER, MATERIAL_RESALTE, piezas(resaltes.mover, COLOR_MOVER, 0.02));
+    const atacar = instanciar(G_RESALTE_ATACAR, MATERIAL_RESALTE, piezas(resaltes.atacar, COLOR_ATACAR, 0.05));
+    const trabajadas = instanciar(G_RESALTE_TRABAJADA, MATERIAL_RESALTE, piezas(resaltes.trabajadas, COLOR_TRABAJADA, 0.02));
+    // Los objetivos de ataque se dibujan al final y encima de todo: tienen que leerse siempre.
+    atacar.renderOrder = 5;
+    grupoResaltes.add(mover, trabajadas, atacar);
     esc.pedirDibujo();
   }
 
@@ -288,22 +382,45 @@ export function crearMapa(
     return indiceDeHex(mundo, pixelAHex({ x: punto.x, y: punto.z }, TAMANO));
   }
 
-  function puntoSobre(indice: number): Vector3 {
-    const { x, y: z } = hexAPixel(hexDeIndice(mundo, indice), TAMANO);
-    return new Vector3(x, (alturas[indice] ?? 0) + 0.1, z);
+  function centroDe(indice: number): { x: number; z: number } {
+    const { x, y } = hexAPixel(hexDeIndice(mundo, indice), TAMANO);
+    return { x, z: y };
+  }
+
+  function puntoSobre(indice: number, alto = 0.1): Vector3 {
+    const { x, z } = centroDe(indice);
+    return new Vector3(x, Math.max(alturas[indice] ?? 0, 0) + alto, z);
   }
 
   construir();
 
   return {
-    mundo: idMundo,
-    limites,
-    centroInicio: { x: inicio.x, z: inicio.y },
+    get mundo() {
+      return idMundo;
+    },
+    limites: () => limites,
+    centroInicio: () => ({ x: inicio.x, z: inicio.y }),
     casillaEn,
     seleccionar,
+    resaltar: (r) => {
+      resaltes = r;
+      dibujarResaltes();
+    },
     puntoSobre,
+    centroDe,
     actualizar: (nuevo) => {
       estado = nuevo;
+      construir();
+      esc.pedirDibujo();
+    },
+    reiniciar: (nuevo) => {
+      estado = nuevo;
+      idMundo = jugadorPantalla(nuevo).inicio.mundo;
+      mundo = obtenerMundo(nuevo, idMundo);
+      limites = calcularLimites(mundo);
+      inicio = hexAPixel(jugadorPantalla(nuevo).inicio.hex, TAMANO);
+      seleccion = null;
+      resaltes = null;
       construir();
       esc.pedirDibujo();
     },
@@ -394,11 +511,7 @@ function construirRios(
       franjas.push({ x: centro.x, y, z: centro.y, color, rotY, escala: new Vector3(0.87 * TAMANO, 1, 1) });
     }
   });
-  return [
-    // Caja de largo 1 que empieza en el centro (x de 0 a 1) para estirarla hasta el borde.
-    instanciar(new BoxGeometry(1, 0.03, 0.24).translate(0.5, 0, 0), MATERIAL_PLANO, franjas),
-    instanciar(new CylinderGeometry(0.12, 0.12, 0.03, 8), MATERIAL_PLANO, nudos),
-  ];
+  return [instanciar(G_RIO, MATERIAL_PLANO, franjas), instanciar(G_NUDO_RIO, MATERIAL_PLANO, nudos)];
 }
 
 /** Recursos: una gema pequeña con el color de su categoría. */
@@ -417,7 +530,17 @@ function construirRecursos(
     const { x, y: z } = hexAPixel(c.hex, TAMANO);
     gemas.push({ x: x + 0.38, y: Math.max(alturas[i] ?? 0, 0) + 0.2, z: z + 0.22, color, rotY: Math.PI / 4 });
   });
-  return instanciar(new OctahedronGeometry(0.17, 0), MATERIAL_PLANO, gemas);
+  return instanciar(G_GEMA, MATERIAL_PLANO, gemas);
+}
+
+/** Piezas de una barra de vida (fondo oscuro + parte llena) a la altura y, centrada en x. */
+function barraVida(x: number, y: number, z: number, fraccion: number, fondo: Pieza[], llena: Pieza[]): void {
+  const f = Math.min(1, Math.max(0, fraccion));
+  const largo = 0.42;
+  const color = new Color(f > 0.6 ? '#7ccf5a' : f > 0.3 ? '#f2c94c' : '#e0503a');
+  fondo.push({ x, y, z: z - 0.005, color: new Color('#2a1d17'), escala: new Vector3(largo + 0.04, 1.4, 1) });
+  // La parte llena empieza a la izquierda: se corre la mitad de lo que falta.
+  llena.push({ x: x - (largo * (1 - f)) / 2, y, z: z + 0.012, color, escala: new Vector3(Math.max(0.001, largo * f), 1, 1) });
 }
 
 /** Asentamientos libres (3 chozas) y vestigios (3 piedras paradas): solo con niebla 2. */
@@ -426,10 +549,13 @@ function construirAsentamientosYVestigios(
   nivel: (i: number) => EstadoNiebla,
   alturas: readonly number[],
   semilla: number,
+  datos: SoloLectura<DatosJuego>,
 ): InstancedMesh[] {
   const paredes: Pieza[] = [];
   const techos: Pieza[] = [];
   const piedras: Pieza[] = [];
+  const fondos: Pieza[] = [];
+  const llenas: Pieza[] = [];
   const colorPared = new Color('#d8bd8f');
   const colorTecho = new Color('#7a4a2e');
   const colorPiedra = new Color('#cfc6ae');
@@ -452,6 +578,8 @@ function construirAsentamientosYVestigios(
         paredes.push({ x: px, y, z: pz, color: colorPared, rotY: giro });
         techos.push({ x: px, y: y + 0.2, z: pz, color: colorTecho, rotY: giro + Math.PI / 4 });
       }
+      const max = datos.reglas.vidaAsentamiento;
+      if (max > 0 && c.asentamiento.vida < max) barraVida(x, y + 0.62, z, c.asentamiento.vida / max, fondos, llenas);
     }
     if (c.vestigio !== null) {
       for (let k = 0; k < 3; k++) {
@@ -461,37 +589,167 @@ function construirAsentamientosYVestigios(
     }
   });
   return [
-    instanciar(new BoxGeometry(0.24, 0.2, 0.24).translate(0, 0.1, 0), MATERIAL_PLANO, paredes),
-    // Cono de 4 lados = pirámide (techo de choza).
-    instanciar(new ConeGeometry(0.22, 0.2, 4).translate(0, 0.1, 0), MATERIAL_PLANO, techos),
-    instanciar(new BoxGeometry(0.09, 0.34, 0.09).translate(0, 0.17, 0), MATERIAL_PLANO, piedras),
+    instanciar(G_CHOZA, MATERIAL_PLANO, paredes),
+    instanciar(G_TECHO_CHOZA, MATERIAL_PLANO, techos),
+    instanciar(G_PIEDRA, MATERIAL_PLANO, piedras),
+    instanciar(G_BARRA, MATERIAL_PLANO, fondos),
+    instanciar(G_BARRA, MATERIAL_PLANO, llenas),
   ];
 }
 
-/** Unidades visibles (niebla 2): un peón simple con el color de su dueño. */
+/**
+ * Frontera: un listón del color del dueño en cada lado de casilla donde cambia el dueño.
+ * Solo en casillas visibles (con niebla 1 no se recuerda la frontera).
+ */
+function construirFronteras(
+  estado: SoloLectura<EstadoJuego>,
+  mundo: SoloLectura<Mundo>,
+  nivel: (i: number) => EstadoNiebla,
+  alturas: readonly number[],
+): InstancedMesh {
+  const tramos: Pieza[] = [];
+  // Distancia del centro al medio de un lado (apotema), un poco hacia adentro.
+  const apotema = ((RADIO_CASILLA * Math.sqrt(3)) / 2) * 0.93;
+  const largo = RADIO_CASILLA * 0.95;
+  mundo.casillas.forEach((c, i) => {
+    if (c.dueno === null || nivel(i) !== 2) return;
+    const color = colorJugador(estado, c.dueno).multiplyScalar(1.15);
+    const centro = hexAPixel(c.hex, TAMANO);
+    const y = Math.max(alturas[i] ?? 0, 0) + 0.03;
+    // `vecinos` incluye las de fuera del mapa: en el borde la frontera también se cierra.
+    for (const h of vecinos(c.hex)) {
+      const j = indiceDeHex(mundo, h);
+      const otro = j === null ? null : mundo.casillas[j];
+      if (otro !== null && otro !== undefined && otro.dueno === c.dueno) continue;
+      const p = hexAPixel(h, TAMANO);
+      const dx = (p.x - centro.x) / Math.sqrt(3);
+      const dz = (p.y - centro.y) / Math.sqrt(3); // largo 1: los centros están a √3
+      // El listón va a lo largo del lado: perpendicular a la dirección hacia la vecina.
+      const rotY = Math.atan2(-dx, -dz);
+      tramos.push({ x: centro.x + dx * apotema, y, z: centro.y + dz * apotema, color, rotY, escala: new Vector3(largo, 1, 1) });
+    }
+  });
+  return instanciar(G_BORDE, MATERIAL_PLANO, tramos);
+}
+
+/** Ciudades visibles: casas que crecen con el nivel, techos con la forma del pueblo, torre en la capital. */
+function construirCiudades(
+  estado: SoloLectura<EstadoJuego>,
+  idMundo: IdMundo,
+  mundo: SoloLectura<Mundo>,
+  nivel: (i: number) => EstadoNiebla,
+  alturas: readonly number[],
+  datos: SoloLectura<DatosJuego>,
+): InstancedMesh[] {
+  const paredes: Pieza[] = [];
+  // Record con una lista por forma de techo (≈ defaultdict(list) de Python).
+  const porTecho = Object.fromEntries(FORMAS_TECHO.map((f) => [f, [] as Pieza[]])) as Record<FormaTecho, Pieza[]>;
+  const torres: Pieza[] = [];
+  const puntas: Pieza[] = [];
+  const muros: Pieza[] = [];
+  const fondos: Pieza[] = [];
+  const llenas: Pieza[] = [];
+  const colorPared = new Color(COLOR_PARED);
+  const colorPiedra = new Color(COLOR_PIEDRA);
+  for (const c of Object.values(estado.ciudades)) {
+    if (c.mundo !== idMundo) continue;
+    const i = indiceDeHex(mundo, c.posicion);
+    if (i === null || nivel(i) !== 2) continue;
+    const { x, y: z } = hexAPixel(c.posicion, TAMANO);
+    const y = Math.max(alturas[i] ?? 0, 0);
+    const color = colorJugador(estado, c.dueno);
+    const pueblo = datos.pueblos[estado.jugadores[c.dueno]?.pueblo ?? ''];
+    const forma = formaTecho(pueblo?.aspecto.techo);
+    const giro = (azarDecorativo(i, estado.semilla, 2) - 0.5) * 0.6; // un poco torcidas, fijo por casilla
+    // Las casas grandes primero (las del centro), más chicas hacia afuera.
+    LUGARES_CASAS.slice(0, casasPorNivel(c.nivel)).forEach((l, k) => {
+      const s = k < 3 ? 1 : 0.85;
+      const escala = new Vector3(s, s * (k % 2 === 0 ? 1 : 0.85), s);
+      const px = x + l.dx;
+      const pz = z + l.dz;
+      paredes.push({ x: px, y, z: pz, color: colorPared, rotY: giro, escala });
+      porTecho[forma].push({ x: px, y: y + 0.2 * escala.y, z: pz, color, rotY: giro, escala: new Vector3(s, s, s) });
+    });
+    if (c.esCapitalOriginal) {
+      torres.push({ x, y, z: z - 0.1, color: colorPiedra });
+      puntas.push({ x, y, z: z - 0.1, color });
+    } else {
+      // Ciudad sin torre: un pozo de piedra en la plaza.
+      torres.push({ x, y, z: z - 0.1, color: colorPiedra, escala: new Vector3(0.8, 0.3, 0.8) });
+    }
+    if (c.edificios.includes('muralla')) {
+      const r = 0.72;
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3 + Math.PI / 6; // medio de cada lado del hexágono
+        muros.push({ x: x + Math.sin(a) * r, y, z: z + Math.cos(a) * r, color: colorPiedra, rotY: a, escala: new Vector3(0.78, 1, 1) });
+      }
+    }
+    const max = datos.reglas.vidaCiudadBase;
+    if (max > 0 && c.vida < max) barraVida(x, y + 0.95, z, c.vida / max, fondos, llenas);
+  }
+  const t = torre();
+  return [
+    instanciar(pared(), MATERIAL_PLANO, paredes),
+    ...FORMAS_TECHO.map((f) => instanciar(techo(f), MATERIAL_PLANO, porTecho[f])),
+    instanciar(t.equipo, MATERIAL_PLANO, torres),
+    instanciar(t.dueno, MATERIAL_PLANO, puntas),
+    instanciar(G_MURO, MATERIAL_PLANO, muros),
+    instanciar(G_BARRA, MATERIAL_PLANO, fondos),
+    instanciar(G_BARRA, MATERIAL_PLANO, llenas),
+  ];
+}
+
+/**
+ * Unidades visibles (niebla 2): cada clase con su silueta, sobre una ficha redonda.
+ * La ficha de las unidades propias que todavía pueden actuar es clara; la de las demás, del color
+ * del dueño. Barra de vida solo si están heridas.
+ */
 function construirUnidades(
   estado: SoloLectura<EstadoJuego>,
   idMundo: IdMundo,
   mundo: SoloLectura<Mundo>,
   nivel: (i: number) => EstadoNiebla,
   alturas: readonly number[],
+  datos: SoloLectura<DatosJuego>,
+  yo: string,
 ): InstancedMesh[] {
-  const cuerpos: Pieza[] = [];
-  const cabezas: Pieza[] = [];
+  const cuerpos = new Map<Silueta, Pieza[]>(SILUETAS.map((s) => [s, []]));
+  const equipos = new Map<Silueta, Pieza[]>(SILUETAS.map((s) => [s, []]));
+  const fichas: Pieza[] = [];
+  const fondos: Pieza[] = [];
+  const llenas: Pieza[] = [];
+  const colorEquipo = new Color(COLOR_EQUIPO);
+  const lista = new Color(COLOR_LISTA);
+  // Casillas con ciudad: la unidad se corre hacia adelante para no quedar entre las casas.
+  const conCiudad = new Set<string>();
+  for (const c of Object.values(estado.ciudades)) if (c.mundo === idMundo) conCiudad.add(`${c.posicion.q},${c.posicion.r}`);
+
   for (const u of Object.values(estado.unidades)) {
     if (u.mundo !== idMundo) continue;
     const i = indiceDeHex(mundo, u.posicion);
     if (i === null || nivel(i) !== 2) continue;
-    const color = new Color(estado.jugadores[u.dueno]?.color ?? '#ffffff');
-    const { x, y: z } = hexAPixel(u.posicion, TAMANO);
+    const def = datos.unidades[u.tipo];
+    const silueta = def !== undefined ? SILUETA_POR_CLASE[def.clase] : 'guerrero';
+    const color = colorJugador(estado, u.dueno);
+    const { x: cx, y: cz } = hexAPixel(u.posicion, TAMANO);
+    const enCiudad = conCiudad.has(`${u.posicion.q},${u.posicion.r}`);
+    const x = cx;
+    const z = cz + (enCiudad ? 0.42 : 0.05);
     const y = Math.max(alturas[i] ?? 0, 0);
-    cuerpos.push({ x: x - 0.1, y, z: z + 0.1, color });
-    cabezas.push({ x: x - 0.1, y: y + 0.42, z: z + 0.1, color });
+    const puedeActuar = u.dueno === yo && !u.haActuado && u.movimientosRestantes > 0;
+    fichas.push({ x, y, z, color: puedeActuar ? lista : color.clone().multiplyScalar(0.7) });
+    cuerpos.get(silueta)!.push({ x, y, z, color });
+    equipos.get(silueta)!.push({ x, y, z, color: colorEquipo });
+    const max = datos.reglas.vidaUnidad;
+    if (max > 0 && u.vida < max) barraVida(x, y + 0.9, z, u.vida / max, fondos, llenas);
   }
-  return [
-    instanciar(new CylinderGeometry(0.1, 0.17, 0.34, 8).translate(0, 0.17, 0), MATERIAL_PLANO, cuerpos),
-    instanciar(new IcosahedronGeometry(0.11, 0), MATERIAL_PLANO, cabezas),
-  ];
+  const mallas = [instanciar(G_FICHA, MATERIAL_PLANO, fichas)];
+  for (const s of SILUETAS) {
+    const f = figura(s);
+    mallas.push(instanciar(f.dueno, MATERIAL_PLANO, cuerpos.get(s)!), instanciar(f.equipo, MATERIAL_PLANO, equipos.get(s)!));
+  }
+  mallas.push(instanciar(G_BARRA, MATERIAL_PLANO, fondos), instanciar(G_BARRA, MATERIAL_PLANO, llenas));
+  return mallas;
 }
 
 /** Bandera en la casilla de inicio del jugador de la pantalla (una sola: Mesh normal). */

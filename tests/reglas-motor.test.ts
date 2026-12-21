@@ -1,6 +1,11 @@
 // Reglas del motor (CLAUDE.md): src/engine/ es puro y determinista.
 // No puede importar Three.js ni src/render o src/ui, ni usar Math.random, globales del
 // navegador o la hora del sistema (Date.now / new Date()).
+// Desde la etapa 3 (docs/contratos.md, "Convenciones de cuentas"): tampoco Math.exp, Math.pow, Math.log
+// (ni log2/log10/log1p/expm1) ni el operador ** : su último decimal puede cambiar entre Node y Safari.
+// Excepciones: NINGUNA. Revisado el 21 dic (etapa 3): generador.ts y hex.ts no usan exp/pow/log ni **
+// (solo aparecen en comentarios). hex.ts usa Math.sqrt(3) para pasar a píxeles: sqrt no está prohibida
+// porque IEEE 754 la exige correctamente redondeada (da el mismo número en Node y en Safari).
 import { describe, expect, it } from 'vitest';
 import { limpiarCodigo } from './utiles/codigo.ts';
 
@@ -41,6 +46,8 @@ function revisarArchivo(codigo: string): string[] {
   if (/\bMath\s*\.\s*random\b/.test(sinCadenas)) problemas.push('usa Math.random');
   if (/\bDate\s*\.\s*now\b/.test(sinCadenas)) problemas.push('usa Date.now');
   if (/\bnew\s+Date\s*\(/.test(sinCadenas)) problemas.push('usa new Date(');
+  for (const m of sinCadenas.matchAll(/\bMath\s*\.\s*(exp|expm1|pow|log|log2|log10|log1p)\b/g)) problemas.push(`usa Math.${m[1]!}`);
+  if (/\*\*/.test(sinCadenas)) problemas.push('usa el operador **');
 
   for (const g of GLOBALES_NAVEGADOR) {
     // Nombre suelto: que no venga después de "." (estado.window está bien) ni sea parte de otra
@@ -83,6 +90,17 @@ describe('el revisor detecta casos', () => {
     expect(revisarArchivo('const x = Math.random();')).toContain('usa Math.random');
     expect(revisarArchivo('const t = Date.now();')).toContain('usa Date.now');
     expect(revisarArchivo('const d = new Date();')).toContain('usa new Date(');
+  });
+
+  it('detecta Math.exp, Math.pow, Math.log y ** (etapa 3)', () => {
+    expect(revisarArchivo('const f = Math.exp(x);')).toContain('usa Math.exp');
+    expect(revisarArchivo('const f = Math.pow(2, x);')).toContain('usa Math.pow');
+    expect(revisarArchivo('const f = Math . log(x);')).toContain('usa Math.log');
+    expect(revisarArchivo('const f = Math.log10(x);')).toContain('usa Math.log10');
+    expect(revisarArchivo('const f = 2 ** x;')).toContain('usa el operador **');
+    expect(revisarArchivo('x **= 2;')).toContain('usa el operador **');
+    // En comentarios, JSDoc y cadenas no cuenta; Math.sqrt y Math.floor sí se permiten.
+    expect(revisarArchivo('/** a ** b, Math.pow */\n// Math.exp\nconst t = "2 ** 3"; const r = Math.sqrt(3) * Math.floor(x);')).toEqual([]);
   });
 
   it('detecta globales del navegador', () => {

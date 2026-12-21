@@ -242,8 +242,9 @@ export function ejecutarAtaque(datos: Datos, estado: EstadoJuego, atacanteId: Id
   if (p.muereAtacante) {
     destruir(estado, a, eventos);
   } else {
-    ganarExperiencia(datos, estado, a, cb.experienciaAtacar, eventos);
+    // Primero avanza y luego gana experiencia: así el evento unidad-subio-rango lleva la casilla final.
     if (p.atacanteAvanza && !igualHex(a.posicion, objetivo)) a.posicion = copiaHex(objetivo);
+    ganarExperiencia(datos, estado, a, cb.experienciaAtacar, eventos);
   }
   return null;
 }

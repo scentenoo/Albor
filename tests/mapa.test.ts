@@ -88,7 +88,7 @@ describe('forma del estado inicial', () => {
   it.each(TAMANOS)('%s: versiones, turno, límite, jugadores y diplomacia', (tamano) => {
     const t = datos.reglasPorTamano[tamano];
     for (const e of partidas[tamano]) {
-      expect(e.versionFormato).toBe(2);
+      expect(e.versionFormato).toBe(3);
       expect(e.versionDatos).toBe(datos.version);
       expect(e.turno).toBe(1);
       expect(e.limiteTurnos).toBe(t.limiteTurnos);
@@ -106,8 +106,12 @@ describe('forma del estado inicial', () => {
       for (const id of e.ordenJugadores) {
         const j = e.jugadores[id]!;
         expect(j.inicio.mundo).toBe('origen');
-        // Tolerancia de la etapa 1: 'plantilla-inicial' todavía no existe → sin tecnologías.
-        expect(j.tecnologiasConocidas).toEqual([]);
+        expect(j.tecnologiasConocidas).toEqual([datos.pueblos[j.pueblo]!.tecnologiaInicial]);
+        expect(j.oro).toBe(datos.reglas.oroInicial);
+        expect(j.cultura).toBe(datos.reglas.culturaInicial);
+        expect(j.investigacionActual).toBeNull();
+        expect(j.progresoInvestigacion).toBe(0);
+        expect(j.capitalOriginal).toBeNull();
       }
       // Pueblo repetido: cada jugador con nombre propio ("X", "X II", …).
       const nombres = e.ordenJugadores.map((id) => e.jugadores[id]!.nombre);
@@ -277,7 +281,63 @@ describe.each(TAMANOS)('mapa válido en 100 semillas: %s', (tamano) => {
     expect(p).toEqual([]);
   });
 
-  it('niebla inicial: 2 a distancia ≤ radioVisionInicial del propio inicio, 0 en el resto', () => {
+  it('unidades iniciales (formato 3): las de unidadesIniciales, en tierra llano/colina, sin vestigio, asentamiento ni otra unidad', () => {
+    const p = revisarTodas(tamano, (e, problema) => {
+      const m = origen(e);
+      const unidades = Object.values(e.unidades);
+      // Ids u1, u2, … en orden de jugador y de unidadesIniciales; contador listo para la próxima.
+      const esperadas = e.ordenJugadores.flatMap((id) => datos.pueblos[e.jugadores[id]!.pueblo]!.unidadesIniciales.map((tipo) => ({ id, tipo })));
+      if (unidades.length !== esperadas.length) problema(`${unidades.length} unidades (esperaba ${esperadas.length})`);
+      esperadas.forEach((x, k) => {
+        const u = e.unidades[`u${k + 1}`];
+        if (u === undefined || u.dueno !== x.id || u.tipo !== x.tipo) problema(`u${k + 1} debía ser ${x.tipo} de ${x.id}`);
+      });
+      if (e.contadores.unidad !== esperadas.length + 1) problema(`contadores.unidad ${e.contadores.unidad}`);
+      const ocupadas = new Set<number>();
+      for (const u of unidades) {
+        const def = datos.unidades[u.tipo]!;
+        const i = indiceDeHex(m, u.posicion);
+        if (i === null) { problema(`${u.id} fuera del mapa`); continue; }
+        if (ocupadas.has(i)) problema(`${u.id}: dos unidades en la casilla ${i}`);
+        ocupadas.add(i);
+        const c = m.casillas[i]!;
+        const d = terrenoDe(c.terreno);
+        const banda = d.generacion?.banda;
+        if (d.esAgua || !d.transitable || (banda !== 'llano' && banda !== 'colina')) problema(`${u.id} en '${c.terreno}'`);
+        if (c.vestigio !== null || c.asentamiento !== null) problema(`${u.id} sobre vestigio/asentamiento`);
+        if (u.vida !== datos.reglas.vidaUnidad || u.movimientosRestantes !== def.movimiento || u.haActuado || u.experiencia !== 0 || u.rango !== 0) {
+          problema(`${u.id}: vida/movimiento/experiencia iniciales ${JSON.stringify(u)}`);
+        }
+        if (u.mundo !== 'origen') problema(`${u.id} en el mundo ${u.mundo}`);
+      }
+      // La primera de cada jugador cae en su inicio; las demás en la primera casilla válida de hexesEnRadio(inicio, …).
+      for (const id of e.ordenJugadores) {
+        const inicio = e.jugadores[id]!.inicio.hex;
+        const suyas = Object.keys(e.unidades).filter((u) => e.unidades[u]!.dueno === id).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+        const ocupado: number[] = [];
+        for (const uid of suyas) {
+          const esperado = hexesEnRadio(inicio, Math.max(m.ancho, m.alto)).find((h) => {
+            const i = indiceDeHex(m, h);
+            if (i === null) return false;
+            const c = m.casillas[i]!;
+            const d = terrenoDe(c.terreno);
+            const banda = d.generacion?.banda;
+            // Solo cuentan las de jugadores anteriores (se ponen en orden de ordenJugadores).
+            const otra = Object.values(e.unidades).some((o) => e.ordenJugadores.indexOf(o.dueno) < e.ordenJugadores.indexOf(id) && indiceDeHex(m, o.posicion) === i);
+            return !d.esAgua && d.transitable && (banda === 'llano' || banda === 'colina') && c.vestigio === null && c.asentamiento === null && !ocupado.includes(i) && !otra;
+          });
+          const u = e.unidades[uid]!;
+          if (esperado === undefined || esperado.q !== u.posicion.q || esperado.r !== u.posicion.r) problema(`${uid} en ${JSON.stringify(u.posicion)}, esperaba ${JSON.stringify(esperado)}`);
+          ocupado.push(indiceDeHex(m, u.posicion)!);
+        }
+        const primera = suyas[0] === undefined ? null : e.unidades[suyas[0]]!;
+        if (primera !== null && (primera.posicion.q !== inicio.q || primera.posicion.r !== inicio.r)) problema(`${id}: la primera unidad no está en el inicio`);
+      }
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('niebla inicial: 2 a distancia ≤ radioVisionInicial del inicio o a la vista de sus unidades, 0 en el resto', () => {
     const radio = g.radioVisionInicial;
     const p = revisarTodas(tamano, (e, problema) => {
       const m = origen(e);
@@ -288,15 +348,49 @@ describe.each(TAMANOS)('mapa válido en 100 semillas: %s', (tamano) => {
         const inicio = e.jugadores[id]!.inicio.hex;
         const nb = m.niebla[id]!;
         if (nb.length !== m.casillas.length) problema(`${id}: niebla de largo ${nb.length}`);
+        // Radio de visión de cada unidad: vision del tipo + vistaExtra del terreno donde está
+        // (la plantilla no tiene efectos 'vision-extra').
+        const vistas = Object.values(e.unidades)
+          .filter((u) => u.dueno === id)
+          .map((u) => ({ h: u.posicion, r: datos.unidades[u.tipo]!.vision + (terrenoDe(m.casillas[indiceDeHex(m, u.posicion)!]!.terreno).vistaExtra ?? 0) }));
+        const base = nieblaInicial(m, inicio, radio);
         nb.forEach((v, i) => {
-          const esperado = distancia(hexDeIndice(m, i), inicio) <= radio ? 2 : 0;
+          const h = hexDeIndice(m, i);
+          const ve = distancia(h, inicio) <= radio || vistas.some((x) => distancia(h, x.h) <= x.r);
+          const esperado = ve ? 2 : 0;
           if (v !== esperado) problema(`${id}: niebla ${v} en casilla ${i} (esperaba ${esperado})`);
+          if (base[i] === 2 && v !== 2) problema(`${id}: casilla ${i} de nieblaInicial no quedó en 2`);
         });
-        if (JSON.stringify(nb) !== JSON.stringify(nieblaInicial(m, inicio, radio))) problema(`${id}: distinta de nieblaInicial`);
         if (nivelNiebla(e, id, { mundo: 'origen', hex: inicio }) !== 2) problema(`${id}: nivelNiebla del inicio no es 2`);
       }
     });
     expect(p).toEqual([]);
+  });
+});
+
+describe('partida de 1 jugador (formato 3)', () => {
+  it.each(TAMANOS)('%s: 1 jugador, sin diplomacia, con sus unidades y el mismo número de vestigios y asentamientos', (tamano) => {
+    const t = datos.reglasPorTamano[tamano];
+    for (const s of [0, 1, 2, 3, 4]) {
+      const e = motor.crearPartida({ ...config(s, tamano), jugadores: [{ pueblo: 'plantilla', esHumano: true }], victoriasActivas: ['puntuacion'] });
+      expect(e.ordenJugadores).toEqual(['j0']);
+      expect(e.diplomacia).toEqual({});
+      expect(Object.keys(origen(e).niebla)).toEqual(['j0']);
+      expect(Object.values(e.unidades).map((u) => u.tipo)).toEqual(datos.pueblos['plantilla']!.unidadesIniciales);
+      const m = origen(e);
+      expect(m.casillas.filter((c) => c.vestigio !== null)).toHaveLength(t.vestigios);
+      expect(m.casillas.filter((c) => c.asentamiento !== null)).toHaveLength(t.asentamientosLibres);
+      for (const c of m.casillas) if (c.asentamiento !== null) expect(c.asentamiento.vida).toBe(datos.reglas.vidaAsentamiento);
+    }
+  });
+
+  it('de 1 a 1 + rivales jugadores sirven', () => {
+    for (const tamano of TAMANOS) {
+      for (let n = 1; n <= 1 + datos.reglasPorTamano[tamano].rivales; n++) {
+        const cfg = { ...config(9, tamano), jugadores: config(9, tamano).jugadores.slice(0, n) };
+        expect(motor.crearPartida(cfg).ordenJugadores).toHaveLength(n);
+      }
+    }
   });
 });
 

@@ -92,6 +92,7 @@ en `types.ts`. Las reglas marcadas **(P-1…P-15)** las decidió Samir el 21 dic
 | 2 | M | Acción `investigar` mínima: barra de ciencia y desbloqueos (sin aparición, inspiración ni consejero) |
 | 2 | P (tras 1a–1d) | Ajustar `datos.test.ts` (esquema de reglas nuevas, unidades, edificios, especializaciones, `desbloquea` = `requiereTecnologia`, efectos válidos en ciudad) y `mapa.test.ts` (formato 3, partida de 1 jugador); `rendimiento.ts` en la lista de imports permitidos de `src/ui` |
 | 3 | UI | Línea de oro/ciencia/cultura con "+N", tarjetas de ciudad (`rendimientoCiudad`) y unidad, casillas resaltadas desde `accionesValidas`, previsión de combate antes de atacar, avisos con los eventos, botón grande de terminar turno, lista simple de investigación; config de 1 jugador con `victoriasActivas: ['puntuacion']` |
+| 2b | M | Ajuste de contrato del 21 dic: `fuerzaMilitar` del `RegistroTurno` redondeada a 1 decimal (`redondear(S×10)/10`, `turno.ts`). Las demás decisiones mínimas de motor ya quedaron escritas en "Turnos y ciudades" |
 | 4 | P | Pruebas: previsto = ocurrido, `accionesValidas` ⇔ `aplicarAccion`, orden del cierre, crecimiento y niveles, especialización a nivel 3, compras y su límite, vestigios, río +1, niebla al mover, fin al límite (40 turnos en pequeño), determinismo con acciones repetidas (incluida una partida al azar con semilla), el estado no se muta, sin `Math.exp/pow/log` en el motor |
 
 **Árbol mínimo ya aquí:** sí. Comprar unidades y edificios depende de `requiereTecnologia`, y la ciencia
