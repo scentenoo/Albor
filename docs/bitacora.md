@@ -58,3 +58,9 @@ Falla también si no encuentra archivos o falta `types.ts`. El revisor se prueba
 **Contratos:** sin cambios en esta etapa; `types.ts` compila en estricto (revisión del arquitecto queda para la etapa 1, su primer uso real).
 **Pendiente:** Samir prueba en el iPad (dev y pantalla de inicio). `scripts/sim.ts` necesitará `@types/node` (preguntar antes de instalar) o tipos mínimos propios.
 **Siguiente:** etapa 1 (motor ‖ datos-pueblos).
+
+## 2026-12-21 · integrador · Etapa 0 — prueba de Samir en el iPad
+**Resultado:** se ve bien en el iPad. Para que `npm` corra en PowerShell hizo falta
+`Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` (o usar `npm.cmd`).
+**Pedido de Samir:** acercar/alejar y moverse por el mapa. Ya está en la etapa 2, paso 2
+(arrastrar = cámara, pellizcar = zoom); se hace ahí, sobre el mapa real.
