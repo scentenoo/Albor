@@ -14,7 +14,7 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 
 | Estado | Etapa | Fechas | Se entrega |
 | --- | --- | --- | --- |
-| [ ] | 0. Preparar la web | 22–28 dic 2026 | Proyecto Vite+TS, un hexágono 3D publicado y en la pantalla de inicio del iPad |
+| [x] | 0. Preparar la web | 22–28 dic 2026 | Proyecto Vite+TS, un hexágono 3D publicado y en la pantalla de inicio del iPad |
 | [ ] | 1. Motor | 29 dic 2026 – 10 ene 2027 | Mapa hex con semilla, terrenos y recursos; consola con Node |
 | [ ] | 2. Mapa en pantalla (liviana) | 11–24 ene 2027 | Mapa 3D, cámara con los dedos, tocar casilla → tarjeta |
 | [ ] | 3. Turnos y ciudades | 25 ene – 14 feb 2027 | Unidades, combate previsto, ciudades, compras, terminar turno |
@@ -24,7 +24,7 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 
 ---
 
-## Etapa 0 — Preparar la web (22–28 dic 2026) [ ]
+## Etapa 0 — Preparar la web (22–28 dic 2026) [x]
 
 Hecho (21 dic): primer borrador de contratos, este plan, repo en `C:\dev\albor` con `.gitattributes` (`eol=lf`).
 
@@ -46,7 +46,7 @@ npm run dev -- --host        # muestra "Network: http://192.168.x.x:5173"
 - Safari del iPad (misma Wi-Fi) → la dirección "Network". Si no abre: permitir Node (o el puerto 5173)
   en el Firewall de Windows para **redes privadas**, y revisar que la Wi-Fi esté marcada como privada
   (Configuración → Red e Internet → Wi-Fi → propiedades).
-- Publicado: `https://<nombre>.onrender.com` → Compartir → **Agregar a pantalla de inicio** → abrir
+- Publicado: `https://albor-lkgj.onrender.com` → Compartir → **Agregar a pantalla de inicio** → abrir
   desde el ícono: debe verse a pantalla completa, sin zoom ni rebote.
 
 ## Etapa 1 — Motor (29 dic 2026 – 10 ene 2027) [ ]
@@ -148,7 +148,7 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | Node | Node LTS en **Windows** (PowerShell), sin WSL. WSL solo para la etapa 7 |
 | Dónde vive el repo | `C:\dev\albor`, fuera de OneDrive, con `.gitattributes` `eol=lf` |
 | 4 rivales en mediano | **Se repiten pueblos** con nombre y color propios ("Tarqa del Norte") |
-| Hosting | **Render, Static Site**, repo privado de GitHub, auto-deploy en push a `main` |
+| Hosting | **Render, Static Site** `albor` (https://albor-lkgj.onrender.com), repo privado de GitHub, auto-deploy en push a `main`, `NODE_VERSION=24` |
 
 ## Riesgos abiertos
 

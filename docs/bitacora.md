@@ -51,3 +51,10 @@ Falla también si no encuentra archivos o falta `types.ts`. El revisor se prueba
 **Cómo probarlo en el iPad:** `npm run dev -- --host` → dirección "Network" en Safari: casilla girando, "Albor" arriba a la izquierda sin chocar con la barra; pellizcar y arrastrar no hacen zoom ni rebote; girar el iPad reacomoda. Con el sitio publicado: Compartir → Agregar a pantalla de inicio → ícono de la casilla con sol, abre a pantalla completa.
 **Necesito de otros:** integrador: si molesta el aviso de 500 kB, subir `build.chunkSizeWarningLimit` en `vite.config.ts` (no es mi archivo).
 **Propuestas de cambio de contrato:** ninguna.
+
+## 2026-12-21 · integrador · Etapa 0 — cierre
+**Hice:** `package.json` (versiones exactas: vite 8.4.1, typescript 7.0.2, vitest 5.1.2, three 0.187.0, @types/three 0.187.0), `tsconfig.json` estricto (imports con `.ts`, `erasableSyntaxOnly`, sin `@types/node` por ahora), `vite.config.ts` con `base: './'` y Vitest; `chunkSizeWarningLimit` 800 (Three.js ya pesa ~500 kB). Revisé y commiteé lo de interfaz-arte y pruebas-balance. Push a `main` (con OK de Samir) y Static Site `albor` en Render: `npm ci && npm run build`, `dist`, auto-deploy, `NODE_VERSION=24`. Primer despliegue en vivo en https://albor-lkgj.onrender.com (index, manifest e ícono responden 200).
+**Pruebas que corrí:** `npx tsc --noEmit` sin errores (incluye `types.ts`), `npm test` 9/9, `npm run build` con rutas relativas.
+**Contratos:** sin cambios en esta etapa; `types.ts` compila en estricto (revisión del arquitecto queda para la etapa 1, su primer uso real).
+**Pendiente:** Samir prueba en el iPad (dev y pantalla de inicio). `scripts/sim.ts` necesitará `@types/node` (preguntar antes de instalar) o tipos mínimos propios.
+**Siguiente:** etapa 1 (motor ‖ datos-pueblos).
