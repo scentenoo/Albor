@@ -56,7 +56,7 @@ export function crearJuego(capa: HTMLElement, esc: Escena, mapa: MapaDibujado, p
     mapa.seleccionar(null);
     mapa.resaltar(null);
   });
-  const avisos = crearAvisos(capa);
+  const avisos = crearAvisos(capa, () => colocarTarjeta());
   const investigacion = crearPantallaInvestigacion(capa, {
     datos,
     estado: () => estado,

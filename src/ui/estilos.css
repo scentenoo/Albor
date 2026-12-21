@@ -84,7 +84,8 @@ body {
   pointer-events: auto;
   /* Se puede desplazar con el dedo si es larga (ciudad con muchas compras); el mapa no se mueve. */
   touch-action: pan-y;
-  max-height: calc(100dvh - var(--seguro-arriba) - var(--seguro-abajo) - 88px);
+  /* Respaldo; tarjeta.ts lo ajusta para dejar libre la franja de los botones de abajo. */
+  max-height: calc(100dvh - var(--seguro-arriba) - var(--seguro-abajo) - 180px);
   overflow-y: auto;
   overscroll-behavior: contain;
   z-index: 20;
@@ -161,11 +162,11 @@ body {
   font-weight: 600;
 }
 
-/* Contador de fps (solo con ?fps=1): abajo a la izquierda, chico. */
+/* Contador de fps (solo con ?fps=1): arriba a la izquierda, bajo la línea de recursos. */
 .fps {
   position: fixed;
   left: calc(var(--seguro-izquierda) + 10px);
-  bottom: calc(var(--seguro-abajo) + 8px);
+  top: calc(var(--seguro-arriba) + 58px);
   padding: 3px 8px;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.45);
@@ -481,13 +482,17 @@ button.recurso:active {
   display: none;
 }
 
-/* --- Avisos: uno a la vez, abajo al centro (encima del botón de turno) --------------------- */
+/* --- Avisos: uno a la vez, abajo, en la franja libre a la izquierda de los botones ---------- */
+/* avisos.ts pone `right` justo antes de los botones; con left y right fijos, width: fit-content
+   y margin auto lo centran en ese hueco. La tarjeta nunca baja hasta esta franja. */
 .aviso {
   position: fixed;
-  left: 50%;
-  bottom: calc(var(--seguro-abajo) + 108px);
-  transform: translateX(-50%);
-  max-width: min(520px, calc(100vw - 32px));
+  left: calc(var(--seguro-izquierda) + 16px);
+  right: calc(var(--seguro-derecha) + 16px);
+  bottom: calc(var(--seguro-abajo) + 16px);
+  width: fit-content;
+  margin: 0 auto;
+  max-width: 520px;
   box-sizing: border-box;
   padding: 12px 18px;
   border-radius: 14px;

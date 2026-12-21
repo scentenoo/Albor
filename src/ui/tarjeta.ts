@@ -56,7 +56,16 @@ export function crearTarjeta(raiz: HTMLElement, alCerrar: () => void, clase = ''
     const izq = seguro.left + margen;
     const der = seguro.right - margen;
     const arr = seguro.top + 52 + margen; // deja libre la línea de recursos de arriba
-    const aba = seguro.bottom - margen;
+    // Nunca tapa la franja de abajo: los botones de turno ni el aviso (que va a su izquierda).
+    let aba = seguro.bottom - margen;
+    for (const sel of ['.zona-turno', '.aviso']) {
+      const otro = raiz.querySelector<HTMLElement>(sel);
+      if (otro === null || otro.hidden) continue;
+      const r = otro.getBoundingClientRect();
+      if (r.height > 0) aba = Math.min(aba, r.top - margen);
+    }
+    // Alto máximo = el espacio libre; si el contenido es más largo, la tarjeta se desplaza con el dedo.
+    caja.style.maxHeight = `${Math.max(120, Math.floor(aba - arr))}px`;
     const w = caja.offsetWidth;
     const h = caja.offsetHeight;
     // Preferencia: a la derecha de la casilla; si no cabe, a la izquierda.
