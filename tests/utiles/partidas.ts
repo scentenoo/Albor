@@ -9,6 +9,7 @@
 //    Editar la copia a mano solo se hace aquí, en pruebas; el motor y la UI nunca lo hacen.
 import { datos } from '../../src/data/index.ts';
 import { distancia, hexDeIndice, hexesEnRadio, indiceDeHex } from '../../src/engine/hex.ts';
+import { aleatorio, rngDesdeSemilla } from '../../src/engine/aleatorio.ts';
 import { crearMotor } from '../../src/engine/motor.ts';
 import type {
   Accion,
@@ -38,6 +39,39 @@ export function configPartida(semilla: number, tamano: TamanoMapa = 'pequeno', j
     dificultad: 'facil',
     victoriasActivas: ['puntuacion'],
     seguirTrasVictoria: true,
+  };
+}
+
+/** Config con los pueblos dados (el primero humano), p. ej. configPueblos(3, 'mediano', ['aveli', 'tarqa']). */
+export function configPueblos(semilla: number, tamano: TamanoMapa, pueblos: readonly string[]): ConfigPartida {
+  return { ...configPartida(semilla, tamano, 1), jugadores: pueblos.map((pueblo, k) => ({ pueblo, esHumano: k === 0 })) };
+}
+
+/** Los pueblos jugables (sin los `soloPruebas`), en orden alfabético. */
+export const PUEBLOS_REALES: readonly string[] = Object.keys(datos.pueblos)
+  .filter((id) => datos.pueblos[id]!.soloPruebas !== true)
+  .sort();
+
+/** Requisitos cerrados de una tecnología (requisitos de requisitos…), sin incluirla. */
+export function requisitosCerrados(id: string): Set<string> {
+  const vistos = new Set<string>();
+  const pila = [...(datos.tecnologias[id]?.requisitos ?? [])];
+  while (pila.length > 0) {
+    const r = pila.pop()!;
+    if (vistos.has(r)) continue;
+    vistos.add(r);
+    pila.push(...(datos.tecnologias[r]?.requisitos ?? []));
+  }
+  return vistos;
+}
+
+/** Generador de azar para las pruebas (aleatorio.ts con semilla; no toca estado.rng). Da números en [0, 1). */
+export function azarCon(semilla: number): () => number {
+  let rng = rngDesdeSemilla(semilla);
+  return () => {
+    const s = aleatorio(rng);
+    rng = s.rng;
+    return s.valor;
   };
 }
 
@@ -145,9 +179,19 @@ export function tableroLimpio(op: OpcionesTablero = {}): EstadoJuego {
     c.vestigio = null;
     c.asentamiento = null;
   }
+  // Formato 4: las ramas aparecidas e inspiraciones de la partida base venían de OTRO mapa. Se dejan
+  // como quedarían en este tablero: con todo visible (niebla 2) y todo pradera, solo las ramas que
+  // aparecen al ver pradera; con niebla 0, ninguna. Así una prueba no depende del mapa de la semilla 5.
+  const vistasConPradera = Object.values(datos.tecnologias)
+    .filter((t) => t.capa === 'terreno' && t.apareceCon?.tipo === 'terreno-visto' && t.apareceCon.terrenos.includes('pradera'))
+    .map((t) => t.id)
+    .sort();
   for (const id of e.ordenJugadores) {
     m.niebla[id] = m.casillas.map(() => op.niebla ?? 2);
-    e.jugadores[id]!.capitalOriginal = null;
+    const j = e.jugadores[id]!;
+    j.capitalOriginal = null;
+    j.tecnologiasAparecidas = (op.niebla ?? 2) === 2 ? [...vistasConPradera] : [];
+    j.inspiraciones = [];
   }
   e.unidades = {};
   e.ciudades = {};

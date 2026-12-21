@@ -8,7 +8,7 @@
 //  4. Cualquier otra casilla vista → tarjeta de la casilla. Niebla 0 o fuera del mapa → cierra.
 import { Vector3 } from 'three';
 import { igualHex, indiceDeHex } from '../engine/hex.ts';
-import type { Accion, EstadoJuego, Evento, IdCiudad, IdUnidad, SoloLectura } from '../engine/types.ts';
+import type { Accion, EstadoJuego, Evento, IdCiudad, IdPueblo, IdUnidad, Lugar, SoloLectura } from '../engine/types.ts';
 import type { Escena } from '../render/escena.ts';
 import { jugadorPantalla } from '../render/jugadorPantalla.ts';
 import type { MapaDibujado } from '../render/mapa3d.ts';
@@ -37,7 +37,14 @@ export interface Juego {
   tocar(x: number, y: number): void;
 }
 
-export function crearJuego(capa: HTMLElement, esc: Escena, mapa: MapaDibujado, params: URLSearchParams): Juego {
+export function crearJuego(
+  capa: HTMLElement,
+  esc: Escena,
+  mapa: MapaDibujado,
+  params: URLSearchParams,
+  /** Muestra la pantalla de elegir pueblo (para "Nueva partida"). */
+  pedirPueblo: (alElegir: (pueblo: IdPueblo) => void) => void,
+): Juego {
   const datos = motor.datos;
   let estado: SoloLectura<EstadoJuego> = partidaActual(); // copia de lectura de la partida actual
   let yo = jugadorPantalla(estado).id;
@@ -62,12 +69,15 @@ export function crearJuego(capa: HTMLElement, esc: Escena, mapa: MapaDibujado, p
     estado: () => estado,
     yo: () => yo,
     validas: () => validas,
+    sugerencias: () => motor.sugerirInvestigacion(estado, yo),
     hacer,
   });
   const fin = crearPantallaFin(capa, motor, () => {
     fin.cerrar();
-    reiniciando = true;
-    nuevaPartida(params, sortearSemilla());
+    pedirPueblo((pueblo) => {
+      reiniciando = true;
+      nuevaPartida(params, pueblo, sortearSemilla());
+    });
   });
 
   function contexto(): Contexto {
@@ -117,7 +127,9 @@ export function crearJuego(capa: HTMLElement, esc: Escena, mapa: MapaDibujado, p
     refrescarPantalla();
     for (const ev of eventos) {
       const t = textoEvento(datos, anterior, estado, ev, yo);
-      if (t !== null) avisos.agregar(t.texto, t.tono);
+      if (t === null) continue;
+      const lugar = t.lugar;
+      avisos.agregar(t.texto, t.tono, lugar !== undefined ? () => mirarA(lugar) : undefined);
     }
     if (eventos.some((e) => e.tipo === 'turno-iniciado')) pedirInvestigacion();
     if (eventos.some((e) => e.tipo === 'partida-terminada')) {
@@ -147,6 +159,18 @@ export function crearJuego(capa: HTMLElement, esc: Escena, mapa: MapaDibujado, p
     refrescarSeleccion();
     investigacion.refrescar();
     esc.pedirDibujo();
+  }
+
+  /** Centra la cámara en un lugar del mapa (si es del mundo dibujado) y cierra lo que tape. */
+  function mirarA(lugar: SoloLectura<Lugar>): void {
+    if (lugar.mundo !== mapa.mundo) return;
+    const i = indiceDe(lugar.hex);
+    if (i === null) return;
+    investigacion.cerrar();
+    const c = mapa.centroDe(i);
+    esc.camara.centrar(c.x, c.z);
+    sel = { tipo: 'casilla', indice: i };
+    refrescarSeleccion();
   }
 
   function pedirInvestigacion(): void {
@@ -352,7 +376,7 @@ export function crearJuego(capa: HTMLElement, esc: Escena, mapa: MapaDibujado, p
     despuesDeDibujar() {
       colocarTarjeta();
       const { ancho, alto } = esc.tamano();
-      etiquetas.colocar(esc.camara.camara, ancho, alto, (i) => mapa.puntoSobre(i, 1.05));
+      etiquetas.colocar(esc.camara.camara, ancho, alto, (i) => mapa.puntoSobre(i, 1.4)); // por encima de la bandera de la capital
     },
   };
 }

@@ -612,3 +612,448 @@ button.recurso:active {
   font-weight: 800;
   color: #f2c94c;
 }
+
+/* --- Avisos que llevan a un lugar del mapa ------------------------------------------------- */
+.aviso-tocable {
+  text-decoration: underline;
+  text-decoration-color: rgba(246, 231, 207, 0.4);
+  text-underline-offset: 4px;
+}
+
+/* --- Emblema del pueblo (SVG en un círculo) ------------------------------------------------- */
+.emblema {
+  display: inline-block;
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.emblema svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.emblema-grande {
+  width: 76px;
+  height: 76px;
+}
+.emblema-chico {
+  width: 36px;
+  height: 36px;
+}
+
+/* --- Elegir pueblo (pantalla de inicio) ---------------------------------------------------- */
+.pantalla-pueblos {
+  background: radial-gradient(circle at 50% 0%, #4a3424 0%, #2a1d17 70%);
+  z-index: 60;
+}
+.pueblos-hoja {
+  width: min(1100px, 100%);
+}
+.pueblos-titulo {
+  margin: 8px 0 0;
+  font-size: 44px;
+  letter-spacing: 0.04em;
+  color: #f2c94c;
+}
+.pueblos-sub {
+  margin: 4px 0 18px;
+  font-size: 18px;
+  opacity: 0.85;
+}
+.pueblos-lista {
+  display: grid;
+  /* 3 columnas en el iPad horizontal; 1 en vertical (las tarjetas siguen grandes y legibles). */
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+.pueblo {
+  --color-pueblo: #c9822f;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 44px;
+  padding: 18px;
+  border: 2px solid var(--color-pueblo);
+  border-top-width: 10px;
+  border-radius: 18px;
+  background: rgba(246, 231, 207, 0.07);
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.pueblo:active {
+  background: rgba(246, 231, 207, 0.16);
+}
+.pueblo-cabeza {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pueblo-nombre {
+  font-size: 30px;
+  font-weight: 800;
+}
+.pueblo-bioma {
+  font-size: 16px;
+  opacity: 0.75;
+}
+.pueblo-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 17px;
+  line-height: 1.35;
+}
+.pueblo-dato b {
+  color: #f2c94c;
+}
+.pueblo-jugar {
+  margin-top: auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-pueblo);
+  color: #23160f;
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* --- Árbol de investigación (pantalla completa) -------------------------------------------- */
+.arbol-hoja {
+  width: 100%;
+  max-width: 1280px;
+  /* Espacio abajo para que el detalle no tape la última fila. */
+  padding-bottom: calc(var(--seguro-abajo) + 40vh);
+}
+.arbol-titulo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.arbol-titulo .pantalla-titulo {
+  margin: 0;
+}
+.arbol-era {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(246, 231, 207, 0.12);
+  font-size: 15px;
+}
+.pantalla-cerrar {
+  min-height: 52px;
+  min-width: 52px;
+  font-size: 18px;
+}
+.arbol-ahora {
+  margin: 10px 0 4px;
+}
+.arbol-ahora-nombre {
+  font-size: 19px;
+  font-weight: 700;
+}
+.consejero-fila {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+.consejo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 1px solid #8fd0f0;
+  border-radius: 14px;
+  background: rgba(143, 208, 240, 0.1);
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.consejo:active {
+  background: rgba(143, 208, 240, 0.22);
+}
+.consejo-nombre {
+  font-size: 18px;
+  font-weight: 700;
+}
+.consejo-motivo {
+  font-size: 15px;
+  line-height: 1.3;
+}
+.consejo-pie {
+  font-size: 14px;
+  opacity: 0.85;
+}
+.consejo-boton {
+  margin-top: auto;
+  align-self: flex-start;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #c9822f;
+  color: #fff8ec;
+  font-weight: 700;
+}
+.consejo-en-curso .consejo-boton {
+  background: rgba(246, 231, 207, 0.15);
+}
+
+.arbol-rejilla {
+  display: grid;
+  grid-template-columns: repeat(var(--eras, 4), minmax(176px, 1fr));
+  gap: 8px;
+  overflow-x: auto;
+  touch-action: pan-x pan-y;
+  overscroll-behavior: contain;
+  padding-bottom: 4px;
+}
+.arbol-col {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #3a2a20;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+.arbol-col-actual {
+  background: #6a4a2c;
+  box-shadow: inset 0 -3px 0 #f2c94c;
+}
+.arbol-banda {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin-top: 10px;
+  padding: 6px 2px;
+  border-bottom: 1px solid rgba(246, 231, 207, 0.2);
+}
+.arbol-banda-nombre {
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.arbol-banda-propia .arbol-banda-nombre {
+  color: #f2c94c;
+}
+.arbol-banda-terreno .arbol-banda-nombre {
+  color: #9ed58a;
+}
+.arbol-banda-nota {
+  font-size: 15px;
+  opacity: 0.8;
+}
+.arbol-vacio {
+  grid-column: 1 / -1;
+  padding: 10px 4px;
+  font-size: 15px;
+  opacity: 0.7;
+}
+.arbol-celda {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Ficha de una tecnología: el estado se lee por el borde y la etiqueta (no solo por color). */
+.ficha {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 2px solid rgba(246, 231, 207, 0.18);
+  border-radius: 12px;
+  background: rgba(246, 231, 207, 0.06);
+  color: var(--texto);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.ficha-arriba {
+  flex-wrap: wrap;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+}
+.ficha-nombre {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.ficha-estado {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.ficha-linea {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ficha-costo-base {
+  opacity: 0.6;
+}
+.ficha-chip {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #3d7a4a;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ficha-abre-texto {
+  font-size: 13px;
+  opacity: 0.75;
+  /* Máximo 2 líneas: el detalle tiene la lista completa. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ficha-marca {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: #f2c94c;
+  color: #2a1d17;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.ficha-relacion {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe08a;
+}
+.ficha-conocida {
+  border-color: rgba(124, 207, 90, 0.5);
+  background: rgba(124, 207, 90, 0.1);
+}
+.ficha-conocida .ficha-estado {
+  background: #3d7a4a;
+}
+.ficha-en-curso {
+  border-color: #8fd0f0;
+  background: rgba(143, 208, 240, 0.14);
+}
+.ficha-en-curso .ficha-estado {
+  background: #2f6e8f;
+}
+.ficha-investigable {
+  border-color: #e3a456;
+  background: rgba(201, 130, 47, 0.16);
+}
+.ficha-investigable .ficha-estado {
+  background: #c9822f;
+}
+.ficha-bloqueada {
+  opacity: 0.62;
+  border-style: dashed;
+}
+.ficha-inspirada {
+  box-shadow: inset 0 0 0 1px #7ccf5a;
+}
+.ficha-cumbre {
+  border-color: #f2c94c;
+  border-width: 3px;
+  background: linear-gradient(160deg, rgba(242, 201, 76, 0.24), rgba(246, 231, 207, 0.05));
+}
+.ficha-requisito,
+.ficha-abre {
+  opacity: 1;
+  outline: 2px dashed #ffe08a;
+  outline-offset: 2px;
+}
+.ficha-elegida {
+  opacity: 1;
+  outline: 3px solid #fff1c4;
+  outline-offset: 2px;
+}
+.barra-chica {
+  height: 20px;
+  margin: 2px 0;
+}
+.barra-chica .barra-texto {
+  line-height: 20px;
+  font-size: 13px;
+}
+
+/* Detalle de la ficha elegida: hoja que sube desde abajo, dentro de la zona segura. */
+.arbol-detalle {
+  position: fixed;
+  left: calc(var(--seguro-izquierda) + 12px);
+  right: calc(var(--seguro-derecha) + 12px);
+  bottom: calc(var(--seguro-abajo) + 12px);
+  max-width: 640px;
+  max-height: 46vh;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 14px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid rgba(246, 231, 207, 0.3);
+  border-radius: 18px;
+  background: #33241b;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
+  font-size: 16px;
+  z-index: 2;
+}
+.arbol-detalle[hidden] {
+  display: none;
+}
+.detalle-cabeza {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.detalle-cerrar {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(246, 231, 207, 0.25);
+  border-radius: 12px;
+  background: rgba(246, 231, 207, 0.1);
+  color: var(--texto);
+  font-size: 26px;
+  line-height: 1;
+  touch-action: manipulation;
+}
+.detalle-estado {
+  margin: 6px 0;
+  font-weight: 700;
+}
+.detalle-bien {
+  color: #9ed58a;
+}
+.detalle-falta {
+  color: #ffb199;
+}
+.detalle-requisitos {
+  margin: 4px 0;
+  font-size: 15px;
+}
+.req-si {
+  color: #9ed58a;
+}
+.req-no {
+  color: #ffb199;
+}

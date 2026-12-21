@@ -17,12 +17,20 @@ import erasJson from '../src/data/eras.json' with { type: 'json' };
 import unidadesTexto from '../src/data/unidades.json?raw';
 import edificiosTexto from '../src/data/edificios.json?raw';
 import tecnologiasTroncoTexto from '../src/data/tecnologias-tronco.json?raw';
+import tecnologiasTerrenoJson from '../src/data/tecnologias-terreno.json' with { type: 'json' };
+import tecnologiasTerrenoTexto from '../src/data/tecnologias-terreno.json?raw';
+import plantillaTexto from '../src/data/plantilla-pueblo.json?raw';
+// Etapa 4: un ArchivoPueblo por pueblo. import.meta.glob (de Vite) junta todos los src/data/pueblos/*.json:
+// eager = cargados ya (no promesas); con query '?raw', como texto. Así un pueblo nuevo entra solo.
+const pueblosJson = import.meta.glob<ArchivoPuebloJson>('../src/data/pueblos/*.json', { import: 'default', eager: true });
+const pueblosTexto = import.meta.glob<string>('../src/data/pueblos/*.json', { query: '?raw', import: 'default', eager: true });
 // `?raw` (de Vite) trae el archivo como texto: sirve para encontrar claves repetidas, que
 // JSON.parse aplasta en silencio (igual que json.loads en Python: gana la última).
 import terrenosTexto from '../src/data/terrenos.json?raw';
 import recursosTexto from '../src/data/recursos.json?raw';
 import mejorasTexto from '../src/data/mejoras.json?raw';
 import type {
+  ArchivoPueblo,
   AspectoTerreno,
   BandaAltura,
   DefMejora,
@@ -74,9 +82,10 @@ const ESQ_MEJORA = {
 } satisfies Record<keyof DefMejora, true | Esquema>;
 
 const ESQ_PUEBLO = {
-  id: true, nombre: true, terrenosOrigen: true, color: true, aspecto: { techo: true, detalleUnidad: true },
-  tecnologiaInicial: true, ventaja: { descripcion: true, efectos: true }, unidadesIniciales: true,
-  unidadesUnicas: true, edificiosUnicos: true, cumbre: true, nombresCiudades: true,
+  id: true, nombre: true, terrenosOrigen: true, color: true, coloresAlternos: true, nombresAlternos: true,
+  aspecto: { techo: true, detalleUnidad: true, emblema: true },
+  tecnologiaInicial: true, tecnologiaOrigen: true, ventaja: { descripcion: true, efectos: true }, unidadesIniciales: true,
+  unidadesUnicas: true, edificiosUnicos: true, cumbre: true, nombresCiudades: true, soloPruebas: true,
 } satisfies Record<keyof DefPueblo, true | Esquema>;
 
 const ESQ_REGLAS_GENERACION = {
@@ -136,6 +145,16 @@ const ESQ_POR_TAMANO = {
   distanciaMinimaInicios: true, vestigios: true, asentamientosLibres: true, rios: true,
 } satisfies Record<keyof ReglasPorTamano, true | Esquema>;
 
+const ESQ_ARCHIVO_PUEBLO = { pueblo: ESQ_PUEBLO, tecnologias: true, unidades: true, edificios: true } satisfies Record<keyof ArchivoPueblo, true | Esquema>;
+
+/** Un src/data/pueblos/<id>.json tal como lo lee el glob (sin confiar en su forma: eso se revisa). */
+type ArchivoPuebloJson = {
+  pueblo: { id: string };
+  tecnologias: Record<string, unknown>;
+  unidades: Record<string, unknown>;
+  edificios: Record<string, unknown>;
+};
+
 /** Lista las claves de `valor` que no están en `esquema`, con su ruta ("terrenos.bosque.vista"). */
 function clavesDesconocidas(valor: unknown, esquema: Esquema, ruta: string): string[] {
   if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) return [`${ruta}: no es un objeto`];
@@ -171,6 +190,14 @@ describe('claves de los JSON', () => {
       esp.niveles.forEach((n, k) => fallas.push(...clavesDesconocidas(n, ESQ_NIVEL_ESPECIALIZACION, `especializaciones.${id}.niveles[${k}]`)));
     }
     erasJson.forEach((era, k) => fallas.push(...clavesDesconocidas(era, ESQ_ERA, `eras[${k}]`)));
+    // Etapa 4: ramas de terreno y un ArchivoPueblo por pueblo (con todo lo suyo adentro).
+    for (const [id, t] of Object.entries(tecnologiasTerrenoJson)) fallas.push(...clavesDesconocidas(t, ESQ_TECNOLOGIA, `tecnologias-terreno.${id}`));
+    for (const [archivo, a] of Object.entries(pueblosJson)) {
+      fallas.push(...clavesDesconocidas(a, ESQ_ARCHIVO_PUEBLO, archivo));
+      for (const [id, t] of Object.entries(a.tecnologias)) fallas.push(...clavesDesconocidas(t, ESQ_TECNOLOGIA, `${archivo}.tecnologias.${id}`));
+      for (const [id, u] of Object.entries(a.unidades)) fallas.push(...clavesDesconocidas(u, ESQ_UNIDAD, `${archivo}.unidades.${id}`));
+      for (const [id, b] of Object.entries(a.edificios)) fallas.push(...clavesDesconocidas(b, ESQ_EDIFICIO, `${archivo}.edificios.${id}`));
+    }
     // Lo ya armado por index.ts (cubre tecnologías de cualquier archivo).
     for (const [id, t] of Object.entries(datos.tecnologias)) fallas.push(...clavesDesconocidas(t, ESQ_TECNOLOGIA, `tecnologias.${id}`));
     // Y lo mismo sobre `datos` ya armado por index.ts (cubre los pueblos de cualquier archivo).
@@ -185,13 +212,16 @@ describe('claves de los JSON', () => {
 });
 
 describe('ids', () => {
+  // Desde la etapa 4 las unidades y edificios únicos viven en src/data/pueblos/*.json: aquí van
+  // las tablas de UN archivo; los archivos de pueblo se revisan en la prueba siguiente.
   const tablas = [
     ['terrenos', datos.terrenos, terrenosTexto],
     ['recursos', datos.recursos, recursosTexto],
     ['mejoras', datos.mejoras, mejorasTexto],
-    ['unidades', datos.unidades, unidadesTexto],
-    ['edificios', datos.edificios, edificiosTexto],
+    ['unidades.json', unidadesJson, unidadesTexto],
+    ['edificios.json', edificiosJson, edificiosTexto],
     ['tecnologias-tronco.json', tecnologiasTroncoJson, tecnologiasTroncoTexto],
+    ['tecnologias-terreno.json', tecnologiasTerrenoJson, tecnologiasTerrenoTexto],
   ] as const;
 
   it.each(tablas)('%s: sin ids repetidos en el archivo, clave == id, kebab-case', (_nombre, tabla, texto) => {
@@ -202,6 +232,49 @@ describe('ids', () => {
       expect(def.id).toBe(clave);
       expect(clave).toMatch(KEBAB);
     }
+  });
+
+  it('pueblos/*.json: hay 3 (tarqa, aveli, kauri), nombre de archivo == id, ids sin repetir y clave == id', () => {
+    const f: string[] = [];
+    const archivos = Object.keys(pueblosJson);
+    const idDeArchivo = (a: string) => a.replace(/^.*\/([^/]+)\.json$/, '$1');
+    expect(archivos.map(idDeArchivo).sort()).toEqual(['aveli', 'kauri', 'tarqa']);
+    for (const [archivo, a] of Object.entries(pueblosJson)) {
+      if (a.pueblo.id !== idDeArchivo(archivo)) f.push(`${archivo}: pueblo.id '${a.pueblo.id}'`);
+      const enTexto = idsEnTexto(pueblosTexto[archivo]!);
+      if (repetidos(enTexto).length > 0) f.push(`${archivo}: ids repetidos ${repetidos(enTexto).join(', ')}`);
+      // 1 (el pueblo) + sus tecnologías, unidades y edificios: si no da, una clave repetida se aplastó.
+      const n = 1 + Object.keys(a.tecnologias).length + Object.keys(a.unidades).length + Object.keys(a.edificios).length;
+      if (enTexto.length !== n) f.push(`${archivo}: ${enTexto.length} "id" en el texto y ${n} en el JSON`);
+      for (const tabla of [a.tecnologias, a.unidades, a.edificios]) {
+        for (const [clave, def] of Object.entries(tabla)) {
+          if ((def as { id?: unknown }).id !== clave) f.push(`${archivo}: clave '${clave}' con id '${String((def as { id?: unknown }).id)}'`);
+          if (!KEBAB.test(clave)) f.push(`${archivo}: '${clave}' no es kebab-case`);
+        }
+      }
+    }
+    expect(f).toEqual([]);
+  });
+
+  it('index.ts junta todo: unidades, edificios y tecnologías = archivos comunes + los de cada pueblo', () => {
+    const archivos = Object.values(pueblosJson);
+    const suma = (base: object, campo: 'unidades' | 'edificios' | 'tecnologias') =>
+      [...Object.keys(base), ...archivos.flatMap((a) => Object.keys(a[campo]))].sort();
+    expect(Object.keys(datos.unidades).sort()).toEqual(suma(unidadesJson, 'unidades'));
+    expect(Object.keys(datos.edificios).sort()).toEqual(suma(edificiosJson, 'edificios'));
+    expect(Object.keys(datos.tecnologias).sort()).toEqual(
+      [...Object.keys(tecnologiasTroncoJson), ...Object.keys(tecnologiasTerrenoJson), ...archivos.flatMap((a) => Object.keys(a.tecnologias))].sort(),
+    );
+    expect(Object.keys(datos.pueblos).sort()).toEqual(['plantilla', ...archivos.map((a) => a.pueblo.id)].sort());
+  });
+
+  it('ids únicos en TODO src/data (contrato: ningún id se repite entre archivos)', () => {
+    const textos = [
+      terrenosTexto, recursosTexto, mejorasTexto, unidadesTexto, edificiosTexto, tecnologiasTroncoTexto,
+      tecnologiasTerrenoTexto, plantillaTexto, ...Object.values(pueblosTexto),
+    ];
+    const todos = [...textos.flatMap(idsEnTexto), ...Object.keys(especializacionesJson)];
+    expect(repetidos(todos)).toEqual([]);
   });
 
   it('pueblos: clave == id, kebab-case; la plantilla existe', () => {
@@ -241,25 +314,45 @@ describe('referencias', () => {
     expect(fallas).toEqual([]);
   });
 
-  it('pueblos → terrenosOrigen existentes y de tierra; unidadesIniciales existentes', () => {
+  it('pueblos → terrenosOrigen existentes (pueden ser de agua: Avelí ["costa"]); unidadesIniciales existentes', () => {
+    // Aclaración del 21 dic (etapa 4): terrenosOrigen puede tener agua y cuenta cualquier casilla de esos
+    // terrenos. Lo que sí se pide: que exista, que se pueda pisar o navegar, y que no sea SOLO agua si el
+    // pueblo no lleva un barco (si no, nada suyo podría usar ese origen).
     const fallas: string[] = [];
     for (const p of Object.values(datos.pueblos)) {
       for (const t of p.terrenosOrigen) {
         const d = datos.terrenos[t];
         if (d === undefined) fallas.push(`${p.id} → terreno de origen '${t}'`);
-        else if (d.esAgua) fallas.push(`${p.id}: terreno de origen '${t}' es agua`);
+        else if (!d.transitable) fallas.push(`${p.id}: terreno de origen '${t}' no es transitable`);
       }
+      const soloAgua = p.terrenosOrigen.length > 0 && p.terrenosOrigen.every((t) => datos.terrenos[t]?.esAgua === true);
+      if (soloAgua && !p.unidadesIniciales.some((u) => datos.unidades[u]?.clase === 'naval')) fallas.push(`${p.id}: origen solo de agua sin barco inicial`);
       for (const u of p.unidadesIniciales) if (!Object.hasOwn(datos.unidades, u)) fallas.push(`${p.id} → unidad '${u}'`);
     }
     expect(fallas).toEqual([]);
   });
 
-  // Ids que a propósito todavía no existen (tolerancia de contratos.md para la etapa 1).
   it('reglas.premiosVestigio.unidad existe en datos.unidades', () => {
     expect(Object.hasOwn(datos.unidades, datos.reglas.premiosVestigio.unidad)).toBe(true);
   });
-  it.todo('etapa 4: reglas.horizonte.tecnologiaRequerida ("mecanica-celeste") existe en datos.tecnologias');
-  it.todo('etapa 4: tecnologiaInicial y cumbre de cada pueblo ("plantilla-inicial", "plantilla-cumbre") existen');
+
+  it('reglas.horizonte.tecnologiaRequerida ("mecanica-celeste") existe, es del tronco y de engranajes', () => {
+    const t = datos.tecnologias[datos.reglas.horizonte.tecnologiaRequerida];
+    expect(datos.reglas.horizonte.tecnologiaRequerida).toBe('mecanica-celeste');
+    expect(t).toMatchObject({ capa: 'tronco', era: 'engranajes' });
+  });
+
+  it('tecnologiaInicial de cada pueblo existe; tecnologiaOrigen es de capa terreno; cumbre existe (salvo soloPruebas)', () => {
+    const f: string[] = [];
+    for (const p of Object.values(datos.pueblos)) {
+      if (!Object.hasOwn(datos.tecnologias, p.tecnologiaInicial)) f.push(`${p.id}: tecnologiaInicial '${p.tecnologiaInicial}' no existe`);
+      if (p.tecnologiaOrigen !== undefined && datos.tecnologias[p.tecnologiaOrigen]?.capa !== 'terreno') f.push(`${p.id}: tecnologiaOrigen '${p.tecnologiaOrigen}' no es de capa terreno`);
+      if (p.soloPruebas !== true && !Object.hasOwn(datos.tecnologias, p.cumbre)) f.push(`${p.id}: cumbre '${p.cumbre}' no existe`);
+    }
+    expect(f).toEqual([]);
+    // La plantilla es la única de pruebas y la UI no la ofrece.
+    expect(Object.values(datos.pueblos).filter((p) => p.soloPruebas === true).map((p) => p.id)).toEqual(['plantilla']);
+  });
 });
 
 /**
@@ -398,6 +491,9 @@ function problemasRendimiento(r: unknown, donde: string): string[] {
   );
 }
 
+/** Efectos de alcance jugador: no valen en edificios ni especializaciones (contrato, "Efectos" y "Efectos nuevos"). */
+const SOLO_DE_JUGADOR = ['fuerza-unidades', 'vision-extra', 'movimiento-terreno', 'defensa-terreno', 'movimiento-extra', 'curacion-extra', 'puntos'] as const;
+
 /**
  * Problemas de un Efecto según su `tipo` (campos que pide types.ts, referencias que existan).
  * `ambito` 'ciudad' = edificios y especializaciones: ahí no valen 'fuerza-unidades' ni 'vision-extra'
@@ -438,14 +534,29 @@ function problemasEfecto(e: Efecto, donde: string, ambito: 'jugador' | 'ciudad')
       if (!incluye(['unidad', 'edificio', 'mejora'], e.que)) f.push(`${donde}: que '${String(e.que)}'`);
       if (!(Number.isInteger(e.porcentaje) && e.porcentaje > 0 && e.porcentaje <= 90)) f.push(`${donde}: porcentaje ${String(e.porcentaje)}`);
       break;
-    case 'unidad-naval-inicial':
+    // --- Nuevos en la etapa 4 (formato 4; 'unidad-naval-inicial' se quitó) ---
+    case 'movimiento-terreno':
+      if (!Array.isArray(e.terrenos) || e.terrenos.length === 0 || !e.terrenos.every(terrenoExiste)) f.push(`${donde}: terrenos ${JSON.stringify(e.terrenos)}`);
+      if (!enteroPositivo(e.costo)) f.push(`${donde}: costo ${String(e.costo)}`);
+      break;
+    case 'defensa-terreno':
+      if (!Array.isArray(e.terrenos) || e.terrenos.length === 0 || !e.terrenos.every(terrenoExiste)) f.push(`${donde}: terrenos ${JSON.stringify(e.terrenos)}`);
+      if (!enteroPositivo(e.porcentaje)) f.push(`${donde}: porcentaje ${String(e.porcentaje)}`);
+      break;
+    case 'movimiento-extra':
+      if (e.clase !== undefined && !incluye(CLASES_UNIDAD, e.clase)) f.push(`${donde}: clase '${String(e.clase)}'`);
+      if (!enteroPositivo(e.extra)) f.push(`${donde}: extra ${String(e.extra)}`);
+      break;
+    case 'curacion-extra':
+    case 'puntos':
+      if (!enteroPositivo(e.extra)) f.push(`${donde}: extra ${String(e.extra)}`);
       break;
     default: {
       const t: never = e; // si la unión Efecto crece, tsc avisa aquí
       f.push(`${donde}: tipo de efecto desconocido ${JSON.stringify(t)}`);
     }
   }
-  if (ambito === 'ciudad' && (e.tipo === 'fuerza-unidades' || e.tipo === 'vision-extra')) f.push(`${donde}: '${e.tipo}' no vale en efectos de ciudad`);
+  if (ambito === 'ciudad' && incluye(SOLO_DE_JUGADOR, e.tipo)) f.push(`${donde}: '${e.tipo}' no vale en efectos de ciudad`);
   return f;
 }
 
@@ -460,6 +571,22 @@ describe('revisor de efectos', () => {
     expect(problemasEfecto({ tipo: 'descuento-compra', que: 'unidad', porcentaje: 95 }, 'x', 'ciudad')).toHaveLength(1);
     expect(problemasEfecto({ tipo: 'porcentaje-rendimiento', recurso: 'fe' as never, porcentaje: 10 }, 'x', 'ciudad')).toHaveLength(1);
     expect(problemasEfecto({ tipo: 'nada' } as unknown as Efecto, 'x', 'jugador')).toHaveLength(1);
+    // Etapa 4: los 5 nuevos valen en jugador (tecnologías, ventaja) y nunca en ciudad.
+    const nuevos: Efecto[] = [
+      { tipo: 'movimiento-terreno', terrenos: ['montana'], costo: 2 },
+      { tipo: 'defensa-terreno', terrenos: ['colinas'], porcentaje: 10 },
+      { tipo: 'movimiento-extra', clase: 'naval', extra: 1 },
+      { tipo: 'curacion-extra', extra: 5 },
+      { tipo: 'puntos', extra: 50 },
+    ];
+    for (const e of nuevos) {
+      expect(problemasEfecto(e, 'x', 'jugador'), e.tipo).toEqual([]);
+      expect(problemasEfecto(e, 'x', 'ciudad'), e.tipo).toHaveLength(1);
+    }
+    expect(problemasEfecto({ tipo: 'movimiento-terreno', terrenos: [], costo: 1 }, 'x', 'jugador')).toHaveLength(1);
+    expect(problemasEfecto({ tipo: 'movimiento-extra', clase: 'nave' as never, extra: 1 }, 'x', 'jugador')).toHaveLength(1);
+    expect(problemasEfecto({ tipo: 'puntos', extra: 0 }, 'x', 'jugador')).toHaveLength(1);
+    expect(problemasEfecto({ tipo: 'unidad-naval-inicial' } as unknown as Efecto, 'x', 'jugador')).toHaveLength(1); // ya no existe
   });
 });
 
@@ -477,8 +604,11 @@ describe('unidades (etapa 3)', () => {
       if (!enteroPositivo(u.vision)) f.push(`${u.id}: vision ${u.vision}`);
       if (u.clase === 'distancia') {
         if (!enteroPositivo(u.fuerzaDistancia) || !enteroPositivo(u.alcance)) f.push(`${u.id}: distancia sin fuerzaDistancia/alcance`);
+      } else if (u.clase === 'naval') {
+        // Etapa 4: un barco puede disparar; si trae uno de los dos campos, trae los dos.
+        if ((u.fuerzaDistancia !== undefined || u.alcance !== undefined) && (!enteroPositivo(u.fuerzaDistancia) || !enteroPositivo(u.alcance))) f.push(`${u.id}: barco con fuerzaDistancia/alcance a medias`);
       } else if (u.fuerzaDistancia !== undefined || u.alcance !== undefined) {
-        f.push(`${u.id}: fuerzaDistancia/alcance sin ser de clase distancia (el motor no los usaría)`);
+        f.push(`${u.id}: fuerzaDistancia/alcance sin ser de clase distancia ni naval (el motor no los usaría)`);
       }
       if (u.requiereTecnologia !== undefined && !Object.hasOwn(datos.tecnologias, u.requiereTecnologia)) f.push(`${u.id} → tecnología '${u.requiereTecnologia}'`);
       if (u.requiereRecurso !== undefined && !Object.hasOwn(datos.recursos, u.requiereRecurso)) f.push(`${u.id} → recurso '${u.requiereRecurso}'`);
@@ -704,5 +834,294 @@ describe('reglas nuevas de la etapa 3', () => {
     expect(c.fraccionVidaTrasCaptura).toBeGreaterThan(0);
     expect(c.fraccionVidaTrasCaptura).toBeLessThanOrEqual(1);
     expect(Number.isInteger(c.experienciaAtacar) && Number.isInteger(c.experienciaDefender)).toBe(true);
+  });
+});
+
+// =============================================================================
+// Etapa 4: forma del árbol en sus 3 capas, pueblos y cumbres (docs/contratos.md → "Investigación y
+// pueblos", "Las tres capas y la forma del árbol", "Pueblos repetidos", "Cumbre", "Mínimo de datos
+// desde la etapa 4"). Cada prueba junta todos los problemas y pide la lista vacía.
+// =============================================================================
+
+const ORDEN_ERA: Record<string, number> = Object.fromEntries(datos.eras.map((e) => [e.id, e.orden]));
+const COLOR = /^#[0-9a-f]{6}$/;
+const pueblosReales = Object.values(datos.pueblos).filter((p) => p.soloPruebas !== true);
+const tecs = Object.values(datos.tecnologias);
+const deCapa = (capa: string) => tecs.filter((t) => t.capa === capa);
+
+/** Requisitos cerrados (requisitos de requisitos…), sin la tecnología misma. */
+function cerrados(id: string): Set<string> {
+  const vistos = new Set<string>();
+  const pila = [...(datos.tecnologias[id]?.requisitos ?? [])];
+  while (pila.length > 0) {
+    const r = pila.pop()!;
+    if (vistos.has(r)) continue;
+    vistos.add(r);
+    pila.push(...(datos.tecnologias[r]?.requisitos ?? []));
+  }
+  return vistos;
+}
+
+/** Cuántas por era (en el orden de datos.eras): [aldeas, caminos, velas, engranajes]. */
+const porEra = (lista: readonly DefTecnologia[]) => datos.eras.map((e) => lista.filter((t) => t.era === e.id).length);
+
+describe('árbol: capa tronco (etapa 4)', () => {
+  const tronco = deCapa('tronco');
+
+  it('16 tecnologías, exactamente 4 por era', () => {
+    expect(tronco).toHaveLength(16);
+    expect(porEra(tronco)).toEqual([4, 4, 4, 4]);
+  });
+
+  it('sin pueblo ni apareceCon; requisitos solo del tronco; una sola sin requisitos = tecnologiaInicial de todos', () => {
+    const f: string[] = [];
+    for (const t of tronco) {
+      if (t.pueblo !== undefined) f.push(`${t.id}: tiene pueblo`);
+      if (t.apareceCon !== undefined) f.push(`${t.id}: tiene apareceCon`);
+      for (const r of t.requisitos) if (datos.tecnologias[r]?.capa !== 'tronco') f.push(`${t.id}: requisito '${r}' no es del tronco`);
+    }
+    expect(f).toEqual([]);
+    expect(tronco.filter((t) => t.requisitos.length === 0).map((t) => t.id)).toEqual(['fogon-comun']);
+    for (const p of Object.values(datos.pueblos)) expect(p.tecnologiaInicial, p.id).toBe('fogon-comun');
+  });
+
+  it('incluye mecanica-celeste (la del Proyecto Horizonte) en engranajes', () => {
+    expect(datos.tecnologias['mecanica-celeste']).toMatchObject({ capa: 'tronco', era: 'engranajes' });
+  });
+});
+
+describe('árbol: capa propia, un árbol por pueblo (etapa 4)', () => {
+  it('ninguna propia apunta a un pueblo de pruebas; los 3 pueblos reales existen', () => {
+    expect(pueblosReales.map((p) => p.id).sort()).toEqual(['aveli', 'kauri', 'tarqa']);
+    expect(deCapa('propia').filter((t) => datos.pueblos[t.pueblo ?? '']?.soloPruebas === true).map((t) => t.id)).toEqual([]);
+  });
+
+  it.each(pueblosReales.map((p) => p.id))('%s: 12 propias, 3 o 4 por era; requisitos del tronco o de su pueblo', (id) => {
+    const propias = deCapa('propia').filter((t) => t.pueblo === id);
+    expect(propias).toHaveLength(12);
+    for (const [k, n] of porEra(propias).entries()) expect([3, 4], `${id} era ${datos.eras[k]!.id}: ${n}`).toContain(n);
+    const f: string[] = [];
+    for (const t of propias) {
+      if (t.apareceCon !== undefined) f.push(`${t.id}: propia con apareceCon`);
+      for (const r of t.requisitos) {
+        const d = datos.tecnologias[r];
+        if (!(d?.capa === 'tronco' || (d?.capa === 'propia' && d.pueblo === id))) f.push(`${t.id}: requisito '${r}' no es del tronco ni de ${id}`);
+      }
+    }
+    expect(f).toEqual([]);
+  });
+
+  it.each(pueblosReales.map((p) => p.id))('%s: una sola cumbre, = DefPueblo.cumbre, de engranajes, con empujaVictoria, la más cara y con efecto puntos', (id) => {
+    const p = datos.pueblos[id]!;
+    const propias = deCapa('propia').filter((t) => t.pueblo === id);
+    const cumbres = propias.filter((t) => t.esCumbre === true);
+    expect(cumbres.map((t) => t.id)).toEqual([p.cumbre]);
+    const c = cumbres[0]!;
+    expect(c.era).toBe('engranajes');
+    expect(c.empujaVictoria).toBeDefined();
+    expect(['dominio', 'ciencia', 'puntuacion', 'economia', 'cultura', 'diplomacia']).toContain(c.empujaVictoria);
+    // La más cara de su árbol propio (estricto: ninguna otra cuesta lo mismo o más).
+    for (const t of propias) if (t.id !== c.id) expect(t.costo, `${t.id} vs cumbre`).toBeLessThan(c.costo);
+    // P4-3: efecto fuerte + { tipo: 'puntos', extra: N } con N > 0.
+    const efectos = c.desbloquea.efectos ?? [];
+    const puntos = efectos.filter((e) => e.tipo === 'puntos');
+    expect(puntos).toHaveLength(1);
+    expect(efectos.length).toBeGreaterThanOrEqual(2);
+    // Ninguna otra tecnología da puntos (es "lo de las cumbres").
+    expect(tecs.filter((t) => t.esCumbre !== true && (t.desbloquea.efectos ?? []).some((e) => e.tipo === 'puntos')).map((t) => t.id)).toEqual([]);
+  });
+
+  it.each(pueblosReales.map((p) => p.id))('%s: los requisitos cerrados de la cumbre tienen al menos una propia de cada era', (id) => {
+    const p = datos.pueblos[id]!;
+    const camino = [...cerrados(p.cumbre)].map((r) => datos.tecnologias[r]!).filter((t) => t.capa === 'propia');
+    // Las de engranajes cuentan contando la cumbre misma.
+    const eras = new Set([...camino.map((t) => t.era), 'engranajes']);
+    expect([...eras].sort()).toEqual([...ERAS].sort());
+  });
+
+  it.each(pueblosReales.map((p) => p.id))('%s: la cumbre es alcanzable sin recurso estratégico ni rama de terreno (P4-2)', (id) => {
+    const p = datos.pueblos[id]!;
+    const camino = [p.cumbre, ...cerrados(p.cumbre)].map((r) => datos.tecnologias[r]!);
+    expect(camino.filter((t) => t.requiereRecurso !== undefined).map((t) => t.id)).toEqual([]);
+    expect(camino.filter((t) => t.capa === 'terreno').map((t) => t.id)).toEqual([]);
+    expect(camino.filter((t) => t.capa === 'propia' && t.pueblo !== id).map((t) => t.id)).toEqual([]);
+  });
+});
+
+describe('árbol: capa terreno (etapa 4)', () => {
+  const terreno = deCapa('terreno');
+
+  it('9 ramas, sin pueblo, con apareceCon válido; requisitos del tronco o de terreno', () => {
+    expect(terreno).toHaveLength(9);
+    const f: string[] = [];
+    for (const t of terreno) {
+      if (t.pueblo !== undefined) f.push(`${t.id}: tiene pueblo`);
+      const a = t.apareceCon;
+      if (a === undefined) f.push(`${t.id}: sin apareceCon`);
+      else if (a.tipo === 'terreno-visto') {
+        if (!Array.isArray(a.terrenos) || a.terrenos.length === 0) f.push(`${t.id}: apareceCon.terrenos vacío`);
+        for (const x of a.terrenos ?? []) if (!Object.hasOwn(datos.terrenos, x)) f.push(`${t.id}: apareceCon terreno '${x}' no existe`);
+      } else if (a.tipo === 'recurso-visto') {
+        if (!Array.isArray(a.recursos) || a.recursos.length === 0) f.push(`${t.id}: apareceCon.recursos vacío`);
+        for (const x of a.recursos ?? []) if (!Object.hasOwn(datos.recursos, x)) f.push(`${t.id}: apareceCon recurso '${x}' no existe`);
+      } else f.push(`${t.id}: apareceCon.tipo '${String((a as { tipo: unknown }).tipo)}'`);
+      for (const r of t.requisitos) {
+        const c = datos.tecnologias[r]?.capa;
+        if (c !== 'tronco' && c !== 'terreno') f.push(`${t.id}: requisito '${r}' de capa ${String(c)}`);
+      }
+    }
+    expect(f).toEqual([]);
+  });
+
+  it('mínimo del contrato: al menos una con requiereRecurso y una con inspiracion', () => {
+    expect(terreno.some((t) => t.requiereRecurso !== undefined)).toBe(true);
+    expect(tecs.some((t) => t.inspiracion !== undefined)).toBe(true);
+  });
+});
+
+describe('árbol: reglas para todas las capas (etapa 4)', () => {
+  it('apareceCon solo en terreno; esCumbre/empujaVictoria solo en propias; pueblo solo en propias', () => {
+    const f: string[] = [];
+    for (const t of tecs) {
+      if (t.apareceCon !== undefined && t.capa !== 'terreno') f.push(`${t.id}: apareceCon en capa ${t.capa}`);
+      if ((t.esCumbre !== undefined || t.empujaVictoria !== undefined) && t.capa !== 'propia') f.push(`${t.id}: cumbre fuera de propia`);
+      if (t.empujaVictoria !== undefined && t.esCumbre !== true) f.push(`${t.id}: empujaVictoria sin ser cumbre`);
+      if (t.pueblo !== undefined && t.capa !== 'propia') f.push(`${t.id}: pueblo en capa ${t.capa}`);
+    }
+    expect(f).toEqual([]);
+  });
+
+  it('la era de cada requisito ≤ la de la tecnología; desde caminos, al menos un requisito de la era anterior o la misma', () => {
+    const f: string[] = [];
+    for (const t of tecs) {
+      const o = ORDEN_ERA[t.era]!;
+      for (const r of t.requisitos) {
+        const d = datos.tecnologias[r];
+        if (d !== undefined && ORDEN_ERA[d.era]! > o) f.push(`${t.id} (${t.era}) pide ${r} (${d.era}), de una era posterior`);
+      }
+      if (o > 1 && !t.requisitos.some((r) => [o - 1, o].includes(ORDEN_ERA[datos.tecnologias[r]?.era ?? '']!))) {
+        f.push(`${t.id} (${t.era}): ningún requisito de la era anterior o la misma`);
+      }
+    }
+    expect(f).toEqual([]);
+  });
+
+  it('requiereRecurso solo en capa terreno y con recursos estratégicos; inspiracion con recursos que existen', () => {
+    const f: string[] = [];
+    for (const t of tecs) {
+      if (t.requiereRecurso !== undefined) {
+        if (t.capa !== 'terreno') f.push(`${t.id}: requiereRecurso en capa ${t.capa} (P4-2)`);
+        if (datos.recursos[t.requiereRecurso]?.categoria !== 'estrategico') f.push(`${t.id}: requiereRecurso '${t.requiereRecurso}' no es estratégico`);
+      }
+      if (t.inspiracion !== undefined && !Object.hasOwn(datos.recursos, t.inspiracion)) f.push(`${t.id}: inspiracion '${t.inspiracion}' no existe`);
+    }
+    expect(f).toEqual([]);
+  });
+
+  it('sin ciclos en el árbol completo (repetido aquí a propósito: tronco + propias + terreno)', () => {
+    for (const t of tecs) expect(cerrados(t.id).has(t.id), t.id).toBe(false);
+  });
+});
+
+describe('unidades y edificios únicos (etapa 4)', () => {
+  it.each(pueblosReales.map((p) => p.id))('%s: 2–3 unidades y 2 edificios únicos, listados ⇔ con pueblo, y piden una tecnología propia suya', (id) => {
+    const p = datos.pueblos[id]!;
+    const f: string[] = [];
+    if (p.unidadesUnicas.length < 2 || p.unidadesUnicas.length > 3) f.push(`${p.unidadesUnicas.length} unidades únicas`);
+    if (p.edificiosUnicos.length !== 2) f.push(`${p.edificiosUnicos.length} edificios únicos`);
+    const conPuebloU = Object.values(datos.unidades).filter((u) => u.pueblo === id).map((u) => u.id).sort();
+    const conPuebloE = Object.values(datos.edificios).filter((b) => b.pueblo === id).map((b) => b.id).sort();
+    if (JSON.stringify(conPuebloU) !== JSON.stringify([...p.unidadesUnicas].sort())) f.push(`unidades con pueblo ${conPuebloU} ≠ unidadesUnicas ${p.unidadesUnicas}`);
+    if (JSON.stringify(conPuebloE) !== JSON.stringify([...p.edificiosUnicos].sort())) f.push(`edificios con pueblo ${conPuebloE} ≠ edificiosUnicos ${p.edificiosUnicos}`);
+    for (const x of [...p.unidadesUnicas.map((u) => datos.unidades[u]), ...p.edificiosUnicos.map((b) => datos.edificios[b])]) {
+      if (x === undefined) { f.push('único que no existe'); continue; }
+      const t = x.requiereTecnologia === undefined ? undefined : datos.tecnologias[x.requiereTecnologia];
+      if (t?.capa !== 'propia' || t.pueblo !== id) f.push(`${x.id}: requiereTecnologia '${String(x.requiereTecnologia)}' no es una propia de ${id}`);
+    }
+    for (const u of p.unidadesUnicas.map((u) => datos.unidades[u]!)) {
+      if (u.reemplaza === undefined) continue;
+      const r = datos.unidades[u.reemplaza];
+      if (r === undefined || r.pueblo !== undefined) f.push(`${u.id}: reemplaza '${u.reemplaza}', que no es una unidad común`);
+      else if (r.clase !== u.clase) f.push(`${u.id} (${u.clase}) reemplaza a ${r.id} (${r.clase}): clase distinta`);
+    }
+    expect(f).toEqual([]);
+  });
+
+  it('dos únicas del mismo pueblo no reemplazan a la misma unidad común', () => {
+    for (const p of pueblosReales) {
+      const r = p.unidadesUnicas.map((u) => datos.unidades[u]!.reemplaza).filter((x) => x !== undefined);
+      expect(repetidos(r), p.id).toEqual([]);
+    }
+  });
+
+  it('comunes de las eras nuevas: al menos una militar por era y al menos una naval', () => {
+    const comunes = Object.values(datos.unidades).filter((u) => u.pueblo === undefined);
+    for (const era of ERAS) {
+      expect(comunes.some((u) => u.era === era && u.clase !== 'civil' && u.clase !== 'exploracion'), era).toBe(true);
+    }
+    expect(comunes.some((u) => u.clase === 'naval')).toBe(true);
+  });
+
+  it('las mejoras que piden tecnología piden una rama de terreno o del tronco (no una propia)', () => {
+    const f = Object.values(datos.mejoras)
+      .filter((m) => m.requiereTecnologia !== undefined && datos.tecnologias[m.requiereTecnologia]?.capa === 'propia')
+      .map((m) => m.id);
+    expect(f).toEqual([]);
+  });
+});
+
+describe('pueblos reales: colores, nombres y aspecto (etapa 4)', () => {
+  it('color y coloresAlternos "#rrggbb" en minúsculas, todos distintos entre sí y de los otros pueblos', () => {
+    const f: string[] = [];
+    const todos: string[] = [];
+    for (const p of Object.values(datos.pueblos)) {
+      for (const c of [p.color, ...(p.coloresAlternos ?? [])]) {
+        if (!COLOR.test(c)) f.push(`${p.id}: color '${c}'`);
+        todos.push(c);
+      }
+    }
+    expect(f).toEqual([]);
+    expect(repetidos(todos)).toEqual([]);
+  });
+
+  it.each(pueblosReales.map((p) => p.id))('%s: coloresAlternos y nombresAlternos (para 4 rivales en mediano), ≥ 8 nombres de ciudad, emblema', (id) => {
+    const p = datos.pueblos[id]!;
+    // Con 5 jugadores en mediano un pueblo puede salir hasta 5 veces: 4 alternos cubren todas.
+    const maxVueltas = 1 + datos.reglasPorTamano.mediano.rivales;
+    expect((p.coloresAlternos ?? []).length).toBeGreaterThanOrEqual(maxVueltas - 1);
+    expect((p.nombresAlternos ?? []).length).toBeGreaterThanOrEqual(maxVueltas - 1);
+    const nombres = [p.nombre, ...(p.nombresAlternos ?? [])];
+    expect(repetidos(nombres)).toEqual([]);
+    for (const n of nombres) expect(n.trim().length).toBeGreaterThan(0);
+    expect(p.nombresCiudades.length).toBeGreaterThanOrEqual(8);
+    expect(repetidos([...p.nombresCiudades])).toEqual([]);
+    expect(p.aspecto.techo.length).toBeGreaterThan(0);
+    expect(p.aspecto.detalleUnidad.length).toBeGreaterThan(0);
+    expect(p.aspecto.emblema ?? '').not.toBe('');
+    expect(p.tecnologiaOrigen).toBeDefined();
+    expect(p.ventaja.descripcion.trim().length).toBeGreaterThan(0);
+  });
+
+  it('los 3 pueblos tienen aspectos distintos (techo, detalle y emblema)', () => {
+    for (const campo of ['techo', 'detalleUnidad', 'emblema'] as const) {
+      expect(repetidos(pueblosReales.map((p) => p.aspecto[campo] ?? '')), campo).toEqual([]);
+    }
+  });
+
+  it('ventajas del diseño: Tarqa con Minería y vision-extra en alturas; Avelí con Pesca y un barco inicial; Kauri con Recolección y madera', () => {
+    const t = datos.pueblos['tarqa']!;
+    expect(t.tecnologiaOrigen).toBe('mineria');
+    expect(t.ventaja.efectos).toContainEqual(expect.objectContaining({ tipo: 'vision-extra' }));
+    const a = datos.pueblos['aveli']!;
+    expect(a.tecnologiaOrigen).toBe('pesca');
+    expect(a.unidadesIniciales.some((u) => datos.unidades[u]?.clase === 'naval')).toBe(true);
+    const k = datos.pueblos['kauri']!;
+    expect(k.tecnologiaOrigen).toBe('recoleccion');
+    expect(k.ventaja.efectos).toContainEqual(expect.objectContaining({ tipo: 'rendimiento-recurso', recurso: 'madera' }));
+  });
+
+  it('las ventajas de pueblo solo usan efectos válidos de jugador', () => {
+    const f = Object.values(datos.pueblos).flatMap((p) => p.ventaja.efectos.flatMap((e, k) => problemasEfecto(e, `${p.id}.ventaja.efectos[${k}]`, 'jugador')));
+    expect(f).toEqual([]);
   });
 });

@@ -21,14 +21,15 @@ import {
   Vector3,
 } from 'three';
 import { hexAPixel, hexDeIndice, indiceDeHex, pixelAHex, vecinos, vecinosEnMapa } from '../engine/hex.ts';
+import { eraDeJugador } from '../engine/investigacion.ts';
 import type {
   CategoriaRecurso,
   Casilla,
   DatosJuego,
   EstadoJuego,
   EstadoNiebla,
-  Hex,
   IdMundo,
+  Jugador,
   Mundo,
   SoloLectura,
 } from '../engine/types.ts';
@@ -37,16 +38,28 @@ import type { LimitesMesa } from './camara.ts';
 import type { Escena } from './escena.ts';
 import { jugadorPantalla } from './jugadorPantalla.ts';
 import {
+  ALTO_TORRE,
+  COLOR_DETALLE,
+  DETALLES,
+  EMBLEMAS,
   LUGARES_CASAS,
   SILUETAS,
-  SILUETA_POR_CLASE,
+  bandera,
   casasPorNivel,
+  detalleUnidad,
+  emblema,
+  esBarco,
   figura,
   formaTecho,
   FORMAS_TECHO,
+  geometriaDetalle,
+  geometriaEmblema,
   pared,
+  siluetaDeUnidad,
   techo,
   torre,
+  type DetalleUnidad,
+  type Emblema,
   type FormaTecho,
   type Silueta,
 } from './piezas.ts';
@@ -69,9 +82,38 @@ const COLOR_ATACAR = '#e0503a';
 const COLOR_TRABAJADA = '#f2c94c';
 /** Base de las unidades propias que todavía pueden hacer algo este turno. */
 const COLOR_LISTA = '#fff1c4';
-const COLOR_PARED = '#e6d3ad';
 const COLOR_PIEDRA = '#b9ae98';
-const COLOR_EQUIPO = '#6b4a2f';
+const COLOR_MASTIL = '#efe4cf';
+const COLOR_EMBLEMA = '#fff6e6';
+
+/**
+ * Lo que cambia con la era del dueño (eraDeJugador; índice 0 = aldeas … 3 = engranajes):
+ * las paredes pasan de adobe a piedra y a ladrillo, las casas y la torre crecen, y el equipo de
+ * las unidades pasa de madera a bronce, hierro y acero. Solo cambia colores y escalas: no cuesta
+ * llamadas de dibujo nuevas.
+ */
+const PARED_POR_ERA = ['#e6d3ad', '#d2c6ae', '#c4b49a', '#b8735a'];
+const EQUIPO_POR_ERA = ['#6b4a2f', '#9a6a33', '#70757b', '#4b5058'];
+const ESCALA_CASA_POR_ERA = [1, 1.1, 1.2, 1.3];
+
+/** Posición 0..3 de la era del jugador (según DefEra.orden); 0 si no existe. */
+function indiceEra(datos: SoloLectura<DatosJuego>, jugador: SoloLectura<Jugador> | undefined): number {
+  if (jugador === undefined) return 0;
+  const era = eraDeJugador(datos, jugador);
+  const k = [...datos.eras].sort((a, b) => a.orden - b.orden).findIndex((e) => e.id === era);
+  return Math.max(0, Math.min(PARED_POR_ERA.length - 1, k));
+}
+
+/** Una bandera de pueblo: mástil, paño del color del dueño y emblema. */
+interface PiezaBandera {
+  x: number;
+  y: number;
+  z: number;
+  color: Color;
+  emblema: Emblema | null;
+  escala: number;
+  rotY: number;
+}
 const COLOR_RECURSO: Record<CategoriaRecurso, string> = {
   basico: '#f2c94c',
   estrategico: '#b8c4cc',
@@ -225,8 +267,9 @@ function apagar(color: Color, niebla: EstadoNiebla): Color {
 function libera(grupo: Group): void {
   grupo.traverse((o) => {
     if (o instanceof Mesh) {
-      // Lo compartido sigue vivo; lo demás de este grupo no se usa en otro lado y se puede soltar.
-      if (!GEOMETRIAS_COMPARTIDAS.has(o.geometry)) o.geometry.dispose();
+      // Solo se suelta la geometría hecha para este rearmado (la mesa). Las de piezas.ts y las de
+      // arriba se reusan en cada rearmado: soltarlas obligaría a subirlas otra vez a la GPU.
+      if (o.userData['propia'] === true && !GEOMETRIAS_COMPARTIDAS.has(o.geometry)) o.geometry.dispose();
       const mats: Material[] = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) if (!COMPARTIDOS.has(m)) m.dispose();
       if (o instanceof InstancedMesh) o.dispose();
@@ -319,16 +362,31 @@ export function crearMapa(
     grupo.add(construirRecursos(mundo, nivel, alturas, datos));
     grupo.add(...construirAsentamientosYVestigios(mundo, nivel, alturas, estado.semilla, datos));
     grupo.add(construirFronteras(estado, mundo, nivel, alturas));
-    grupo.add(...construirCiudades(estado, idMundo, mundo, nivel, alturas, datos));
+    const banderas: PiezaBandera[] = [];
+    grupo.add(...construirCiudades(estado, idMundo, mundo, nivel, alturas, datos, banderas));
     grupo.add(...construirUnidades(estado, idMundo, mundo, nivel, alturas, datos, jugador.id));
-    // La bandera marca dónde empezar; cuando ya hay una ciudad propia, sobra.
+    // La bandera grande marca dónde empezar; cuando ya hay una ciudad propia, sobra.
     const tieneCiudad = Object.values(estado.ciudades).some((c) => c.dueno === jugador.id);
-    if (!tieneCiudad) grupo.add(construirBandera(jugador.inicio.hex, mundo, alturas, jugador.color));
+    if (!tieneCiudad) {
+      const ini = indiceDeHex(mundo, jugador.inicio.hex);
+      const { x, y: z } = hexAPixel(jugador.inicio.hex, TAMANO);
+      banderas.push({
+        x: x - 0.32,
+        y: ini === null ? 0 : Math.max(alturas[ini] ?? 0, 0),
+        z: z - 0.18,
+        color: new Color(jugador.color),
+        emblema: emblema(datos.pueblos[jugador.pueblo]?.aspecto.emblema),
+        escala: 1,
+        rotY: 0,
+      });
+    }
+    grupo.add(...construirBanderas(banderas));
 
     // Mesa: un tablón debajo del mapa; sus bordes "caen" como el canto de una mesa.
     const ancho = limites.maxX - limites.minX + 4;
     const fondo = limites.maxZ - limites.minZ + 4;
     const mesa = new Mesh(new BoxGeometry(ancho, 0.8, fondo), MATERIAL_MESA);
+    mesa.userData['propia'] = true; // geometría de un solo uso: se suelta al rearmar
     mesa.position.set((limites.minX + limites.maxX) / 2, BASE - 0.4, (limites.minZ + limites.maxZ) / 2);
     grupo.add(mesa);
 
@@ -640,6 +698,7 @@ function construirCiudades(
   nivel: (i: number) => EstadoNiebla,
   alturas: readonly number[],
   datos: SoloLectura<DatosJuego>,
+  banderas: PiezaBandera[],
 ): InstancedMesh[] {
   const paredes: Pieza[] = [];
   // Record con una lista por forma de techo (≈ defaultdict(list) de Python).
@@ -649,7 +708,6 @@ function construirCiudades(
   const muros: Pieza[] = [];
   const fondos: Pieza[] = [];
   const llenas: Pieza[] = [];
-  const colorPared = new Color(COLOR_PARED);
   const colorPiedra = new Color(COLOR_PIEDRA);
   for (const c of Object.values(estado.ciudades)) {
     if (c.mundo !== idMundo) continue;
@@ -658,12 +716,16 @@ function construirCiudades(
     const { x, y: z } = hexAPixel(c.posicion, TAMANO);
     const y = Math.max(alturas[i] ?? 0, 0);
     const color = colorJugador(estado, c.dueno);
-    const pueblo = datos.pueblos[estado.jugadores[c.dueno]?.pueblo ?? ''];
+    const dueno = estado.jugadores[c.dueno];
+    const pueblo = datos.pueblos[dueno?.pueblo ?? ''];
     const forma = formaTecho(pueblo?.aspecto.techo);
+    const era = indiceEra(datos, dueno);
+    const colorPared = new Color(PARED_POR_ERA[era]!);
+    const crece = ESCALA_CASA_POR_ERA[era]!;
     const giro = (azarDecorativo(i, estado.semilla, 2) - 0.5) * 0.6; // un poco torcidas, fijo por casilla
     // Las casas grandes primero (las del centro), más chicas hacia afuera.
     LUGARES_CASAS.slice(0, casasPorNivel(c.nivel)).forEach((l, k) => {
-      const s = k < 3 ? 1 : 0.85;
+      const s = (k < 3 ? 1 : 0.85) * crece;
       const escala = new Vector3(s, s * (k % 2 === 0 ? 1 : 0.85), s);
       const px = x + l.dx;
       const pz = z + l.dz;
@@ -671,8 +733,12 @@ function construirCiudades(
       porTecho[forma].push({ x: px, y: y + 0.2 * escala.y, z: pz, color, rotY: giro, escala: new Vector3(s, s, s) });
     });
     if (c.esCapitalOriginal) {
-      torres.push({ x, y, z: z - 0.1, color: colorPiedra });
-      puntas.push({ x, y, z: z - 0.1, color });
+      // La torre sube con la era y lleva arriba la bandera del pueblo.
+      const alto = 1 + era * 0.15;
+      const escala = new Vector3(1, alto, 1);
+      torres.push({ x, y, z: z - 0.1, color: colorPiedra, escala });
+      puntas.push({ x, y, z: z - 0.1, color, escala });
+      banderas.push({ x, y: y + ALTO_TORRE * alto - 0.03, z: z - 0.1, color, emblema: emblema(pueblo?.aspecto.emblema), escala: 0.5, rotY: 0 });
     } else {
       // Ciudad sin torre: un pozo de piedra en la plaza.
       torres.push({ x, y, z: z - 0.1, color: colorPiedra, escala: new Vector3(0.8, 0.3, 0.8) });
@@ -718,8 +784,10 @@ function construirUnidades(
   const fichas: Pieza[] = [];
   const fondos: Pieza[] = [];
   const llenas: Pieza[] = [];
-  const colorEquipo = new Color(COLOR_EQUIPO);
   const lista = new Color(COLOR_LISTA);
+  // Detalle de cada pueblo (casco, pañuelo, plumas): una lista por silueta y detalle.
+  const porDetalle = new Map<string, Pieza[]>();
+  const coloresDetalle = Object.fromEntries(DETALLES.map((d) => [d, new Color(COLOR_DETALLE[d])])) as Record<DetalleUnidad, Color>;
   // Casillas con ciudad: la unidad se corre hacia adelante para no quedar entre las casas.
   const conCiudad = new Set<string>();
   for (const c of Object.values(estado.ciudades)) if (c.mundo === idMundo) conCiudad.add(`${c.posicion.q},${c.posicion.r}`);
@@ -728,18 +796,35 @@ function construirUnidades(
     if (u.mundo !== idMundo) continue;
     const i = indiceDeHex(mundo, u.posicion);
     if (i === null || nivel(i) !== 2) continue;
-    const def = datos.unidades[u.tipo];
-    const silueta = def !== undefined ? SILUETA_POR_CLASE[def.clase] : 'guerrero';
+    const silueta = siluetaDeUnidad(datos.unidades[u.tipo]);
     const color = colorJugador(estado, u.dueno);
+    const dueno = estado.jugadores[u.dueno];
+    const colorEquipo = new Color(EQUIPO_POR_ERA[indiceEra(datos, dueno)]!);
+    const barco = esBarco(silueta);
     const { x: cx, y: cz } = hexAPixel(u.posicion, TAMANO);
     const enCiudad = conCiudad.has(`${u.posicion.q},${u.posicion.r}`);
     const x = cx;
     const z = cz + (enCiudad ? 0.42 : 0.05);
     const y = Math.max(alturas[i] ?? 0, 0);
     const puedeActuar = u.dueno === yo && !u.haActuado && u.movimientosRestantes > 0;
-    fichas.push({ x, y, z, color: puedeActuar ? lista : color.clone().multiplyScalar(0.7) });
-    cuerpos.get(silueta)!.push({ x, y, z, color });
-    equipos.get(silueta)!.push({ x, y, z, color: colorEquipo });
+    // Los barcos van de lado (se leen mejor como barco) y su ficha queda a ras del agua, como una onda.
+    const rotY = barco ? Math.PI / 2 + (azarDecorativo(i, estado.semilla, 3) - 0.5) * 0.5 : 0;
+    fichas.push({
+      x,
+      y: barco ? y - 0.035 : y,
+      z,
+      color: puedeActuar ? lista : color.clone().multiplyScalar(0.7),
+      escala: barco ? new Vector3(1.2, 1, 1.2) : undefined,
+    });
+    cuerpos.get(silueta)!.push({ x, y, z, color, rotY });
+    equipos.get(silueta)!.push({ x, y, z, color: colorEquipo, rotY });
+    const detalle = detalleUnidad(datos.pueblos[dueno?.pueblo ?? '']?.aspecto.detalleUnidad);
+    if (detalle !== null && !barco) {
+      const clave = `${silueta}/${detalle}`;
+      let l = porDetalle.get(clave);
+      if (l === undefined) porDetalle.set(clave, (l = []));
+      l.push({ x, y, z, color: coloresDetalle[detalle], rotY });
+    }
     const max = datos.reglas.vidaUnidad;
     if (max > 0 && u.vida < max) barraVida(x, y + 0.9, z, u.vida / max, fondos, llenas);
   }
@@ -747,26 +832,33 @@ function construirUnidades(
   for (const s of SILUETAS) {
     const f = figura(s);
     mallas.push(instanciar(f.dueno, MATERIAL_PLANO, cuerpos.get(s)!), instanciar(f.equipo, MATERIAL_PLANO, equipos.get(s)!));
+    for (const d of DETALLES) {
+      const piezas = porDetalle.get(`${s}/${d}`);
+      const g = geometriaDetalle(s, d);
+      // Solo se crea la malla si alguien lleva ese detalle: lo que no está no cuesta nada.
+      if (piezas !== undefined && g !== null) mallas.push(instanciar(g, MATERIAL_PLANO, piezas));
+    }
   }
   mallas.push(instanciar(G_BARRA, MATERIAL_PLANO, fondos), instanciar(G_BARRA, MATERIAL_PLANO, llenas));
   return mallas;
 }
 
-/** Bandera en la casilla de inicio del jugador de la pantalla (una sola: Mesh normal). */
-function construirBandera(
-  hex: Hex,
-  mundo: SoloLectura<Mundo>,
-  alturas: readonly number[],
-  color: string,
-): Group {
-  const bandera = new Group();
-  const i = indiceDeHex(mundo, hex);
-  const { x, y: z } = hexAPixel(hex, TAMANO);
-  const y = i === null ? 0 : (alturas[i] ?? 0);
-  const asta = new Mesh(new CylinderGeometry(0.025, 0.025, 0.95, 6).translate(0, 0.475, 0), new MeshLambertMaterial({ color: '#efe4cf' }));
-  const tela = new Mesh(new BoxGeometry(0.36, 0.22, 0.03).translate(0.18, 0, 0), new MeshLambertMaterial({ color, flatShading: true }));
-  tela.position.set(0, 0.82, 0);
-  bandera.add(asta, tela);
-  bandera.position.set(x - 0.32, y, z - 0.18);
-  return bandera;
+/**
+ * Banderas de pueblo (inicio del jugador y torres de las capitales): mástil, paño del color del
+ * dueño y emblema crema según DefPueblo.aspecto.emblema. Todas en InstancedMesh compartidos.
+ */
+function construirBanderas(lista: readonly PiezaBandera[]): InstancedMesh[] {
+  const b = bandera();
+  const mastil = new Color(COLOR_MASTIL);
+  const crema = new Color(COLOR_EMBLEMA);
+  const conEscala = (p: PiezaBandera, color: Color): Pieza => ({ x: p.x, y: p.y, z: p.z, color, rotY: p.rotY, escala: new Vector3(p.escala, p.escala, p.escala) });
+  const mallas = [
+    instanciar(b.equipo, MATERIAL_PLANO, lista.map((p) => conEscala(p, mastil))),
+    instanciar(b.dueno, MATERIAL_PLANO, lista.map((p) => conEscala(p, p.color))),
+  ];
+  for (const e of EMBLEMAS) {
+    const deEste = lista.filter((p) => p.emblema === e);
+    if (deEste.length > 0) mallas.push(instanciar(geometriaEmblema(e), MATERIAL_PLANO, deEste.map((p) => conEscala(p, crema))));
+  }
+  return mallas;
 }

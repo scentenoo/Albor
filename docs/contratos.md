@@ -620,7 +620,7 @@ propios. `index.ts` los junta en `DatosJuego` (un id repetido entre archivos →
 - **Es permanente:** perder la casilla no la quita. Puede ganarse mientras se investiga (el costo baja ahí mismo).
 - **Costo real** (`costoInvestigacion`): `pct = redondear(descuentoInspiracion × 100)`; si está en `inspiraciones`,
   `redondear(costo × (100 − pct) / 100)`, si no `costo`. (Cuenta con enteros para no depender de decimales:
-  `5 × 0.7` da 3,4999… en JavaScript, `5 × 70 / 100` da 3,5 exacto → 4.)
+  `45 × 0.7` da 31,4999… en JavaScript, `45 × 70 / 100` da 31,5 exacto → 32.)
 - **Cierre del turno, paso 3** (cambia): se compara `progresoInvestigacion` con `costoInvestigacion(X, actual)` y se
   resta ese mismo número. Sigue siendo una por turno.
 

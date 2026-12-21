@@ -2,7 +2,7 @@
 // Cada uno devuelve una lista de problemas en texto (vacía = todo bien), así una prueba puede juntar
 // todos los casos y mostrarlos de una vez con expect(problemas).toEqual([]).
 import { distancia, hexDeIndice, hexesEnRadio, igualHex, indiceDeHex } from '../../src/engine/hex.ts';
-import { rendimientoCiudad } from '../../src/engine/rendimiento.ts';
+import { efectosDeJugador, rendimientoCiudad } from '../../src/engine/rendimiento.ts';
 import type {
   Accion,
   EstadoJuego,
@@ -31,13 +31,26 @@ const casillaEn = (e: Estado, h: Hex) => {
 // Combate: la fórmula del contrato escrita aparte (oráculo), para los casos armados
 // -----------------------------------------------------------------------------
 
-function extraFuerza(e: Estado, dueno: IdJugador, clase: string): number {
-  // Efectos 'fuerza-unidades' del jugador: ventaja del pueblo + tecnologías conocidas.
+/** Efectos de jugador escritos aparte (contrato): ventaja del pueblo + desbloquea.efectos de sus tecnologías conocidas. */
+function efectosJugador(e: Estado, dueno: IdJugador) {
   const j = e.jugadores[dueno]!;
-  const efectos = [...datos.pueblos[j.pueblo]!.ventaja.efectos, ...j.tecnologiasConocidas.flatMap((t) => datos.tecnologias[t]?.desbloquea.efectos ?? [])];
-  return efectos.reduce((s, ef) => (ef.tipo === 'fuerza-unidades' && (ef.clase === undefined || ef.clase === clase) ? s + ef.extra : s), 0);
+  return [...datos.pueblos[j.pueblo]!.ventaja.efectos, ...j.tecnologiasConocidas.flatMap((t) => datos.tecnologias[t]?.desbloquea.efectos ?? [])];
+}
+function extraFuerza(e: Estado, dueno: IdJugador, clase: string): number {
+  return efectosJugador(e, dueno).reduce((s, ef) => (ef.tipo === 'fuerza-unidades' && (ef.clase === undefined || ef.clase === clase) ? s + ef.extra : s), 0);
 }
 const defensaTerreno = (e: Estado, h: Hex): number => (100 + datos.terrenos[casillaEn(e, h)!.terreno]!.defensa) / 100;
+/** Formato 4: la unidad que DEFIENDE suma 'defensa-terreno' de su dueño en una sola multiplicación. */
+function defensaTerrenoUnidad(e: Estado, dueno: IdJugador, h: Hex): number {
+  const terreno = casillaEn(e, h)!.terreno;
+  const extra = efectosJugador(e, dueno).reduce((s, ef) => (ef.tipo === 'defensa-terreno' && ef.terrenos.includes(terreno) ? s + ef.porcentaje : s), 0);
+  return (100 + datos.terrenos[terreno]!.defensa + extra) / 100;
+}
+/** Movimiento máximo (formato 4): DefUnidad.movimiento + Σ 'movimiento-extra' de su clase o sin clase. */
+export function movimientoMaximoEsperado(e: Estado, dueno: IdJugador, tipo: string): number {
+  const def = datos.unidades[tipo]!;
+  return def.movimiento + efectosJugador(e, dueno).reduce((s, ef) => (ef.tipo === 'movimiento-extra' && (ef.clase === undefined || ef.clase === def.clase) ? s + ef.extra : s), 0);
+}
 const heridas = (vida: number, max: number): number => 1 - reglas.combate.penalizacionHeridas * (1 - vida / max);
 
 /**
@@ -48,7 +61,8 @@ export function combateEsperado(e: Estado, atacante: string, objetivo: Hex): Pre
   const cb = reglas.combate;
   const a = e.unidades[atacante]!;
   const defA = datos.unidades[a.tipo]!;
-  const aDistancia = defA.clase === 'distancia' && defA.fuerzaDistancia !== undefined && defA.alcance !== undefined;
+  // A distancia: clase 'distancia', o (formato 4) un barco con fuerzaDistancia y alcance.
+  const aDistancia = (defA.clase === 'distancia' || defA.clase === 'naval') && defA.fuerzaDistancia !== undefined && defA.alcance !== undefined;
   let fA = (aDistancia ? defA.fuerzaDistancia! : defA.fuerza) + extraFuerza(e, a.dueno, defA.clase);
   fA = ((fA * (100 + cb.bonoPorRango * a.rango)) / 100) * heridas(a.vida, reglas.vidaUnidad);
 
@@ -62,7 +76,7 @@ export function combateEsperado(e: Estado, atacante: string, objetivo: Hex): Pre
   if (uD !== null) {
     const defD = datos.unidades[uD.tipo]!;
     fD = defD.fuerza + extraFuerza(e, uD.dueno, defD.clase);
-    fD = ((fD * (100 + cb.bonoPorRango * uD.rango)) / 100) * heridas(uD.vida, reglas.vidaUnidad) * defensaTerreno(e, objetivo);
+    fD = ((fD * (100 + cb.bonoPorRango * uD.rango)) / 100) * heridas(uD.vida, reglas.vidaUnidad) * defensaTerrenoUnidad(e, uD.dueno, objetivo);
     vidaD = uD.vida;
     objetivoP = { clase: 'unidad', unidad: uD.id };
     fuerzaCero = defD.fuerza === 0;
@@ -70,6 +84,7 @@ export function combateEsperado(e: Estado, atacante: string, objetivo: Hex): Pre
     const extra = cD.edificios
       .flatMap((b) => datos.edificios[b]!.efectos ?? [])
       .concat(cD.especializacion === null ? [] : datos.especializaciones[cD.especializacion]!.niveles.filter((n) => n.nivel <= cD.nivel).flatMap((n) => n.efectos))
+      .concat(efectosJugador(e, cD.dueno)) // 'defensa-ciudad' de una tecnología (Tarqa) también cuenta
       .reduce((s, ef) => (ef.tipo === 'defensa-ciudad' ? s + ef.extra : s), 0);
     fD = (cb.fuerzaCiudadBase + cb.fuerzaCiudadPorPoblacion * cD.poblacion + extra) * defensaTerreno(e, objetivo) * heridas(cD.vida, reglas.vidaCiudadBase);
     vidaD = cD.vida;
@@ -217,7 +232,9 @@ export function problemasNiebla(antes: Estado, despues: Estado): string[] {
     for (const u of Object.values(despues.unidades)) {
       if (u.dueno !== j) continue;
       const t = datos.terrenos[casillaEn(despues, u.posicion)!.terreno]!;
-      marcar(u.posicion, datos.unidades[u.tipo]!.vision + (t.vistaExtra ?? 0)); // la plantilla no tiene 'vision-extra'
+      // Formato 4: + 'vision-extra' del dueño en ese terreno (Tarqa en alturas, faros de Avelí).
+      const extra = efectosDeJugador(datos, despues.jugadores[j]!).reduce((s, ef) => (ef.tipo === 'vision-extra' && ef.terrenos.includes(t.id) ? s + ef.extra : s), 0);
+      marcar(u.posicion, datos.unidades[u.tipo]!.vision + (t.vistaExtra ?? 0) + extra);
     }
     for (const c of Object.values(despues.ciudades)) if (c.dueno === j) marcar(c.posicion, c.radioTerritorio + reglas.visionCiudad);
     const viejo = antes.mundos['origen']!.niebla[j]!;
@@ -260,9 +277,12 @@ export function problemasInvariantes(e: Estado): string[] {
     ocupadas.set(i, id);
     const def = datos.unidades[u.tipo]!;
     if (!(Number.isInteger(u.vida) && u.vida >= 1 && u.vida <= reglas.vidaUnidad)) p.push(`${id}: vida ${u.vida}`);
-    if (!(Number.isInteger(u.movimientosRestantes) && u.movimientosRestantes >= 0 && u.movimientosRestantes <= def.movimiento)) p.push(`${id}: movimiento ${u.movimientosRestantes}`);
+    // Tope = movimiento + 'movimiento-extra' (formato 4).
+    const tope = movimientoMaximoEsperado(e, u.dueno, u.tipo);
+    if (!(Number.isInteger(u.movimientosRestantes) && u.movimientosRestantes >= 0 && u.movimientosRestantes <= tope)) p.push(`${id}: movimiento ${u.movimientosRestantes} (tope ${tope})`);
     if (!Number.isInteger(u.experiencia) || u.rango !== rangoDe(u.experiencia)) p.push(`${id}: experiencia ${u.experiencia}, rango ${u.rango}`);
     if (datos.terrenos[m.casillas[i]!.terreno]!.esAgua && def.clase !== 'naval') p.push(`${id} en el agua`);
+    if (!datos.terrenos[m.casillas[i]!.terreno]!.esAgua && def.clase === 'naval') p.push(`${id} es un barco en tierra`);
     if (m.casillas[i]!.asentamiento !== null) p.push(`${id} sobre un asentamiento`);
     const c = ciudadEn(e, u.posicion);
     if (c !== null && c.dueno !== u.dueno) p.push(`${id} dentro de una ciudad ajena`);

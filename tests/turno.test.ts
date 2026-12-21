@@ -300,10 +300,17 @@ describe('investigación', () => {
     expect(rechazo(sinFogon, { tipo: 'investigar', jugador: 'j0', tecnologia: 'fogon-comun' })).toBeNull();
   });
 
-  it('investigar lo que se puede: accionesValidas lista las 3 que dependen del Fogón', () => {
+  it('investigar lo que se puede: las 3 del tronco que dependen del Fogón + las ramas de terreno aparecidas', () => {
+    // Tablero todo pradera y visible: apareció Agricultura (rama de terreno que pide solo el Fogón).
     const e = conCiudad(1);
     const ids = motor.accionesValidas(e, 'j0').flatMap((a) => (a.tipo === 'investigar' ? [a.tecnologia] : []));
-    expect(ids).toEqual(['marcas-en-el-barro', 'surcos-y-semillas', 'vigias-y-cercos']);
+    expect(e.jugadores['j0']!.tecnologiasAparecidas).toEqual(['agricultura']);
+    expect(ids).toEqual(['agricultura', 'marcas-en-el-barro', 'surcos-y-semillas', 'vigias-y-cercos']);
+    // Sin ramas aparecidas (copia editada a mano), solo quedan las 3 del tronco.
+    const sinRamas = copia(e);
+    sinRamas.jugadores['j0']!.tecnologiasAparecidas = [];
+    const ids2 = motor.accionesValidas(sinRamas, 'j0').flatMap((a) => (a.tipo === 'investigar' ? [a.tecnologia] : []));
+    expect(ids2).toEqual(['marcas-en-el-barro', 'surcos-y-semillas', 'vigias-y-cercos']);
   });
 });
 

@@ -202,7 +202,9 @@ describe('vestigios', () => {
     const { estado, eventos } = mover(e, 'u1', B);
     expect(estado.jugadores['j0']!.oro).toBe(oro + reglas.premiosVestigio.oro);
     expect(casilla(estado, V).vestigio).toBeNull();
-    expect(eventos.map((x) => x.tipo)).toEqual(['unidad-movida', 'vestigio-encontrado']);
+    // Formato 4: al ver la costa del pasillo aparece Pesca; ese evento va DESPUÉS de los de la acción.
+    expect(eventos.map((x) => x.tipo)).toEqual(['unidad-movida', 'vestigio-encontrado', 'tecnologia-aparecida']);
+    expect(eventosDe(eventos, 'tecnologia-aparecida')[0]).toMatchObject({ tecnologia: 'pesca', jugador: 'j0' });
     expect(eventosDe(eventos, 'vestigio-encontrado')[0]).toMatchObject({ vestigio: { tipo: 'oro' }, premio: `+${reglas.premiosVestigio.oro} de oro`, lugar: { mundo: 'origen', hex: V } });
   });
 

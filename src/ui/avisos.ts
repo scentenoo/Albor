@@ -4,8 +4,8 @@ import { el } from './dom.ts';
 import type { TonoAviso } from './textos.ts';
 
 export interface Avisos {
-  /** Pone el aviso al final de la fila. */
-  agregar(texto: string, tono?: TonoAviso): void;
+  /** Pone el aviso al final de la fila. `alTocar` (opcional) se llama si el jugador lo toca. */
+  agregar(texto: string, tono?: TonoAviso, alTocar?: () => void): void;
   /** Muestra ya este aviso (p. ej. por qué no se pudo algo) y vacía la fila. */
   urgente(texto: string): void;
   limpiar(): void;
@@ -21,8 +21,10 @@ export function crearAvisos(raiz: HTMLElement, alCambiar: () => void = () => {})
   caja.hidden = true;
   raiz.append(caja);
 
-  const fila: { texto: string; tono: TonoAviso }[] = [];
+  const fila: { texto: string; tono: TonoAviso; alTocar: (() => void) | null }[] = [];
   let reloj: number | null = null;
+  /** Qué hacer si se toca el aviso que está a la vista (p. ej. centrar la cámara). */
+  let accionActual: (() => void) | null = null;
 
   /** El borde derecho del aviso queda justo a la izquierda de los botones de abajo. */
   function ajustarLado(): void {
@@ -45,12 +47,14 @@ export function crearAvisos(raiz: HTMLElement, alCambiar: () => void = () => {})
       alCambiar();
       return;
     }
-    mostrar(a.texto, a.tono, DURACION_MS);
+    // Los que llevan a un lugar se quedan un poco más: da tiempo a tocarlos.
+    mostrar(a.texto, a.tono, a.alTocar !== null ? DURACION_URGENTE_MS : DURACION_MS, a.alTocar);
   }
 
-  function mostrar(texto: string, tono: TonoAviso, ms: number): void {
+  function mostrar(texto: string, tono: TonoAviso, ms: number, alTocar: (() => void) | null = null): void {
+    accionActual = alTocar;
     caja.textContent = texto;
-    caja.className = `aviso aviso-${tono}`;
+    caja.className = `aviso aviso-${tono}${alTocar !== null ? ' aviso-tocable' : ''}`;
     caja.hidden = false;
     ajustarLado();
     alCambiar();
@@ -59,12 +63,14 @@ export function crearAvisos(raiz: HTMLElement, alCambiar: () => void = () => {})
 
   caja.addEventListener('click', (e) => {
     e.stopPropagation();
+    const accion = accionActual;
     siguiente();
+    if (accion !== null) accion();
   });
 
   return {
-    agregar(texto, tono = 'info') {
-      fila.push({ texto, tono });
+    agregar(texto, tono = 'info', alTocar) {
+      fila.push({ texto, tono, alTocar: alTocar ?? null });
       if (reloj === null) siguiente();
     },
     urgente(texto) {

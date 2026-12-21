@@ -70,7 +70,7 @@ export function costoInvestigacion(datos: Datos, jugador: JugadorL, tecnologia: 
   if (!tiene(datos.tecnologias, tecnologia)) throw new Error(`La tecnología '${String(tecnologia)}' no existe.`);
   const costo = datos.tecnologias[tecnologia]!.costo;
   if (!jugador.inspiraciones.includes(tecnologia)) return costo;
-  // Con enteros (contrato): 5 × 70 / 100 = 3,5 exacto → 4; en cambio 5 × 0.7 da 3,4999…
+  // Con enteros (contrato): 45 × 70 / 100 = 31,5 exacto → 32; en cambio 45 × 0.7 da 31,4999…
   return redondear((costo * (100 - porcentajeInspiracion(datos))) / 100);
 }
 

@@ -5,6 +5,7 @@ import { datos } from '../src/data/index.ts';
 import { distancia, hexDeIndice, hexesEnRadio, indiceDeHex, vecinosEnMapa } from '../src/engine/hex.ts';
 import { crearMotor } from '../src/engine/motor.ts';
 import * as niebla from '../src/engine/niebla.ts';
+import { movimientoMaximoEsperado } from './utiles/revisar.ts';
 import type { ApiNiebla, ConfigPartida, DatosJuego, EstadoJuego, Mundo, TamanoMapa } from '../src/engine/types.ts';
 
 // Contrato de niebla.ts comprobado por tsc.
@@ -88,7 +89,7 @@ describe('forma del estado inicial', () => {
   it.each(TAMANOS)('%s: versiones, turno, límite, jugadores y diplomacia', (tamano) => {
     const t = datos.reglasPorTamano[tamano];
     for (const e of partidas[tamano]) {
-      expect(e.versionFormato).toBe(3);
+      expect(e.versionFormato).toBe(4);
       expect(e.versionDatos).toBe(datos.version);
       expect(e.turno).toBe(1);
       expect(e.limiteTurnos).toBe(t.limiteTurnos);
@@ -106,7 +107,10 @@ describe('forma del estado inicial', () => {
       for (const id of e.ordenJugadores) {
         const j = e.jugadores[id]!;
         expect(j.inicio.mundo).toBe('origen');
+        // La plantilla no tiene tecnologiaOrigen: solo la inicial. (Pueblos reales: más abajo.)
         expect(j.tecnologiasConocidas).toEqual([datos.pueblos[j.pueblo]!.tecnologiaInicial]);
+        expect(j.inspiraciones).toEqual([]); // la plantilla no controla casillas al empezar
+        for (const t of j.tecnologiasAparecidas) expect(datos.tecnologias[t]?.capa, t).toBe('terreno');
         expect(j.oro).toBe(datos.reglas.oroInicial);
         expect(j.cultura).toBe(datos.reglas.culturaInicial);
         expect(j.investigacionActual).toBeNull();
@@ -482,5 +486,173 @@ describe('config o datos inválidos lanzan Error', () => {
     const conUnidad: DatosJuego = structuredClone(datos);
     conUnidad.pueblos['plantilla']!.unidadesIniciales = ['no-existe'];
     expect(() => crearMotor(conUnidad).crearPartida(base)).toThrow(Error);
+  });
+});
+
+// =============================================================================
+// Etapa 4 (formato 4): los 3 pueblos reales en crearPartida. 100 semillas × 2 tamaños.
+// Pequeño: Avelí, Tarqa y Kauri (en un orden que rota con la semilla). Mediano: 5 jugadores con
+// pueblos repetidos (Avelí y Tarqa salen 2 veces) para probar nombres y colores alternos.
+// docs/contratos.md → "Qué cambia en el estado (formato 4)", "Aparición de ramas de terreno",
+// "Barcos" (unidades iniciales naval), "Pueblos repetidos" y "Generación del mapa", paso 6.
+// =============================================================================
+
+const TRES = ['aveli', 'tarqa', 'kauri'];
+function configReal(semilla: number, tamano: TamanoMapa): ConfigPartida {
+  const rot = [...TRES.slice(semilla % 3), ...TRES.slice(0, semilla % 3)]; // rota el orden
+  const pueblos = tamano === 'pequeno' ? rot : [...rot, rot[0]!, rot[1]!];
+  return { ...config(semilla, tamano), jugadores: pueblos.map((pueblo, k) => ({ pueblo, esHumano: k === 0 })) };
+}
+const reales: Record<TamanoMapa, EstadoJuego[]> = {
+  pequeno: SEMILLAS.map((s) => motor.crearPartida(configReal(s, 'pequeno'))),
+  mediano: SEMILLAS.map((s) => motor.crearPartida(configReal(s, 'mediano'))),
+};
+function revisarReales(tamano: TamanoMapa, revisar: (e: EstadoJuego, problema: (texto: string) => void) => void): string[] {
+  const problemas: string[] = [];
+  for (const e of reales[tamano]) revisar(e, (texto) => problemas.push(`${tamano} semilla ${e.semilla}: ${texto}`));
+  return problemas.slice(0, 30);
+}
+
+/** ¿La condición de aparición se cumple con lo visto (niebla ≥ 1) por el jugador? Escrito aparte del motor. */
+function condicionVista(e: EstadoJuego, jugador: string, tec: string): boolean {
+  const cond = datos.tecnologias[tec]!.apareceCon!;
+  const m = origen(e);
+  return m.casillas.some((c, i) => {
+    if (m.niebla[jugador]![i]! < 1) return false;
+    return cond.tipo === 'terreno-visto' ? cond.terrenos.includes(c.terreno) : c.recurso !== null && cond.recursos.includes(c.recurso);
+  });
+}
+
+describe.each(TAMANOS)('pueblos reales en 100 semillas: %s (formato 4)', (tamano) => {
+  const g = datos.reglas.generacion;
+
+  it('formato 4, inspiraciones [], tecnologiaOrigen conocida (tras la inicial) y primera aparecida', () => {
+    const p = revisarReales(tamano, (e, problema) => {
+      if (e.versionFormato !== 4) problema(`versionFormato ${e.versionFormato}`);
+      for (const id of e.ordenJugadores) {
+        const j = e.jugadores[id]!;
+        const def = datos.pueblos[j.pueblo]!;
+        if (JSON.stringify(j.inspiraciones) !== '[]') problema(`${id}: inspiraciones ${JSON.stringify(j.inspiraciones)}`);
+        if (JSON.stringify(j.tecnologiasConocidas) !== JSON.stringify([def.tecnologiaInicial, def.tecnologiaOrigen])) problema(`${id}: conocidas ${j.tecnologiasConocidas}`);
+        if (j.tecnologiasAparecidas[0] !== def.tecnologiaOrigen) problema(`${id}: la primera aparecida es ${String(j.tecnologiasAparecidas[0])}`);
+      }
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('aparición al crear: aparecidas = origen + las ramas con la condición vista (niebla ≥ 1), por id alfabético, sin eventos', () => {
+    const ramas = Object.values(datos.tecnologias).filter((t) => t.capa === 'terreno').map((t) => t.id).sort();
+    const p = revisarReales(tamano, (e, problema) => {
+      for (const id of e.ordenJugadores) {
+        const j = e.jugadores[id]!;
+        const o = datos.pueblos[j.pueblo]!.tecnologiaOrigen!;
+        const esperadas = [o, ...ramas.filter((t) => t !== o && condicionVista(e, id, t))];
+        if (JSON.stringify(j.tecnologiasAparecidas) !== JSON.stringify(esperadas)) problema(`${id}: aparecidas ${j.tecnologiasAparecidas} (esperaba ${esperadas})`);
+      }
+      // "Sin eventos": crearPartida no deja nada en la crónica.
+      if (e.cronica.hitos.length > 0 || e.cronica.turnos.length > 0) problema('crónica no vacía al crear');
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('regla de origen con los terrenos de cada pueblo (Avelí: costa, que es agua)', () => {
+    const p = revisarReales(tamano, (e, problema) => {
+      const m = origen(e);
+      for (const id of e.ordenJugadores) {
+        const terrenos = datos.pueblos[e.jugadores[id]!.pueblo]!.terrenosOrigen;
+        const h = e.jugadores[id]!.inicio.hex;
+        const n = hexesEnRadio(h, g.radioOrigen)
+          .map((x) => indiceDeHex(m, x))
+          .filter((i): i is number => i !== null)
+          .filter((i) => terrenos.includes(m.casillas[i]!.terreno)).length;
+        if (n < g.minimoCasillasOrigen) problema(`${id} (${e.jugadores[id]!.pueblo}): solo ${n} casillas de origen`);
+        const c = m.casillas[indiceDeHex(m, h)!]!;
+        const banda = terrenoDe(c.terreno).generacion?.banda;
+        if (banda !== 'llano' && banda !== 'colina') problema(`${id}: inicio en '${c.terreno}'`);
+      }
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('barcos iniciales (canoa de Avelí): en la primera agua libre de hexesEnRadio(inicio, max(ancho, alto)); los de tierra en tierra', () => {
+    const p = revisarReales(tamano, (e, problema) => {
+      const m = origen(e);
+      const ocupadas = new Set<number>();
+      for (const id of e.ordenJugadores) {
+        const def = datos.pueblos[e.jugadores[id]!.pueblo]!;
+        const suyas = Object.values(e.unidades).filter((u) => u.dueno === id).sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+        if (JSON.stringify(suyas.map((u) => u.tipo)) !== JSON.stringify(def.unidadesIniciales)) problema(`${id}: unidades ${suyas.map((u) => u.tipo)}`);
+        for (const u of suyas) {
+          const i = indiceDeHex(m, u.posicion)!;
+          const agua = terrenoDe(m.casillas[i]!.terreno).esAgua;
+          const naval = datos.unidades[u.tipo]!.clase === 'naval';
+          if (naval !== agua) problema(`${u.id} (${u.tipo}) en '${m.casillas[i]!.terreno}'`);
+          if (naval) {
+            const esperado = hexesEnRadio(e.jugadores[id]!.inicio.hex, Math.max(m.ancho, m.alto)).find((h) => {
+              const k = indiceDeHex(m, h);
+              return k !== null && terrenoDe(m.casillas[k]!.terreno).esAgua && terrenoDe(m.casillas[k]!.terreno).transitable && !ocupadas.has(k);
+            });
+            if (esperado === undefined || indiceDeHex(m, esperado) !== i) problema(`${u.id}: barco en ${i}, esperaba ${esperado === undefined ? 'ninguna' : indiceDeHex(m, esperado)}`);
+            if (u.movimientosRestantes !== movimientoMaximoEsperado(e, id, u.tipo)) problema(`${u.id}: movimiento ${u.movimientosRestantes}`);
+          }
+          ocupadas.add(i);
+        }
+      }
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('pueblos repetidos: vez k → nombresAlternos[k−1] y coloresAlternos[k−1]; nombres y colores únicos', () => {
+    const p = revisarReales(tamano, (e, problema) => {
+      const veces: Record<string, number> = {};
+      for (const id of e.ordenJugadores) {
+        const j = e.jugadores[id]!;
+        const def = datos.pueblos[j.pueblo]!;
+        const k = veces[j.pueblo] ?? 0;
+        veces[j.pueblo] = k + 1;
+        const nombre = k === 0 ? def.nombre : def.nombresAlternos![k - 1]!;
+        const color = k === 0 ? def.color : def.coloresAlternos![k - 1]!;
+        if (j.nombre !== nombre || j.color !== color) problema(`${id}: ${j.nombre} ${j.color}, esperaba ${nombre} ${color}`);
+      }
+      const nombres = e.ordenJugadores.map((id) => e.jugadores[id]!.nombre);
+      const colores = e.ordenJugadores.map((id) => e.jugadores[id]!.color);
+      if (new Set(nombres).size !== nombres.length || new Set(colores).size !== colores.length) problema(`repetidos: ${nombres} ${colores}`);
+      if (tamano === 'mediano' && Object.values(veces).every((n) => n < 2)) problema('mediano sin pueblos repetidos (la prueba no probaría nada)');
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('misma semilla = mismo estado; JSON ida y vuelta (10 semillas)', () => {
+    for (const s of SEMILLAS.slice(0, 10)) {
+      const e = motor.crearPartida(configReal(s, tamano));
+      expect(e).toEqual(reales[tamano][s]);
+      expect(JSON.parse(JSON.stringify(e))).toEqual(e);
+    }
+  });
+});
+
+describe('pueblos repetidos sin alternos en los datos (resguardo del motor)', () => {
+  it('"Tarqa II", "Tarqa III"…; color "#rrggbb" variado, distinto del original y entre sí, siempre el mismo', () => {
+    const sin: DatosJuego = structuredClone(datos);
+    delete sin.pueblos['tarqa']!.nombresAlternos;
+    delete sin.pueblos['tarqa']!.coloresAlternos;
+    const m2 = crearMotor(sin);
+    const cfg = { ...config(4, 'mediano'), jugadores: Array.from({ length: 4 }, (_, k) => ({ pueblo: 'tarqa', esHumano: k === 0 })) };
+    const e = m2.crearPartida(cfg);
+    const js = e.ordenJugadores.map((id) => e.jugadores[id]!);
+    expect(js.map((j) => j.nombre)).toEqual(['Tarqa', 'Tarqa II', 'Tarqa III', 'Tarqa IV']);
+    expect(js[0]!.color).toBe(datos.pueblos['tarqa']!.color);
+    for (const j of js) expect(j.color).toMatch(/^#[0-9a-f]{6}$/);
+    expect(new Set(js.map((j) => j.color)).size).toBe(4);
+    expect(m2.crearPartida(cfg)).toEqual(e); // determinista (sin rng)
+  });
+
+  it('una tecnologiaOrigen que no es de capa terreno (dato mal hecho) queda solo conocida', () => {
+    const mal: DatosJuego = structuredClone(datos);
+    mal.pueblos['tarqa']!.tecnologiaOrigen = 'surcos-y-semillas';
+    const e = crearMotor(mal).crearPartida({ ...config(2, 'pequeno'), jugadores: [{ pueblo: 'tarqa', esHumano: true }] });
+    const j = e.jugadores['j0']!;
+    expect(j.tecnologiasConocidas).toEqual(['fogon-comun', 'surcos-y-semillas']);
+    expect(j.tecnologiasAparecidas).not.toContain('surcos-y-semillas');
   });
 });

@@ -1,5 +1,5 @@
 // Reglas de las capas de pantalla (docs/contratos.md, "Mapa en pantalla: render y UI"):
-// - src/render solo importa types.ts, hex.ts, niebla.ts, Three.js y otros archivos de src/render.
+// - src/render solo importa types.ts, hex.ts, niebla.ts, investigacion.ts (etapa 4), Three.js y otros archivos de src/render.
 // - src/ui (y src/main.ts) además pueden importar motor.ts, rendimiento.ts (desde la etapa 3, para las
 //   tarjetas de ciudad y los precios) y src/data/index.ts (y sus .css). src/render NO importa rendimiento.ts.
 // - Ni render ni UI cambian campos del estado: solo el motor crea estados nuevos.
@@ -33,7 +33,9 @@ function resolverImport(archivo: string, ruta: string): string {
 }
 
 const esThree = (r: string): boolean => r === 'three' || r.startsWith('three/');
-const PERMITIDOS_RENDER = ['src/engine/types', 'src/engine/hex', 'src/engine/niebla'];
+// Etapa 4 (decisión del integrador): investigacion.ts es de solo lectura y lo pueden importar
+// render (eraDeJugador para techos y unidades) y UI (pantalla del árbol).
+const PERMITIDOS_RENDER = ['src/engine/types', 'src/engine/hex', 'src/engine/niebla', 'src/engine/investigacion'];
 const PERMITIDOS_UI_EXTRA = ['src/engine/motor', 'src/engine/rendimiento', 'src/data/index', 'src/data'];
 
 function importPermitido(capa: 'render' | 'ui', r: string): boolean {
@@ -124,7 +126,7 @@ describe('reglas de src/render', () => {
     expect(archivos.length).toBeGreaterThan(0);
   });
 
-  it('solo importa types.ts, hex.ts, niebla.ts, three y archivos de src/render', () => {
+  it('solo importa types.ts, hex.ts, niebla.ts, investigacion.ts, three y archivos de src/render', () => {
     const fallas = archivos.flatMap((a) => importsProhibidos('render', a, fuentesRender[a]!).map((p) => `${a}: ${p}`));
     expect(fallas).toEqual([]);
   });
@@ -137,7 +139,7 @@ describe('reglas de src/ui y src/main.ts', () => {
     expect(archivos.filter((a) => a.includes('/src/ui/')).length).toBeGreaterThan(0);
   });
 
-  it('solo importa lo de render más motor.ts, rendimiento.ts, src/data/index.ts, src/ui y .css', () => {
+  it('solo importa lo de render (con investigacion.ts) más motor.ts, rendimiento.ts, src/data/index.ts, src/ui y .css', () => {
     const fallas = archivos.flatMap((a) => importsProhibidos('ui', a, fuentesUi[a]!).map((p) => `${a}: ${p}`));
     expect(fallas).toEqual([]);
   });
@@ -179,8 +181,12 @@ describe('el revisor de render/UI detecta casos', () => {
       `import * as THREE from 'three';`,
       `import { X } from 'three/addons/x.js';`,
       `import { malla } from './casillas.ts';`,
+      `import { eraDeJugador } from '../engine/investigacion.ts';`,
     ].join('\n');
     expect(importsProhibidos('render', R, bien)).toEqual([]);
+    expect(importsProhibidos('ui', U, `import { infoTecnologia, tecnologiasDelArbol } from '../engine/investigacion.ts';`)).toEqual([]);
+    expect(importsProhibidos('ui', U, `import { sugerir } from '../engine/consejero.ts';`)).toHaveLength(1);
+    expect(importsProhibidos('render', R, `import { revisarAparicionEInspiracion } from '../engine/aparicion.ts';`)).toHaveLength(1);
     expect(importsProhibidos('render', R, `import { crearMotor } from '../engine/motor.ts';`)).toHaveLength(1);
     expect(importsProhibidos('render', R, `import type { Motor } from '../engine/motor.ts';`)).toHaveLength(1);
     expect(importsProhibidos('render', R, `import { generarMapa } from '../engine/generador.ts';`)).toHaveLength(1);

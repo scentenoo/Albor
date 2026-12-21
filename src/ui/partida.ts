@@ -2,7 +2,7 @@
 // Nadie cambia campos del estado: se reemplaza entero por lo que devuelve el motor.
 import { datos } from '../data/index.ts';
 import { crearMotor } from '../engine/motor.ts';
-import type { Accion, ConfigPartida, EstadoJuego, Evento, Motor, SoloLectura, TamanoMapa } from '../engine/types.ts';
+import type { Accion, ConfigPartida, DefPueblo, EstadoJuego, Evento, IdPueblo, Motor, SoloLectura, TamanoMapa } from '../engine/types.ts';
 
 export const motor: Motor = crearMotor(datos);
 
@@ -31,22 +31,42 @@ export function tamanoDeUrl(params: URLSearchParams): TamanoMapa {
   return params.get('tamano') === 'mediano' ? 'mediano' : 'pequeno';
 }
 
-/** Config de la etapa 3: un solo jugador (humano, pueblo "plantilla"), victoria solo por puntos. */
-export function configEtapa3(semilla: number, tamano: TamanoMapa): ConfigPartida {
+/** Orden en que se muestran los pueblos al elegir (los que no estén aquí van después, por nombre). */
+const ORDEN_PUEBLOS: readonly IdPueblo[] = ['tarqa', 'aveli', 'kauri'];
+
+/** Pueblos que se pueden elegir: todos menos los de prueba (soloPruebas, como "plantilla"). */
+export function pueblosElegibles(): SoloLectura<DefPueblo>[] {
+  const lugar = (id: string): number => {
+    const k = ORDEN_PUEBLOS.indexOf(id);
+    return k === -1 ? ORDEN_PUEBLOS.length : k;
+  };
+  return Object.values(datos.pueblos)
+    .filter((p) => p.soloPruebas !== true)
+    .sort((a, b) => lugar(a.id) - lugar(b.id) || a.nombre.localeCompare(b.nombre));
+}
+
+/** `?pueblo=tarqa|aveli|kauri` si es un pueblo elegible; si no (o no viene), null. */
+export function puebloDeUrl(params: URLSearchParams): IdPueblo | null {
+  const id = params.get('pueblo')?.trim().toLowerCase() ?? '';
+  return pueblosElegibles().some((p) => p.id === id) ? id : null;
+}
+
+/** Config de la etapa 4: un solo jugador humano con el pueblo elegido, victoria solo por puntos. */
+export function configPartida(semilla: number, tamano: TamanoMapa, pueblo: IdPueblo): ConfigPartida {
   return {
     semilla,
     tamano,
-    jugadores: [{ pueblo: 'plantilla', esHumano: true }],
+    jugadores: [{ pueblo, esHumano: true }],
     dificultad: 'facil',
     victoriasActivas: ['puntuacion'],
     seguirTrasVictoria: true,
   };
 }
 
-/** Crea la partida según la dirección (?semilla=, ?tamano=) y la guarda como la actual. */
-export function nuevaPartida(params: URLSearchParams, semillaForzada: number | null = null): SoloLectura<EstadoJuego> {
+/** Crea la partida según la dirección (?semilla=, ?tamano=) con ese pueblo y la guarda como la actual. */
+export function nuevaPartida(params: URLSearchParams, pueblo: IdPueblo, semillaForzada: number | null = null): SoloLectura<EstadoJuego> {
   const semilla = semillaForzada ?? semillaDeUrl(params) ?? sortearSemilla();
-  estado = motor.crearPartida(configEtapa3(semilla, tamanoDeUrl(params)));
+  estado = motor.crearPartida(configPartida(semilla, tamanoDeUrl(params), pueblo));
   for (const o of oyentes) o(estado, []);
   return estado;
 }

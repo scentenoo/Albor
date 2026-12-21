@@ -284,3 +284,40 @@ describe('quién puede atacar y a qué (rechazos)', () => {
     expect(aplicar(e, ataques[0]!).estado.jugadorActivo).toBe('j0');
   });
 });
+
+// capitalOriginal (decisión del integrador al cerrar la etapa 3, en contratos.md desde la etapa 4):
+// cuenta la ciudad fundada, sumada o de un asentamiento vencido; una ciudad capturada a otro jugador NUNCA.
+describe('capitalOriginal: qué ciudad cuenta como la capital con que empezó', () => {
+  it('capturar la ciudad de otro jugador no la vuelve capital del que captura (aunque no tenga ninguna)', () => {
+    const { e, A, B } = base();
+    ponerCiudad(e, 'c1', 'j1', B, { vida: 2, esCapitalOriginal: true });
+    e.jugadores['j1']!.capitalOriginal = 'c1';
+    ponerUnidad(e, 'u9', 'guerrero', 'j1', hexCF(e, 12, 3));
+    ponerUnidad(e, 'u1', 'guerrero', 'j0', A);
+    expect(e.jugadores['j0']!.capitalOriginal).toBeNull();
+    const { estado } = atacar(e, 'u1', B);
+    expect(estado.ciudades['c1']!.dueno).toBe('j0');
+    expect(estado.jugadores['j0']!.capitalOriginal).toBeNull();
+    // Sigue siendo la capital original de j1 (cuenta para Dominio aunque cambie de dueño).
+    expect(estado.ciudades['c1']!.esCapitalOriginal).toBe(true);
+    expect(estado.jugadores['j1']!.capitalOriginal).toBe('c1');
+    // La primera ciudad que j0 funda después sí es su capital.
+    ponerUnidad(estado, 'u5', 'colono', 'j0', hexCF(estado, 2, 12));
+    const f = aplicar(estado, { tipo: 'fundar-ciudad', jugador: 'j0', unidad: 'u5' }).estado;
+    const nueva = Object.values(f.ciudades).find((c) => c.id !== 'c1')!;
+    expect(nueva.esCapitalOriginal).toBe(true);
+    expect(f.jugadores['j0']!.capitalOriginal).toBe(nueva.id);
+  });
+
+  it('un asentamiento vencido cuando ya hay capital: ciudad nueva, pero no es capital', () => {
+    const { e, A, B } = base();
+    ponerCiudad(e, 'c1', 'j0', hexCF(e, 2, 12), { esCapitalOriginal: true });
+    e.jugadores['j0']!.capitalOriginal = 'c1';
+    casilla(e, B).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2, vida: 5 };
+    ponerUnidad(e, 'u1', 'guerrero', 'j0', A);
+    const { estado } = atacar(e, 'u1', B);
+    const nueva = Object.values(estado.ciudades).find((c) => c.posicion.q === B.q && c.posicion.r === B.r)!;
+    expect(nueva.esCapitalOriginal).toBe(false);
+    expect(estado.jugadores['j0']!.capitalOriginal).toBe('c1');
+  });
+});
