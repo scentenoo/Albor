@@ -25,49 +25,49 @@
   "tecnologias": {
     "terrazas": {
       "id": "terrazas", "nombre": "Terrazas", "era": "aldeas", "capa": "propia", "pueblo": "tarqa",
-      "costo": 25, "requisitos": ["fogon-comun"],
+      "costo": 10, "requisitos": ["fogon-comun"],
       "desbloquea": { "efectos": [{ "tipo": "rendimiento-terreno", "terreno": "colinas", "extra": { "comida": 1 } }] },
       "descripcion": "Escalones de tierra en la ladera, sostenidos con piedra: las colinas dan +1 de comida."
     },
     "vigias-de-altura": {
       "id": "vigias-de-altura", "nombre": "Vigías de Altura", "era": "aldeas", "capa": "propia", "pueblo": "tarqa",
-      "costo": 30, "requisitos": ["fogon-comun"],
+      "costo": 15, "requisitos": ["fogon-comun"],
       "desbloquea": { "unidades": ["hondero-de-altura"] },
       "descripcion": "Pastores con honda que vigilan desde las rocas. Abre el hondero de altura."
     },
     "canteros": {
       "id": "canteros", "nombre": "Canteros", "era": "aldeas", "capa": "propia", "pueblo": "tarqa",
-      "costo": 35, "requisitos": ["fogon-comun"],
+      "costo": 15, "requisitos": ["fogon-comun"],
       "desbloquea": { "edificios": ["casa-de-canteros"] },
       "descripcion": "Maestros que leen las vetas y parten la roca sin romperla. Abre la casa de canteros."
     },
     "bronce-fundido": {
       "id": "bronce-fundido", "nombre": "Bronce Fundido", "era": "caminos", "capa": "propia", "pueblo": "tarqa",
-      "costo": 65, "requisitos": ["canteros"],
+      "costo": 30, "requisitos": ["canteros"],
       "desbloquea": { "efectos": [{ "tipo": "fuerza-unidades", "clase": "cuerpo-a-cuerpo", "extra": 2 }] },
       "descripcion": "Cobre y estaño de las vetas altas, colados en moldes de piedra: +2 de fuerza cuerpo a cuerpo."
     },
     "puentes-colgantes": {
       "id": "puentes-colgantes", "nombre": "Puentes Colgantes", "era": "caminos", "capa": "propia", "pueblo": "tarqa",
-      "costo": 70, "requisitos": ["vigias-de-altura"],
+      "costo": 30, "requisitos": ["vigias-de-altura"],
       "desbloquea": { "efectos": [{ "tipo": "movimiento-terreno", "terrenos": ["montana"], "costo": 2 }] },
       "descripcion": "Sogas trenzadas tendidas entre picos: entrar a una montaña cuesta 2 de movimiento en vez de 3."
     },
     "guardia-de-paso": {
       "id": "guardia-de-paso", "nombre": "Guardia de Paso", "era": "caminos", "capa": "propia", "pueblo": "tarqa",
-      "costo": 75, "requisitos": ["bronce-fundido"],
+      "costo": 35, "requisitos": ["bronce-fundido"],
       "desbloquea": { "unidades": ["centinela-del-paso"] },
       "descripcion": "Cada desfiladero tiene su guardia. Abre el centinela del paso, que reemplaza al lancero."
     },
     "acero-templado": {
       "id": "acero-templado", "nombre": "Acero Templado", "era": "velas", "capa": "propia", "pueblo": "tarqa",
-      "costo": 130, "requisitos": ["bronce-fundido"],
+      "costo": 60, "requisitos": ["bronce-fundido"],
       "desbloquea": { "efectos": [{ "tipo": "fuerza-unidades", "extra": 2 }] },
       "descripcion": "Hoja calentada y enfriada en agua de deshielo: +2 de fuerza a todas las unidades."
     },
     "fortalezas-de-roca": {
       "id": "fortalezas-de-roca", "nombre": "Fortalezas de Roca", "era": "velas", "capa": "propia", "pueblo": "tarqa",
-      "costo": 120, "requisitos": ["puentes-colgantes"],
+      "costo": 55, "requisitos": ["puentes-colgantes"],
       "desbloquea": {
         "efectos": [
           { "tipo": "defensa-ciudad", "extra": 4 },
@@ -78,16 +78,19 @@
     },
     "minas-profundas": {
       "id": "minas-profundas", "nombre": "Minas Profundas", "era": "velas", "capa": "propia", "pueblo": "tarqa",
-      "costo": 140, "requisitos": ["bronce-fundido", "terrazas"],
+      "costo": 65, "requisitos": ["bronce-fundido", "terrazas"],
       "desbloquea": {
         "edificios": ["galeria-honda"],
-        "efectos": [{ "tipo": "rendimiento-terreno", "terreno": "montana", "extra": { "oro": 1 } }]
+        "efectos": [
+          { "tipo": "rendimiento-terreno", "terreno": "montana", "extra": { "oro": 1 } },
+          { "tipo": "rendimiento-ciudad", "extra": { "ciencia": 1 } }
+        ]
       },
-      "descripcion": "Galerías que bajan siguiendo la veta. Las montañas dan +1 de oro; abre la galería honda."
+      "descripcion": "Galerías que bajan siguiendo la veta y mineros que aprenden a leer la roca. Las montañas dan +1 de oro, cada ciudad +1 de ciencia; abre la galería honda."
     },
     "hornos-altos": {
       "id": "hornos-altos", "nombre": "Hornos Altos", "era": "engranajes", "capa": "propia", "pueblo": "tarqa",
-      "costo": 200, "requisitos": ["acero-templado", "minas-profundas"],
+      "costo": 90, "requisitos": ["acero-templado", "minas-profundas"],
       "desbloquea": {
         "unidades": ["rompemuros"],
         "efectos": [{ "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 10 }]
@@ -96,13 +99,13 @@
     },
     "tuneles": {
       "id": "tuneles", "nombre": "Túneles", "era": "engranajes", "capa": "propia", "pueblo": "tarqa",
-      "costo": 190, "requisitos": ["fortalezas-de-roca"],
+      "costo": 85, "requisitos": ["fortalezas-de-roca"],
       "desbloquea": { "efectos": [{ "tipo": "movimiento-terreno", "terrenos": ["colinas", "montana"], "costo": 1 }] },
       "descripcion": "Caminos por dentro de la montaña: colinas y montañas cuestan 1 de movimiento."
     },
     "la-gran-forja": {
       "id": "la-gran-forja", "nombre": "La Gran Forja", "era": "engranajes", "capa": "propia", "pueblo": "tarqa",
-      "costo": 360, "requisitos": ["hornos-altos", "tuneles"],
+      "costo": 160, "requisitos": ["hornos-altos", "tuneles"],
       "esCumbre": true, "empujaVictoria": "dominio",
       "desbloquea": {
         "efectos": [

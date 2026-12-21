@@ -871,7 +871,10 @@ export interface DefTecnologia {
 export interface DefPueblo {
   id: IdPueblo;
   nombre: string;
-  /** Terrenos donde prefiere nacer (el generador de mapas los usa). */
+  /**
+   * Terrenos donde prefiere nacer (el generador de mapas los usa). Pueden ser de agua
+   * (p. ej. ["costa"]): cuenta cualquier casilla con esos terrenos. Vacía = cualquier tierra.
+   */
   terrenosOrigen: IdTerreno[];
   /** Color "#rrggbb" en minúsculas de la primera vez que sale el pueblo en la partida. */
   color: string;

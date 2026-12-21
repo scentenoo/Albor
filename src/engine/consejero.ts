@@ -30,7 +30,7 @@ function requisitosCerrados(datos: Datos, id: IdTecnologia): Set<IdTecnologia> {
 
 /**
  * Cuenta casillas con dueño X por clave (recurso o terreno) y elige la de más casillas
- * (empate: id alfabético). Devuelve el total n sobre todas las claves y la elegida.
+ * (empate: id alfabético). Devuelve el total n (para los puntos) y la elegida (su cuenta va en la frase).
  */
 function contarPorClave(claves: readonly string[], cuenta: Record<string, number>): { n: number; elegida: string | null } {
   let n = 0;
@@ -135,7 +135,7 @@ export function sugerirInvestigacion(datos: Datos, estado: Estado, jugador: IdJu
     for (const e of efectos) if (e.tipo === 'rendimiento-recurso') R.push(e.recurso);
     const rec = contarPorClave(R, porRecurso);
     if (rec.n >= 1 && rec.elegida !== null) {
-      aportes.push({ numero: 4, puntos: Math.min(30, 6 * rec.n), frase: `Tienes ${rec.n} casillas de ${nombreRecurso(rec.elegida)} en tu territorio.` });
+      aportes.push({ numero: 4, puntos: Math.min(30, 6 * rec.n), frase: `Tienes ${porRecurso[rec.elegida] ?? 0} casillas de ${nombreRecurso(rec.elegida)} en tu territorio.` });
     }
     // 5: terrenos que mejora.
     const T: string[] = [];
@@ -145,7 +145,7 @@ export function sugerirInvestigacion(datos: Datos, estado: Estado, jugador: IdJu
     }
     const ter = contarPorClave(T, porTerreno);
     if (ter.n >= 1 && ter.elegida !== null) {
-      aportes.push({ numero: 5, puntos: Math.min(20, 2 * ter.n), frase: `Tienes ${ter.n} casillas de ${nombreTerreno(ter.elegida)} en tu territorio.` });
+      aportes.push({ numero: 5, puntos: Math.min(20, 2 * ter.n), frase: `Tienes ${porTerreno[ter.elegida] ?? 0} casillas de ${nombreTerreno(ter.elegida)} en tu territorio.` });
     }
     // 6: amenaza.
     if (amenaza !== null && amenaza.d <= 6) {

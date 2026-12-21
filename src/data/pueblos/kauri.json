@@ -25,13 +25,13 @@
   "tecnologias": {
     "herbolaria": {
       "id": "herbolaria", "nombre": "Herbolaria", "era": "aldeas", "capa": "propia", "pueblo": "kauri",
-      "costo": 25, "requisitos": ["fogon-comun"],
+      "costo": 10, "requisitos": ["fogon-comun"],
       "desbloquea": { "efectos": [{ "tipo": "curacion-extra", "extra": 5 }] },
       "descripcion": "Hojas que cierran heridas y cortezas que bajan la fiebre: las unidades curan 5 más."
     },
     "senderos-ocultos": {
       "id": "senderos-ocultos", "nombre": "Senderos Ocultos", "era": "aldeas", "capa": "propia", "pueblo": "kauri",
-      "costo": 30, "requisitos": ["fogon-comun"],
+      "costo": 15, "requisitos": ["fogon-comun"],
       "desbloquea": {
         "unidades": ["rastreador-de-fronda"],
         "efectos": [{ "tipo": "movimiento-terreno", "terrenos": ["bosque", "selva"], "costo": 1 }]
@@ -40,13 +40,13 @@
     },
     "tallado": {
       "id": "tallado", "nombre": "Tallado", "era": "aldeas", "capa": "propia", "pueblo": "kauri",
-      "costo": 30, "requisitos": ["fogon-comun"],
+      "costo": 15, "requisitos": ["fogon-comun"],
       "desbloquea": { "edificios": ["poste-de-los-linajes"] },
       "descripcion": "Figuras de abuelos y animales talladas en madera dura. Abre el poste de los linajes."
     },
     "remedios": {
       "id": "remedios", "nombre": "Remedios", "era": "caminos", "capa": "propia", "pueblo": "kauri",
-      "costo": 65, "requisitos": ["herbolaria"],
+      "costo": 30, "requisitos": ["herbolaria"],
       "desbloquea": {
         "efectos": [
           { "tipo": "curacion-extra", "extra": 5 },
@@ -57,13 +57,13 @@
     },
     "cerbatanas": {
       "id": "cerbatanas", "nombre": "Cerbatanas", "era": "caminos", "capa": "propia", "pueblo": "kauri",
-      "costo": 70, "requisitos": ["senderos-ocultos"],
+      "costo": 30, "requisitos": ["senderos-ocultos"],
       "desbloquea": { "unidades": ["cerbatanero"] },
       "descripcion": "Cañas huecas y dardos silenciosos. Abre el cerbatanero."
     },
     "aldeas-en-los-arboles": {
       "id": "aldeas-en-los-arboles", "nombre": "Aldeas en los Árboles", "era": "caminos", "capa": "propia", "pueblo": "kauri",
-      "costo": 75, "requisitos": ["tallado"],
+      "costo": 35, "requisitos": ["tallado"],
       "desbloquea": {
         "efectos": [
           { "tipo": "rendimiento-terreno", "terreno": "selva", "extra": { "cultura": 1 } },
@@ -74,13 +74,13 @@
     },
     "jardines-medicinales": {
       "id": "jardines-medicinales", "nombre": "Jardines Medicinales", "era": "velas", "capa": "propia", "pueblo": "kauri",
-      "costo": 120, "requisitos": ["remedios"],
+      "costo": 55, "requisitos": ["remedios"],
       "desbloquea": { "edificios": ["jardin-de-sanacion"] },
       "descripcion": "Plantas de toda la selva cultivadas juntas para estudiarlas. Abre el jardín de sanación."
     },
     "guardianes-del-bosque": {
       "id": "guardianes-del-bosque", "nombre": "Guardianes del Bosque", "era": "velas", "capa": "propia", "pueblo": "kauri",
-      "costo": 140, "requisitos": ["cerbatanas"],
+      "costo": 65, "requisitos": ["cerbatanas"],
       "desbloquea": {
         "unidades": ["guardian-del-bosque"],
         "efectos": [{ "tipo": "defensa-terreno", "terrenos": ["bosque", "selva"], "porcentaje": 20 }]
@@ -89,7 +89,7 @@
     },
     "tintes-de-la-selva": {
       "id": "tintes-de-la-selva", "nombre": "Tintes", "era": "velas", "capa": "propia", "pueblo": "kauri",
-      "costo": 130, "requisitos": ["aldeas-en-los-arboles"],
+      "costo": 60, "requisitos": ["aldeas-en-los-arboles"],
       "desbloquea": {
         "efectos": [
           { "tipo": "rendimiento-recurso", "recurso": "tintes", "extra": { "cultura": 2 } },
@@ -100,19 +100,19 @@
     },
     "farmacopea": {
       "id": "farmacopea", "nombre": "Farmacopea", "era": "engranajes", "capa": "propia", "pueblo": "kauri",
-      "costo": 190, "requisitos": ["jardines-medicinales"],
-      "desbloquea": { "efectos": [{ "tipo": "porcentaje-rendimiento", "recurso": "ciencia", "porcentaje": 15 }] },
-      "descripcion": "El saber de cada planta, escrito y ordenado: +15 % de ciencia."
+      "costo": 85, "requisitos": ["jardines-medicinales"],
+      "desbloquea": { "efectos": [{ "tipo": "porcentaje-rendimiento", "recurso": "ciencia", "porcentaje": 10 }] },
+      "descripcion": "El saber de cada planta, escrito y ordenado: +10 % de ciencia."
     },
     "biblioteca-viva": {
       "id": "biblioteca-viva", "nombre": "Biblioteca Viva", "era": "engranajes", "capa": "propia", "pueblo": "kauri",
-      "costo": 210, "requisitos": ["tintes-de-la-selva", "jardines-medicinales"],
+      "costo": 95, "requisitos": ["tintes-de-la-selva", "jardines-medicinales"],
       "desbloquea": { "efectos": [{ "tipo": "rendimiento-ciudad", "extra": { "cultura": 2, "ciencia": 1 } }] },
       "descripcion": "Ancianos que recitan, cada uno, un libro entero de memoria: +2 de cultura y +1 de ciencia por ciudad."
     },
     "el-arbol-del-consejo": {
       "id": "el-arbol-del-consejo", "nombre": "El Árbol del Consejo", "era": "engranajes", "capa": "propia", "pueblo": "kauri",
-      "costo": 360, "requisitos": ["farmacopea", "biblioteca-viva"],
+      "costo": 160, "requisitos": ["farmacopea", "biblioteca-viva", "guardianes-del-bosque"],
       "esCumbre": true, "empujaVictoria": "cultura",
       "desbloquea": {
         "efectos": [

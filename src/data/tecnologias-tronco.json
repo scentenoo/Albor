@@ -1,100 +1,100 @@
 {
   "fogon-comun": {
     "id": "fogon-comun", "nombre": "El Fogón Común", "era": "aldeas", "capa": "tronco",
-    "costo": 20, "requisitos": [],
+    "costo": 10, "requisitos": [],
     "desbloquea": { "edificios": ["monumento"] },
     "descripcion": "Las familias se juntan alrededor de un mismo fuego y cuentan sus historias. Todo pueblo empieza sabiéndolo."
   },
   "surcos-y-semillas": {
     "id": "surcos-y-semillas", "nombre": "Surcos y Semillas", "era": "aldeas", "capa": "tronco",
-    "costo": 30, "requisitos": ["fogon-comun"],
+    "costo": 15, "requisitos": ["fogon-comun"],
     "desbloquea": { "edificios": ["granero"] },
     "descripcion": "Guardar la mejor semilla y abrir la tierra en hileras. Las ciudades crecen más rápido."
   },
   "marcas-en-el-barro": {
     "id": "marcas-en-el-barro", "nombre": "Marcas en el Barro", "era": "aldeas", "capa": "tronco",
-    "costo": 40, "requisitos": ["fogon-comun"],
+    "costo": 20, "requisitos": ["fogon-comun"],
     "desbloquea": { "edificios": ["biblioteca"] },
     "descripcion": "Rayas en tablillas de barro para contar cosechas y lunas: el primer paso del saber escrito."
   },
   "vigias-y-cercos": {
     "id": "vigias-y-cercos", "nombre": "Vigías y Cercos", "era": "aldeas", "capa": "tronco",
-    "costo": 40, "requisitos": ["fogon-comun"],
+    "costo": 20, "requisitos": ["fogon-comun"],
     "desbloquea": { "unidades": ["arquero"], "edificios": ["muralla"] },
     "descripcion": "Arcos de caza que también defienden, y cercos de piedra alrededor de las casas."
   },
 
   "caminos-de-piedra": {
     "id": "caminos-de-piedra", "nombre": "Caminos de Piedra", "era": "caminos", "capa": "tronco",
-    "costo": 60, "requisitos": ["surcos-y-semillas"],
+    "costo": 25, "requisitos": ["surcos-y-semillas"],
     "desbloquea": { "edificios": ["mercado"] },
     "descripcion": "Senderos empedrados que unen aldeas. Por ellos llegan carretas, noticias y el primer mercado."
   },
   "cuerdas-anudadas": {
     "id": "cuerdas-anudadas", "nombre": "Cuerdas Anudadas", "era": "caminos", "capa": "tronco",
-    "costo": 70, "requisitos": ["marcas-en-el-barro"],
+    "costo": 30, "requisitos": ["marcas-en-el-barro"],
     "desbloquea": { "efectos": [{ "tipo": "rendimiento-ciudad", "extra": { "ciencia": 1 } }] },
     "descripcion": "Nudos de colores que guardan cuentas y fechas. Cada ciudad lleva su registro: +1 de ciencia en todas."
   },
   "leyes-grabadas": {
     "id": "leyes-grabadas", "nombre": "Leyes Grabadas", "era": "caminos", "capa": "tronco",
-    "costo": 70, "requisitos": ["marcas-en-el-barro"],
+    "costo": 30, "requisitos": ["marcas-en-el-barro"],
     "desbloquea": { "edificios": ["templo"] },
     "descripcion": "Las reglas del consejo talladas en piedra, a la vista de todos, junto al templo donde se juran."
   },
   "lanzas-de-bronce": {
     "id": "lanzas-de-bronce", "nombre": "Lanzas de Bronce", "era": "caminos", "capa": "tronco",
-    "costo": 80, "requisitos": ["vigias-y-cercos"],
+    "costo": 35, "requisitos": ["vigias-y-cercos"],
     "desbloquea": { "unidades": ["lancero"], "edificios": ["cuartel"] },
     "descripcion": "Puntas de bronce y un patio donde se entrena en filas. Nacen el lancero y el cuartel."
   },
 
   "cascos-y-velas": {
     "id": "cascos-y-velas", "nombre": "Cascos y Velas", "era": "velas", "capa": "tronco",
-    "costo": 110, "requisitos": ["caminos-de-piedra"],
+    "costo": 50, "requisitos": ["caminos-de-piedra"],
     "desbloquea": { "unidades": ["velero-armado"], "edificios": ["puerto"] },
     "descripcion": "Quillas largas y velas de lona: los caminos siguen por el agua. Puerto y velero armado."
   },
   "gremios-de-oficio": {
     "id": "gremios-de-oficio", "nombre": "Gremios de Oficio", "era": "velas", "capa": "tronco",
-    "costo": 130, "requisitos": ["caminos-de-piedra", "leyes-grabadas"],
+    "costo": 60, "requisitos": ["caminos-de-piedra", "leyes-grabadas"],
     "desbloquea": { "efectos": [{ "tipo": "descuento-compra", "que": "edificio", "porcentaje": 10 }] },
     "descripcion": "Albañiles, tejedores y herreros se organizan y comparten oficio: los edificios cuestan 10 % menos."
   },
   "mapas-del-cielo": {
     "id": "mapas-del-cielo", "nombre": "Mapas del Cielo", "era": "velas", "capa": "tronco",
-    "costo": 140, "requisitos": ["cuerdas-anudadas"],
+    "costo": 65, "requisitos": ["cuerdas-anudadas"],
     "desbloquea": { "efectos": [{ "tipo": "porcentaje-rendimiento", "recurso": "ciencia", "porcentaje": 10 }] },
     "descripcion": "Dibujar las estrellas noche tras noche hasta entender su ronda: +10 % de ciencia."
   },
   "arcos-tensados": {
     "id": "arcos-tensados", "nombre": "Arcos Tensados", "era": "velas", "capa": "tronco",
-    "costo": 150, "requisitos": ["lanzas-de-bronce"],
+    "costo": 70, "requisitos": ["lanzas-de-bronce"],
     "desbloquea": { "unidades": ["ballestero"] },
     "descripcion": "Un arco montado en madera que se carga con manivela y dispara lejos y fuerte."
   },
 
   "ruedas-dentadas": {
     "id": "ruedas-dentadas", "nombre": "Ruedas Dentadas", "era": "engranajes", "capa": "tronco",
-    "costo": 180, "requisitos": ["gremios-de-oficio"],
+    "costo": 80, "requisitos": ["gremios-de-oficio"],
     "desbloquea": { "efectos": [{ "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 10 }] },
     "descripcion": "Molinos y telares que giran con dientes de madera y hierro: +10 % de oro."
   },
   "letras-de-molde": {
     "id": "letras-de-molde", "nombre": "Letras de Molde", "era": "engranajes", "capa": "tronco",
-    "costo": 200, "requisitos": ["mapas-del-cielo", "leyes-grabadas"],
+    "costo": 90, "requisitos": ["mapas-del-cielo", "leyes-grabadas"],
     "desbloquea": { "efectos": [{ "tipo": "rendimiento-ciudad", "extra": { "ciencia": 1, "cultura": 1 } }] },
     "descripcion": "Letras sueltas que se ordenan y se estampan: los libros dejan de copiarse a mano."
   },
   "polvora-negra": {
     "id": "polvora-negra", "nombre": "Pólvora Negra", "era": "engranajes", "capa": "tronco",
-    "costo": 220, "requisitos": ["arcos-tensados"],
+    "costo": 100, "requisitos": ["arcos-tensados"],
     "desbloquea": { "unidades": ["tirador-de-mecha", "bombarda"] },
     "descripcion": "Un polvo que arde de golpe. Tiradores con mecha y, si hay salitre, bombardas."
   },
   "mecanica-celeste": {
     "id": "mecanica-celeste", "nombre": "Mecánica Celeste", "era": "engranajes", "capa": "tronco",
-    "costo": 240, "requisitos": ["mapas-del-cielo", "ruedas-dentadas"],
+    "costo": 110, "requisitos": ["mapas-del-cielo", "ruedas-dentadas"],
     "desbloquea": { "edificios": ["observatorio"] },
     "descripcion": "Engranajes que imitan el giro del cielo. Abre el observatorio y el Proyecto Horizonte."
   }

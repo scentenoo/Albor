@@ -25,7 +25,7 @@
   "tecnologias": {
     "redes": {
       "id": "redes", "nombre": "Redes", "era": "aldeas", "capa": "propia", "pueblo": "aveli",
-      "costo": 25, "requisitos": ["fogon-comun"],
+      "costo": 10, "requisitos": ["fogon-comun"],
       "desbloquea": {
         "efectos": [
           { "tipo": "rendimiento-terreno", "terreno": "costa", "extra": { "comida": 1 } },
@@ -36,25 +36,25 @@
     },
     "canoas-de-balancin": {
       "id": "canoas-de-balancin", "nombre": "Canoas de Balancín", "era": "aldeas", "capa": "propia", "pueblo": "aveli",
-      "costo": 25, "requisitos": ["fogon-comun"],
+      "costo": 10, "requisitos": ["fogon-comun"],
       "desbloquea": { "unidades": ["canoa-de-balancin"] },
-      "descripcion": "Un tronco al costado que no deja volcar. Abre la canoa de balancín, que reemplaza a la barca."
+      "descripcion": "Un tronco al costado que no deja volcar. Abre la canoa de balancín: más rápida y con más vista que la barca, que Avelí también puede comprar desde el turno 1 gracias a Pesca."
     },
     "salinas": {
       "id": "salinas", "nombre": "Salinas", "era": "aldeas", "capa": "propia", "pueblo": "aveli",
-      "costo": 35, "requisitos": ["fogon-comun"],
+      "costo": 15, "requisitos": ["fogon-comun"],
       "desbloquea": { "edificios": ["casa-de-la-sal"] },
       "descripcion": "Piletas donde el sol seca el agua del mar. Abre la casa de la sal."
     },
     "faros": {
       "id": "faros", "nombre": "Faros", "era": "caminos", "capa": "propia", "pueblo": "aveli",
-      "costo": 70, "requisitos": ["canoas-de-balancin"],
+      "costo": 30, "requisitos": ["canoas-de-balancin"],
       "desbloquea": { "efectos": [{ "tipo": "vision-extra", "terrenos": ["costa", "oceano"], "extra": 1 }] },
       "descripcion": "Fuegos en lo alto de las rocas que guían de vuelta a casa: +1 de vista en el agua."
     },
     "astilleros": {
       "id": "astilleros", "nombre": "Astilleros", "era": "caminos", "capa": "propia", "pueblo": "aveli",
-      "costo": 65, "requisitos": ["canoas-de-balancin"],
+      "costo": 30, "requisitos": ["canoas-de-balancin"],
       "desbloquea": {
         "efectos": [
           { "tipo": "movimiento-extra", "clase": "naval", "extra": 1 },
@@ -65,31 +65,31 @@
     },
     "nacar": {
       "id": "nacar", "nombre": "Nácar", "era": "caminos", "capa": "propia", "pueblo": "aveli",
-      "costo": 75, "requisitos": ["salinas", "redes"],
+      "costo": 35, "requisitos": ["salinas", "redes"],
       "desbloquea": { "efectos": [{ "tipo": "rendimiento-ciudad", "extra": { "oro": 1, "cultura": 1 } }] },
       "descripcion": "Conchas que brillan como la luna, buscadas en todos los mercados: +1 de oro y +1 de cultura por ciudad."
     },
     "rutas-de-las-mareas": {
       "id": "rutas-de-las-mareas", "nombre": "Rutas de las Mareas", "era": "velas", "capa": "propia", "pueblo": "aveli",
-      "costo": 130, "requisitos": ["faros"],
+      "costo": 60, "requisitos": ["faros"],
       "desbloquea": { "efectos": [{ "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 10 }] },
       "descripcion": "Saber cuándo sube y baja el agua en cada bahía para comerciar a tiempo: +10 % de oro."
     },
     "flota-mercante": {
       "id": "flota-mercante", "nombre": "Flota Mercante", "era": "velas", "capa": "propia", "pueblo": "aveli",
-      "costo": 140, "requisitos": ["astilleros", "nacar"],
+      "costo": 65, "requisitos": ["astilleros", "nacar"],
       "desbloquea": { "unidades": ["nave-de-escolta"], "edificios": ["lonja-de-las-mareas"] },
       "descripcion": "Barcos de carga que viajan juntos. Abre la nave de escolta y la lonja de las mareas."
     },
     "cartas-estelares": {
       "id": "cartas-estelares", "nombre": "Cartas Estelares", "era": "velas", "capa": "propia", "pueblo": "aveli",
-      "costo": 120, "requisitos": ["faros"],
+      "costo": 55, "requisitos": ["faros"],
       "desbloquea": { "efectos": [{ "tipo": "rendimiento-ciudad", "extra": { "ciencia": 2 } }] },
       "descripcion": "Varillas atadas que marcan la posición de las islas según las estrellas: +2 de ciencia por ciudad."
     },
     "puertos-libres": {
       "id": "puertos-libres", "nombre": "Puertos Libres", "era": "engranajes", "capa": "propia", "pueblo": "aveli",
-      "costo": 200, "requisitos": ["rutas-de-las-mareas", "flota-mercante"],
+      "costo": 90, "requisitos": ["rutas-de-las-mareas", "flota-mercante"],
       "desbloquea": {
         "efectos": [
           { "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 15 },
@@ -100,7 +100,7 @@
     },
     "casco-de-hierro": {
       "id": "casco-de-hierro", "nombre": "Casco de Hierro", "era": "engranajes", "capa": "propia", "pueblo": "aveli",
-      "costo": 220, "requisitos": ["flota-mercante"],
+      "costo": 100, "requisitos": ["flota-mercante"],
       "desbloquea": {
         "unidades": ["nave-ferrada"],
         "efectos": [{ "tipo": "fuerza-unidades", "clase": "naval", "extra": 3 }]
@@ -109,7 +109,7 @@
     },
     "el-gran-faro": {
       "id": "el-gran-faro", "nombre": "El Gran Faro", "era": "engranajes", "capa": "propia", "pueblo": "aveli",
-      "costo": 380, "requisitos": ["puertos-libres", "cartas-estelares"],
+      "costo": 170, "requisitos": ["puertos-libres", "cartas-estelares"],
       "esCumbre": true, "empujaVictoria": "economia",
       "desbloquea": {
         "efectos": [
@@ -125,7 +125,7 @@
     "canoa-de-balancin": {
       "id": "canoa-de-balancin", "nombre": "Canoa de Balancín", "clase": "naval", "era": "aldeas",
       "costoOro": 45, "fuerza": 9, "movimiento": 4, "vision": 3,
-      "requiereTecnologia": "canoas-de-balancin", "pueblo": "aveli", "reemplaza": "barca"
+      "requiereTecnologia": "canoas-de-balancin", "pueblo": "aveli"
     },
     "nave-de-escolta": {
       "id": "nave-de-escolta", "nombre": "Nave de Escolta", "clase": "naval", "era": "velas",

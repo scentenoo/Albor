@@ -5,7 +5,7 @@
     "oroInicial": 40,
     "culturaInicial": 0,
     "rendimientoRio": { "comida": 1 },
-    "rendimientoCiudadBase": { "comida": 1, "oro": 3, "ciencia": 2, "cultura": 1 },
+    "rendimientoCiudadBase": { "comida": 1, "oro": 3, "ciencia": 4, "cultura": 1 },
     "rendimientoPorHabitante": { "oro": 1, "ciencia": 1 },
     "poblacionInicialCiudad": 1,
     "distanciaMinimaCiudades": 3,

@@ -141,6 +141,9 @@ Pasos (todo el azar sale de `rng`, en este orden):
    `margenBordeInicio` o más del borde, a `distanciaMinimaInicios` o más de otro inicio, y con al menos
    `minimoCasillasOrigen` casillas (contando la propia) a distancia ≤ `radioOrigen` cuyo terreno esté
    en `DefPueblo.terrenosOrigen` (lista vacía = cualquier tierra). Se guarda en `Jugador.inicio`.
+   Aclaración del 21 dic (etapa 4): `terrenosOrigen` puede incluir terrenos de **agua** (p. ej. `["costa"]`
+   para Avelí); con lista no vacía cuenta **cualquier** casilla de esos terrenos, sea tierra o agua. La
+   casilla de inicio en sí sigue siendo tierra `'llano'` o `'colina'`.
 7. **Asentamientos libres** (`reglasPorTamano.asentamientosLibres`, ids `"a1"`, `"a2"`…, nombres de
    `nombresAsentamientos`) y **vestigios** (`reglasPorTamano.vestigios`, tipo según `pesosVestigio`),
    en tierra transitable, respetando `distanciaInicioAsentamiento`, `distanciaEntreAsentamientos` y
@@ -605,7 +608,8 @@ propios. `index.ts` los junta en `DatosJuego` (un id repetido entre archivos →
   `tecnologia-aparecida` con `jugador` = X y `lugar` = la casilla vista de menor índice que la cumple (mundos por
   id alfabético). Los eventos van **después** de todos los de la acción.
 - **`tecnologiaOrigen`:** `crearPartida` la pone en `tecnologiasConocidas` (después de `tecnologiaInicial`, si
-  ambas existen en los datos) **y** en `tecnologiasAparecidas`, sin evento.
+  ambas existen en los datos) **y** en `tecnologiasAparecidas`, sin evento. Si la `tecnologiaOrigen` no es de capa
+  `terreno` (dato mal hecho; la prueba de datos lo marca), solo se pone en `tecnologiasConocidas`.
 - La aparición no mira requisitos: una rama puede aparecer bloqueada (se ve qué le falta).
 
 ### Inspiración (−30 %) (P4-1, decidida: se gana y no se pierde)
@@ -630,7 +634,8 @@ propios. `index.ts` los junta en `DatosJuego` (un id repetido entre archivos →
   captura ciudades ni asentamientos). Nunca captura. Las unidades de tierra: cuerpo a cuerpo no atacan al agua
   (igual que antes); a distancia sí pueden disparar a un barco.
 - **Unidades iniciales `naval`:** van a la primera casilla de `hexesEnRadio(inicio, max(ancho, alto))` que sea agua
-  transitable sin unidad (las de tierra siguen su regla). Si un pueblo empieza con barco, sus `terrenosOrigen`
+  transitable sin unidad, en el orden de esa lista, es decir la primera agua libre más cercana (las de tierra
+  siguen su regla). Si un pueblo empieza con barco, sus `terrenosOrigen`
   deben asegurar costa cerca (Avelí: `["costa"]`; la prueba de 100 semillas lo revisa).
 - Curación, rango, niebla, `fuerzaMilitar` y previsión: igual que cualquier unidad (el agua da su `defensa`).
 
@@ -639,7 +644,7 @@ propios. `index.ts` los junta en `DatosJuego` (un id repetido entre archivos →
 | --- | --- |
 | `movimiento-terreno` | Al entrar a un terreno de `terrenos`, una unidad de tierra paga `min(costoMovimiento, costo)`; con varios, el menor |
 | `defensa-terreno` | Unidad que **defiende** parada en esos terrenos: `× (100 + defensa del terreno + Σ porcentaje) / 100` (una sola multiplicación) |
-| `movimiento-extra` | Movimiento máximo = `DefUnidad.movimiento + Σ extra` (de su clase o sin clase). Lo usan el cierre del turno (paso 4: reponer y "no se movió") y la compra con `unidadCompradaPuedeActuar` |
+| `movimiento-extra` | Movimiento máximo = `DefUnidad.movimiento + Σ extra` (de su clase o sin clase). Lo usan el cierre del turno (paso 4: reponer y "no se movió"), la compra con `unidadCompradaPuedeActuar` y las unidades iniciales. Una tecnología que lo da y se completa en el paso 3 de un cierre ya cuenta en el paso 4 de ese mismo cierre |
 | `curacion-extra` | Si la unidad cura en el paso 4 del cierre, cura además `Σ extra` (mismo tope) |
 | `puntos` | Se suma `Σ extra` a `puntos` del jugador (antes del `Math.floor`). Lo usan las cumbres (P4-3) |
 
@@ -648,7 +653,9 @@ propios. `index.ts` los junta en `DatosJuego` (un id repetido entre archivos →
 ### Pueblos repetidos (propuesta c1, aprobada)
 La vez número `k` que sale un pueblo en `config.jugadores` (k = 0 la primera): `nombre` = `k = 0 ? nombre :
 nombresAlternos[k − 1] ?? conVuelta(nombre, k)` ("Tarqa del Norte" o "Tarqa II"); `color` = `k = 0 ? color :
-coloresAlternos[k − 1] ?? variación del motor`. Los colores alternos son "#rrggbb" en minúsculas y distintos entre
+coloresAlternos[k − 1] ?? variación del motor`. `conVuelta(nombre, k)` = nombre + espacio + número romano de
+`k + 1` ("Tarqa II", "Tarqa III"); la variación de color es del motor (aclara u oscurece `color`, alternando, y
+devuelve "#rrggbb"), determinista y sin `rng`. Los colores alternos son "#rrggbb" en minúsculas y distintos entre
 sí y de los `color` de los otros pueblos (prueba de datos).
 
 ### El consejero (`sugerirInvestigacion`)
@@ -666,6 +673,13 @@ Para cada una se suman estos componentes (todos enteros; `n` = cantidad de casil
 | 7 | Desbloquea al menos una unidad o edificio que este pueblo puede comprar | +5 | "Abre {nombre de la primera} para comprar." |
 | 8 | Costo | `−floor(costo real / 20)` | — |
 
+- **Las frases 4 y 5** (aclaración del 21 dic): los **puntos** usan `n` = total de casillas con algún recurso de R
+  (o terreno de T); la **frase** nombra el recurso (terreno) con más casillas y su `{n}` es el de **ese** recurso
+  (terreno), no la suma: con 2 de hierro y 1 de carbón → 18 puntos y "Tienes 2 casillas de Hierro…". Empate en
+  "el de más casillas": id alfabético.
+- **Empates de las frases 6 y 7:** en 6, `{ciudad}` es la ciudad de X a distancia `d` con menor id (y `d` la menor
+  distancia); en 7, "la primera" es la primera unidad de `desbloquea.unidades` que este pueblo puede comprar y, si
+  no hay, el primer edificio de `desbloquea.edificios` (en el orden del dato).
 - **Puntaje** = suma. Orden: puntaje mayor, luego costo real menor, luego id alfabético. Se devuelven las 3 primeras.
 - **Motivo:** las frases de los componentes 1–7 con puntos > 0, de mayor a menor aporte (empate: el número de
   componente menor), **máximo 2**, unidas con un espacio. Si ninguno suma: "Es de las más baratas a tu alcance
@@ -747,3 +761,4 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-21 | 3 (sin cambio) | Se escriben las decisiones mínimas de motor: unidad inicial o de vestigio nunca en ciudad ajena; al moverse la unidad queda en su destino antes de repartir vestigios y `unidad-movida` va antes de los `vestigio-encontrado`; `turnosParaCrecer ≥ 1` (o `null`); rechazos de investigar la misma, mover a la misma casilla y unidades navales ("etapa 4"); nombre de resguardo "Ciudad N". `RegistroTurno…fuerzaMilitar` se redondea a 1 decimal (`redondear(S×10)/10`); comentarios de `types.ts` al día | El contrato callaba esos casos (entrada de motor, etapa 3); `fuerzaMilitar` igual que las fuerzas de la previsión (OK del integrador) | motor (aplicar el redondeo de `fuerzaMilitar` en `turno.ts`), pruebas-balance, interfaz-arte (orden de eventos) |
 | 2026-12-21 | 3 (sin cambio) | Regla de `capitalOriginal`: fundada, sumada o asentamiento vencido sí; ciudad capturada a otro jugador nunca | Decisión del integrador al cerrar la etapa 3 | motor (ya lo cumple), pruebas-balance |
 | 2026-12-21 | 4 | `Jugador.inspiraciones`; evento `inspiracion`; `CondicionAparicion` con listas (`terrenos`, `recursos`); `Efecto`: + `movimiento-terreno`, `defensa-terreno`, `movimiento-extra`, `curacion-extra`, `puntos`, − `unidad-naval-inicial`; `DefPueblo`: + `tecnologiaOrigen?`, `coloresAlternos?`, `nombresAlternos?`, `soloPruebas?`, `aspecto.emblema?`; `ArchivoPueblo`; `ApiInvestigacion` + `InfoTecnologia` + `EstadoTecnologia` (`investigacion.ts`); sección "Investigación y pueblos" (forma del árbol, qué es investigable y sus rechazos, aparición, inspiración con costo en enteros, requisito de recurso, barcos, efectos nuevos, pueblos repetidos, consejero con fórmula fija, cumbre, uso en UI, mínimo de datos). Reglas de juego P4-1…P4-8 provisionales | Etapa 4: árbol completo y pueblos sin que motor ni datos adivinen (cambios técnicos aprobados de antemano por el integrador; lo de diseño espera a Samir) | motor, datos-pueblos, interfaz-arte, pruebas-balance; ia-rivales (consejero) en la etapa 5 |
+| 2026-12-21 | 4 (sin cambio) | Aclaraciones: `terrenosOrigen` puede tener agua y cuenta cualquier casilla de esos terrenos (generación, paso 6); consejero: frases 4 y 5 con el `n` del recurso/terreno nombrado (los puntos siguen con el total), empates de las frases 6 y 7; decisiones mínimas de motor: `tecnologiaOrigen` conocida tras la inicial y aparecida sin evento (si no es de terreno, solo conocida), barcos iniciales en la primera agua libre de `hexesEnRadio`, nombres "X II"/color variado del motor, `movimiento-extra` de una tecnología completada en el cierre cuenta en su paso 4. Comentario de `DefPueblo.terrenosOrigen` en `types.ts` | El contrato callaba esos casos (entrada de motor, etapa 4, paso 1); sin agua Avelí con `["costa"]` no generaba mapa (OK del integrador) | motor (frase 4/5 del consejero: hoy pone el total), pruebas-balance (prueba "terrenosOrigen de tierra" y consejero), datos-pueblos (nada) |

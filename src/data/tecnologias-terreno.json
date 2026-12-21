@@ -1,7 +1,7 @@
 {
   "agricultura": {
     "id": "agricultura", "nombre": "Agricultura", "era": "aldeas", "capa": "terreno",
-    "costo": 25, "requisitos": ["fogon-comun"],
+    "costo": 10, "requisitos": ["fogon-comun"],
     "apareceCon": { "tipo": "terreno-visto", "terrenos": ["pradera"] },
     "desbloquea": {
       "mejoras": ["pastizal"],
@@ -11,7 +11,7 @@
   },
   "doma": {
     "id": "doma", "nombre": "Doma", "era": "aldeas", "capa": "terreno",
-    "costo": 35, "requisitos": ["fogon-comun"],
+    "costo": 15, "requisitos": ["fogon-comun"],
     "apareceCon": { "tipo": "recurso-visto", "recursos": ["caballos"] },
     "requiereRecurso": "caballos",
     "desbloquea": {
@@ -22,7 +22,7 @@
   },
   "fundicion": {
     "id": "fundicion", "nombre": "Fundición", "era": "caminos", "capa": "terreno",
-    "costo": 60, "requisitos": ["mineria"],
+    "costo": 25, "requisitos": ["mineria"],
     "apareceCon": { "tipo": "recurso-visto", "recursos": ["hierro"] },
     "inspiracion": "hierro",
     "desbloquea": {
@@ -33,14 +33,14 @@
   },
   "mineria": {
     "id": "mineria", "nombre": "Minería", "era": "aldeas", "capa": "terreno",
-    "costo": 30, "requisitos": ["fogon-comun"],
+    "costo": 15, "requisitos": ["fogon-comun"],
     "apareceCon": { "tipo": "terreno-visto", "terrenos": ["colinas", "montana"] },
     "desbloquea": { "mejoras": ["mina", "cantera"] },
     "descripcion": "Abrir galerías en la roca y cortar piedra en bloques. Abre la mina y la cantera."
   },
   "navegacion": {
     "id": "navegacion", "nombre": "Navegación", "era": "caminos", "capa": "terreno",
-    "costo": 65, "requisitos": ["pesca"],
+    "costo": 30, "requisitos": ["pesca"],
     "apareceCon": { "tipo": "terreno-visto", "terrenos": ["oceano"] },
     "desbloquea": {
       "efectos": [
@@ -52,21 +52,21 @@
   },
   "pesca": {
     "id": "pesca", "nombre": "Pesca", "era": "aldeas", "capa": "terreno",
-    "costo": 25, "requisitos": ["fogon-comun"],
+    "costo": 10, "requisitos": ["fogon-comun"],
     "apareceCon": { "tipo": "terreno-visto", "terrenos": ["costa"] },
     "desbloquea": { "unidades": ["barca"], "mejoras": ["pesqueria"] },
     "descripcion": "Anzuelos de hueso y barcas de tronco. Abre las barcas de pesca y la barca."
   },
   "recoleccion": {
     "id": "recoleccion", "nombre": "Recolección", "era": "aldeas", "capa": "terreno",
-    "costo": 25, "requisitos": ["fogon-comun"],
+    "costo": 10, "requisitos": ["fogon-comun"],
     "apareceCon": { "tipo": "terreno-visto", "terrenos": ["bosque", "selva"] },
     "desbloquea": { "mejoras": ["plantacion", "aserradero"] },
     "descripcion": "Saber qué fruto se come, qué árbol se corta y cuál se deja. Abre la plantación y el aserradero."
   },
   "rituales": {
     "id": "rituales", "nombre": "Rituales", "era": "aldeas", "capa": "terreno",
-    "costo": 30, "requisitos": ["fogon-comun"],
+    "costo": 15, "requisitos": ["fogon-comun"],
     "apareceCon": { "tipo": "terreno-visto", "terrenos": ["tundra", "pantano"] },
     "desbloquea": {
       "efectos": [
@@ -78,7 +78,7 @@
   },
   "trueque": {
     "id": "trueque", "nombre": "Trueque", "era": "aldeas", "capa": "terreno",
-    "costo": 30, "requisitos": ["fogon-comun"],
+    "costo": 15, "requisitos": ["fogon-comun"],
     "apareceCon": { "tipo": "terreno-visto", "terrenos": ["desierto"] },
     "desbloquea": {
       "efectos": [
