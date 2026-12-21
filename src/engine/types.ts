@@ -1,0 +1,818 @@
+// =============================================================================
+// Albor — contratos entre módulos (motor, datos, IA, interfaz, pruebas).
+// Primer borrador: 2026-12-21. Explicación completa en docs/contratos.md.
+//
+// Este archivo SOLO declara tipos: no tiene lógica ni imports (sin DOM ni Three).
+// Al compilar a JavaScript desaparece entero; sirve para que TypeScript revise
+// que todos los módulos hablen el mismo idioma.
+//
+// Guía rápida viniendo de Python:
+// - `interface X { a: number }`  ≈ un TypedDict / dataclass solo con campos.
+// - `type A = 'x' | 'y'`          ≈ Literal['x', 'y'] (unión de strings).
+// - `T | null`                    ≈ Optional[T]. En el ESTADO usamos null, nunca
+//                                    campos opcionales (`a?:`) ni undefined, porque
+//                                    JSON.stringify borra los undefined.
+// - `Record<K, V>`                ≈ dict[K, V] (un objeto JS plano: sobrevive a JSON).
+// - `T[]`                         ≈ list[T].
+// - `readonly`                    ≈ el campo no se puede reasignar (como frozen=True).
+// - "Unión discriminada": varias interfaces con un campo común (`tipo`) cuyo valor
+//   literal dice cuál es. Al hacer `switch (accion.tipo)` TypeScript sabe qué
+//   campos existen en cada caso (parecido a match/case con clases distintas).
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// 1. Identificadores (alias de string: documentan la intención, no impiden
+//    mezclar un IdCiudad con un IdUnidad; eso lo vigilan las pruebas).
+// -----------------------------------------------------------------------------
+
+/** "j0", "j1", … El orden de turnos está en EstadoJuego.ordenJugadores. */
+export type IdJugador = string;
+/** "c1", "c2", … generado con EstadoJuego.contadores.ciudad. */
+export type IdCiudad = string;
+/** "u1", "u2", … generado con EstadoJuego.contadores.unidad. */
+export type IdUnidad = string;
+/** "origen" por ahora; la era espacial sumará planetas. */
+export type IdMundo = string;
+/** Ids de datos (src/data): kebab-case sin tildes, únicos en todo src/data. */
+export type IdTecnologia = string;
+export type IdPueblo = string;
+export type IdTerreno = string;
+export type IdRecurso = string;
+export type IdMejora = string;
+export type IdEdificio = string;
+export type IdTipoUnidad = string;
+/** "a1", "a2", … asentamiento libre; lo crea el generador del mapa. */
+export type IdAsentamiento = string;
+
+// -----------------------------------------------------------------------------
+// 2. Geometría y valores básicos
+// -----------------------------------------------------------------------------
+
+/** Coordenada hexagonal axial. La tercera coordenada cúbica es s = -q - r. */
+export interface Hex {
+  readonly q: number;
+  readonly r: number;
+}
+
+/** Un punto concreto: qué mundo y qué casilla. */
+export interface Lugar {
+  readonly mundo: IdMundo;
+  readonly hex: Hex;
+}
+
+/**
+ * Estado del generador aleatorio (mulberry32): un entero sin signo de 32 bits.
+ * El motor lo lee, saca un número y guarda el estado nuevo en el EstadoJuego
+ * que devuelve. Nunca se usa Math.random.
+ */
+export type EstadoAleatorio = number;
+
+/** Lo que rinde algo por turno. Comida es local de la ciudad; el resto, global. */
+export interface Rendimiento {
+  comida: number;
+  oro: number;
+  ciencia: number;
+  cultura: number;
+}
+/** Para los datos JSON: se puede omitir lo que vale 0. (Partial ≈ todos opcionales.) */
+export type RendimientoParcial = Partial<Rendimiento>;
+
+/** Las cuatro eras del MVP. Futura: 'estrellas' (era espacial). */
+export type Era = 'aldeas' | 'caminos' | 'velas' | 'engranajes';
+
+/** Tamaños del MVP. Futuro: 'grande' (32×32). */
+export type TamanoMapa = 'pequeno' | 'mediano';
+
+/** Dos dificultades en el MVP. Futuras: hasta 5 niveles. */
+export type Dificultad = 'facil' | 'dificil';
+
+/**
+ * Una sola personalidad en el MVP. Futuras: 'conquistador' | 'mercader' |
+ * 'sabio' | 'mistico' | 'expansionista' | 'prudente'.
+ */
+export type Personalidad = 'equilibrada';
+
+/** Caminos de ciudad del MVP. Futuros: 'mercado' | 'santuario' | 'embajada'. */
+export type Especializacion = 'forja' | 'academia';
+
+/** Vías de victoria. Solo las MVP se pueden activar en ConfigPartida. */
+export type ViaVictoriaMVP = 'dominio' | 'ciencia' | 'puntuacion';
+export type ViaVictoriaFutura = 'economia' | 'cultura' | 'diplomacia';
+export type ViaVictoria = ViaVictoriaMVP | ViaVictoriaFutura;
+
+/** MVP usa 'guerra' y 'paz'. 'tregua' y 'alianza' quedan reservadas. */
+export type EstadoDiplomatico = 'guerra' | 'paz' | 'tregua' | 'alianza';
+
+/** Radio del territorio de una ciudad: 1 al fundar, la cultura lo sube a 2 y 3. */
+export type RadioTerritorio = 1 | 2 | 3;
+
+/** 0 = nunca visto, 1 = visto antes (se recuerda el terreno), 2 = visible ahora. */
+export type EstadoNiebla = 0 | 1 | 2;
+
+/** Formas de sumar un asentamiento libre sin pelear. Futura: 'comercio'. */
+export type ViaSumarAsentamiento = 'cultura' | 'oro';
+
+// -----------------------------------------------------------------------------
+// 3. Estado del juego (todo JSON puro: objetos planos, arrays, números,
+//    strings, booleanos y null. Nada de Map, Set, clases, funciones ni undefined)
+// -----------------------------------------------------------------------------
+
+export interface EstadoJuego {
+  /** Versión del formato de guardado. Sube cuando cambia este contrato. */
+  versionFormato: number;
+  /** DatosJuego.version con que se creó la partida (avisar si no coincide). */
+  versionDatos: string;
+  /** Copia de la configuración con que se creó la partida. */
+  config: ConfigPartida;
+  semilla: number;
+  rng: EstadoAleatorio;
+  /** Empieza en 1. Sube cuando el último de ordenJugadores termina su turno. */
+  turno: number;
+  limiteTurnos: number;
+  tamano: TamanoMapa;
+  /** Orden fijo de turno. Iterar jugadores SIEMPRE con este array. */
+  ordenJugadores: IdJugador[];
+  /** A quién le toca ahora (los turnos son uno tras otro, no simultáneos). */
+  jugadorActivo: IdJugador;
+  jugadores: Record<IdJugador, Jugador>;
+  /** Un mundo por ahora ("origen"). */
+  mundos: Record<IdMundo, Mundo>;
+  ciudades: Record<IdCiudad, Ciudad>;
+  unidades: Record<IdUnidad, Unidad>;
+  /** Próximo número para cada tipo de id. Ej.: unidad = 7 → la próxima es "u7". */
+  contadores: { ciudad: number; unidad: number };
+  /** Clave = par de ids ordenado y unido con "|", ej. "j0|j2". Un registro por par. */
+  diplomacia: Record<string, RelacionDiplomatica>;
+  cronica: Cronica;
+  /** Todas las victorias logradas, en orden (la primera define al ganador). */
+  victorias: VictoriaLograda[];
+  final: EstadoFinal;
+}
+
+export interface Jugador {
+  id: IdJugador;
+  /** Nombre visible del líder o pueblo ("Tarqa", "Tarqa del Norte" si se repite). */
+  nombre: string;
+  pueblo: IdPueblo;
+  /** Color "#rrggbb". Va aparte del pueblo porque en mediano se repiten pueblos. */
+  color: string;
+  esHumano: boolean;
+  /** null para el humano. */
+  dificultad: Dificultad | null;
+  /** null para el humano. */
+  personalidad: Personalidad | null;
+  /** Tesoro. */
+  oro: number;
+  /** Reserva de cultura. */
+  cultura: number;
+  /** Lo que entró el último turno (para mostrar "+12" junto a cada número). */
+  ultimoIngreso: Rendimiento;
+  investigacionActual: IdTecnologia | null;
+  /** Ciencia acumulada en la barra; si no hay investigación, se guarda aquí. */
+  progresoInvestigacion: number;
+  tecnologiasConocidas: IdTecnologia[];
+  /** Ramas de terreno que ya aparecieron (por ver su bioma o recurso). */
+  tecnologiasAparecidas: IdTecnologia[];
+  /** La capital con que empezó (cuenta para Dominio aunque cambie de dueño). */
+  capitalOriginal: IdCiudad | null;
+  /** Sin ciudades ni unidades: ya no juega, pero sigue en la crónica. */
+  eliminado: boolean;
+}
+
+export interface Mundo {
+  id: IdMundo;
+  nombre: string;
+  /** Futuro: 'planeta'. */
+  clase: 'origen';
+  ancho: number;
+  alto: number;
+  /**
+   * Array plano de ancho*alto casillas (no Record "q,r": es más compacto en JSON
+   * y más rápido). Forma rectangular en filas, como "odd-r":
+   *   fila = r (0..alto-1), columna = q + floor(r/2) (0..ancho-1)
+   *   indice = fila * ancho + columna
+   * El motor da funciones indiceDeHex / hexDeIndice; nadie calcula a mano.
+   */
+  casillas: Casilla[];
+  /** Niebla por jugador: mismo índice que `casillas`. */
+  niebla: Record<IdJugador, EstadoNiebla[]>;
+}
+
+export interface Casilla {
+  /** Se repite la coordenada para no tener que recalcularla al dibujar. */
+  hex: Hex;
+  terreno: IdTerreno;
+  /** Pasa un río por la casilla (en el MVP es un sí/no, no por bordes). */
+  rio: boolean;
+  recurso: IdRecurso | null;
+  mejora: IdMejora | null;
+  /** Invariante: si ciudadDuena != null, dueno == ciudades[ciudadDuena].dueno. */
+  dueno: IdJugador | null;
+  ciudadDuena: IdCiudad | null;
+  vestigio: Vestigio | null;
+  asentamiento: AsentamientoLibre | null;
+}
+
+/** Ruinas: se recogen al entrar con una unidad. */
+export interface Vestigio {
+  tipo: 'oro' | 'ciencia' | 'unidad';
+}
+
+/** Pueblo neutral que se puede sumar (por cultura, oro o conquista). */
+export interface AsentamientoLibre {
+  id: IdAsentamiento;
+  nombre: string;
+  poblacion: number;
+}
+
+export interface Ciudad {
+  id: IdCiudad;
+  nombre: string;
+  dueno: IdJugador;
+  /** Quién la fundó (o null si vino de un asentamiento libre). */
+  fundador: IdJugador | null;
+  esCapitalOriginal: boolean;
+  mundo: IdMundo;
+  posicion: Hex;
+  poblacion: number;
+  /** Comida acumulada hacia el próximo habitante. */
+  comida: number;
+  /** El motor lo mantiene igual al nivel que da la población (reglas.poblacionPorNivel). */
+  nivel: number;
+  radioTerritorio: RadioTerritorio;
+  edificios: IdEdificio[];
+  /** Se elige al llegar a nivel 3; es permanente. null = aún no eligió. */
+  especializacion: Especializacion | null;
+  /** Etapas del Proyecto Horizonte construidas aquí (solo en Academias). */
+  etapasHorizonte: number;
+  /** Defensa de la ciudad; en 0 se puede capturar. */
+  vida: number;
+  /** Compras hechas este turno en esta ciudad (para el límite por turno). */
+  comprasEsteTurno: number;
+}
+
+export interface Unidad {
+  id: IdUnidad;
+  tipo: IdTipoUnidad;
+  dueno: IdJugador;
+  mundo: IdMundo;
+  posicion: Hex;
+  /** 0..reglas.vidaUnidad. */
+  vida: number;
+  /** Puntos de movimiento que le quedan este turno. */
+  movimientosRestantes: number;
+  /** Ya atacó o fundó este turno. */
+  haActuado: boolean;
+  experiencia: number;
+  /** 0 = recluta. Sube con experiencia (reglas.experienciaPorRango). */
+  rango: number;
+}
+
+export interface RelacionDiplomatica {
+  estado: EstadoDiplomatico;
+  /** Turno en que empezó el estado actual. */
+  desdeTurno: number;
+  /** Quién propuso paz y aún espera respuesta (null = nadie). */
+  pazPropuestaPor: IdJugador | null;
+}
+
+export interface Cronica {
+  /** Una foto por turno completo (al cerrar cada ronda), en orden. */
+  turnos: RegistroTurno[];
+  /** Momentos clave para el resumen final (capturas, victorias, cumbres…). */
+  hitos: Evento[];
+}
+
+export interface RegistroTurno {
+  turno: number;
+  porJugador: Record<IdJugador, EstadisticasJugador>;
+}
+
+export interface EstadisticasJugador {
+  poblacion: number;
+  /** Ciencia, oro y cultura que rindió ese turno. */
+  ciencia: number;
+  oro: number;
+  cultura: number;
+  /** Oro en el tesoro al cerrar el turno. */
+  tesoro: number;
+  /** Casillas con dueno == jugador. */
+  territorio: number;
+  /** Suma de fuerza × vida/vidaMax de sus unidades militares. */
+  fuerzaMilitar: number;
+  ciudades: number;
+  tecnologias: number;
+  puntos: number;
+}
+
+export interface VictoriaLograda {
+  jugador: IdJugador;
+  via: ViaVictoria;
+  turno: number;
+}
+
+/**
+ * Unión discriminada por `estado`:
+ * - 'en-curso': nadie ganó aún.
+ * - 'ganada': alguien ganó y se sigue jugando hasta el límite (más victorias = medallas).
+ * - 'terminada': no se aceptan más acciones (límite de turnos, o victoria con
+ *   config.seguirTrasVictoria = false). Si se llegó al límite sin ganador,
+ *   gana por 'puntuacion' quien tenga más puntos.
+ */
+export type EstadoFinal =
+  | { estado: 'en-curso' }
+  | { estado: 'ganada'; ganador: IdJugador; via: ViaVictoria; turno: number }
+  | { estado: 'terminada'; ganador: IdJugador; via: ViaVictoria; turno: number };
+
+// -----------------------------------------------------------------------------
+// 4. Configuración de partida
+// -----------------------------------------------------------------------------
+
+export interface ConfigJugador {
+  pueblo: IdPueblo;
+  esHumano: boolean;
+}
+
+export interface ConfigPartida {
+  /** Entero 0..2^32-1. Misma semilla + mismas acciones = misma partida. */
+  semilla: number;
+  tamano: TamanoMapa;
+  /** El primero suele ser el humano. Largo = 1 + reglasPorTamano[tamano].rivales. */
+  jugadores: ConfigJugador[];
+  /** Dificultad de todos los rivales. */
+  dificultad: Dificultad;
+  victoriasActivas: ViaVictoriaMVP[];
+  /** true en partidas normales; el simulador puede usar false para cortar antes. */
+  seguirTrasVictoria: boolean;
+}
+
+// -----------------------------------------------------------------------------
+// 5. Acciones: la ÚNICA forma de cambiar el estado (UI, IA y pruebas por igual)
+// -----------------------------------------------------------------------------
+
+export interface AccionBase {
+  /** Quién la hace. Debe ser EstadoJuego.jugadorActivo, si no → error. */
+  jugador: IdJugador;
+}
+
+export interface AccionMoverUnidad extends AccionBase {
+  tipo: 'mover-unidad';
+  unidad: IdUnidad;
+  /** El motor busca el camino más corto (determinista). Entrar recoge vestigios. */
+  destino: Hex;
+}
+export interface AccionAtacar extends AccionBase {
+  tipo: 'atacar';
+  unidad: IdUnidad;
+  /** Casilla con unidad enemiga, ciudad enemiga o asentamiento libre. */
+  objetivo: Hex;
+}
+export interface AccionFundarCiudad extends AccionBase {
+  tipo: 'fundar-ciudad';
+  /** Unidad con puedeFundar; se consume. El nombre sale de DefPueblo.nombresCiudades. */
+  unidad: IdUnidad;
+}
+export interface AccionComprarUnidad extends AccionBase {
+  tipo: 'comprar-unidad';
+  ciudad: IdCiudad;
+  tipoUnidad: IdTipoUnidad;
+}
+export interface AccionComprarEdificio extends AccionBase {
+  tipo: 'comprar-edificio';
+  ciudad: IdCiudad;
+  edificio: IdEdificio;
+}
+export interface AccionComprarMejora extends AccionBase {
+  tipo: 'comprar-mejora';
+  /** Casilla dentro de tu territorio, en el mundo indicado. */
+  lugar: Lugar;
+  mejora: IdMejora;
+}
+export interface AccionComprarEtapaHorizonte extends AccionBase {
+  tipo: 'comprar-etapa-horizonte';
+  /** Debe ser una ciudad Academia tuya. */
+  ciudad: IdCiudad;
+}
+export interface AccionInvestigar extends AccionBase {
+  tipo: 'investigar';
+  tecnologia: IdTecnologia;
+}
+export interface AccionEspecializar extends AccionBase {
+  tipo: 'especializar';
+  ciudad: IdCiudad;
+  especializacion: Especializacion;
+}
+export interface AccionExpandirFrontera extends AccionBase {
+  tipo: 'expandir-frontera';
+  /** Gasta cultura para subir el radio de la ciudad en 1. */
+  ciudad: IdCiudad;
+}
+export interface AccionDeclararGuerra extends AccionBase {
+  tipo: 'declarar-guerra';
+  contra: IdJugador;
+}
+export interface AccionProponerPaz extends AccionBase {
+  tipo: 'proponer-paz';
+  a: IdJugador;
+}
+export interface AccionResponderPaz extends AccionBase {
+  tipo: 'responder-paz';
+  /** Quién la propuso. */
+  de: IdJugador;
+  acepta: boolean;
+}
+export interface AccionSumarAsentamiento extends AccionBase {
+  tipo: 'sumar-asentamiento';
+  lugar: Lugar;
+  via: ViaSumarAsentamiento;
+}
+export interface AccionTerminarTurno extends AccionBase {
+  tipo: 'terminar-turno';
+}
+
+/** Unión discriminada: `switch (accion.tipo)` cubre todos los casos. */
+export type Accion =
+  | AccionMoverUnidad
+  | AccionAtacar
+  | AccionFundarCiudad
+  | AccionComprarUnidad
+  | AccionComprarEdificio
+  | AccionComprarMejora
+  | AccionComprarEtapaHorizonte
+  | AccionInvestigar
+  | AccionEspecializar
+  | AccionExpandirFrontera
+  | AccionDeclararGuerra
+  | AccionProponerPaz
+  | AccionResponderPaz
+  | AccionSumarAsentamiento
+  | AccionTerminarTurno;
+
+/** El texto de cada `tipo` posible ('mover-unidad' | 'atacar' | …). */
+export type TipoAccion = Accion['tipo'];
+
+// -----------------------------------------------------------------------------
+// 6. Resultados y eventos
+// -----------------------------------------------------------------------------
+
+/** Unión discriminada por `ok` (como devolver (True, estado) o (False, motivo)). */
+export type ResultadoAccion =
+  | { ok: true; estado: EstadoJuego; eventos: Evento[] }
+  | { ok: false; motivo: string }; // motivo en español, listo para mostrar
+
+export interface EventoBase {
+  turno: number;
+  /** A quién le concierne principalmente (null = a todos). */
+  jugador: IdJugador | null;
+  /** Dónde pasó, para filtrar por niebla ("solo ves lo que pasó en tu vista"). */
+  lugar: Lugar | null;
+}
+
+/** Eventos para avisos, resumen de rivales y crónica. Ampliable. */
+export type Evento = EventoBase &
+  (
+    | { tipo: 'turno-iniciado'; ingreso: Rendimiento }
+    | { tipo: 'ciudad-fundada'; ciudad: IdCiudad }
+    | { tipo: 'ciudad-crecio'; ciudad: IdCiudad; poblacion: number }
+    | { tipo: 'ciudad-subio-nivel'; ciudad: IdCiudad; nivel: number; puedeEspecializar: boolean }
+    | { tipo: 'ciudad-capturada'; ciudad: IdCiudad; deJugador: IdJugador }
+    | { tipo: 'frontera-expandida'; ciudad: IdCiudad; radio: RadioTerritorio }
+    | { tipo: 'combate'; atacante: IdUnidad; prevision: PrevisionCombatePosible }
+    | { tipo: 'unidad-destruida'; unidad: IdUnidad; tipoUnidad: IdTipoUnidad; dueno: IdJugador }
+    | { tipo: 'unidad-subio-rango'; unidad: IdUnidad; rango: number }
+    | { tipo: 'compra'; que: 'unidad' | 'edificio' | 'mejora' | 'etapa-horizonte'; id: string; costo: number }
+    | { tipo: 'tecnologia-completada'; tecnologia: IdTecnologia }
+    | { tipo: 'tecnologia-aparecida'; tecnologia: IdTecnologia }
+    | { tipo: 'vestigio-encontrado'; vestigio: Vestigio; premio: string }
+    | { tipo: 'asentamiento-sumado'; asentamiento: IdAsentamiento; ciudad: IdCiudad }
+    | { tipo: 'guerra-declarada'; por: IdJugador; contra: IdJugador }
+    | { tipo: 'paz-propuesta'; por: IdJugador; a: IdJugador }
+    | { tipo: 'paz-firmada'; entre: [IdJugador, IdJugador] }
+    | { tipo: 'paz-rechazada'; por: IdJugador; a: IdJugador }
+    | { tipo: 'jugador-eliminado'; eliminado: IdJugador }
+    | { tipo: 'victoria'; victoria: VictoriaLograda }
+    | { tipo: 'partida-terminada'; final: EstadoFinal }
+  );
+
+export type TipoEvento = Evento['tipo'];
+
+/** Lo que pasará exactamente si la unidad ataca (sin azar). */
+export interface PrevisionCombatePosible {
+  posible: true;
+  /** Qué hay en la casilla objetivo. */
+  objetivo: { clase: 'unidad'; unidad: IdUnidad } | { clase: 'ciudad'; ciudad: IdCiudad } | { clase: 'asentamiento'; asentamiento: IdAsentamiento };
+  danoHecho: number;
+  danoRecibido: number;
+  vidaFinalAtacante: number;
+  vidaFinalDefensor: number;
+  muereAtacante: boolean;
+  /** Muere la unidad defensora, o la ciudad/asentamiento queda en 0 y se captura. */
+  muereDefensor: boolean;
+  /** Ataque a distancia: el atacante no recibe daño. */
+  aDistancia: boolean;
+}
+export type PrevisionCombate = PrevisionCombatePosible | { posible: false; motivo: string };
+
+export interface SugerenciaInvestigacion {
+  tecnologia: IdTecnologia;
+  /** Frase corta: "tienes 3 casillas de hierro cerca y un rival al lado". */
+  motivo: string;
+  /** Mayor = más recomendada (sirve para ordenar y para pruebas). */
+  puntaje: number;
+}
+
+export interface ProgresoVia {
+  /** 0 a 1 (1 = ya cumplida). Para puntuación: puntos / puntos del líder. */
+  fraccion: number;
+  /** Texto corto: "2 de 3 capitales", "1 de 2 etapas". */
+  detalle: string;
+}
+
+/** Por jugador, solo las vías activas en la partida. */
+export type ProgresoVictorias = Record<IdJugador, Partial<Record<ViaVictoriaMVP, ProgresoVia>>>;
+
+// -----------------------------------------------------------------------------
+// 7. API pública del motor (solo firmas; la implementa `motor` en src/engine)
+// -----------------------------------------------------------------------------
+
+/**
+ * Inmutabilidad profunda: SoloLectura<EstadoJuego> no deja cambiar ningún campo,
+ * ni dentro de arrays u objetos anidados. Así TypeScript impide que la UI, el
+ * render o la IA modifiquen el estado a mano. (Tipo recursivo; no hace falta
+ * entenderlo para usarlo.)
+ */
+export type SoloLectura<T> = T extends (infer U)[]
+  ? ReadonlyArray<SoloLectura<U>>
+  : T extends object
+    ? { readonly [K in keyof T]: SoloLectura<T[K]> }
+    : T;
+
+/**
+ * Cómo recibe el motor los datos: se cargan UNA vez (los JSON de src/data
+ * armados en un DatosJuego) y se pasan a crearMotor. El objeto Motor que
+ * devuelve "recuerda" los datos (una closure), así las funciones quedan con la
+ * firma corta (estado, accion). Los datos no van dentro del EstadoJuego para
+ * que el guardado sea pequeño; el estado guarda versionDatos para comprobar.
+ */
+export type CrearMotor = (datos: SoloLectura<DatosJuego>) => Motor;
+
+export interface Motor {
+  readonly datos: SoloLectura<DatosJuego>;
+  /** Arma el mapa con la semilla y deja el turno 1 listo. Lanza Error (en español) si la config no es válida. */
+  crearPartida(config: ConfigPartida): EstadoJuego;
+  /** Nunca modifica `estado`: devuelve uno nuevo. Mismo estado + misma acción = mismo resultado. */
+  aplicarAccion(estado: SoloLectura<EstadoJuego>, accion: Accion): ResultadoAccion;
+  /** Todas las acciones que aplicarAccion aceptaría ahora para ese jugador (vacío si no es su turno). */
+  accionesValidas(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): Accion[];
+  /** Usa la misma cuenta que 'atacar': lo previsto es lo que pasa. */
+  preverCombate(estado: SoloLectura<EstadoJuego>, atacante: IdUnidad, objetivo: Hex): PrevisionCombate;
+  /** El consejero: hasta 3 tecnologías investigables, de mayor a menor puntaje. */
+  sugerirInvestigacion(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): SugerenciaInvestigacion[];
+  progresoVictorias(estado: SoloLectura<EstadoJuego>): ProgresoVictorias;
+  /** Puntos de Puntuación del jugador ahora mismo (para crónica, panel y simulador). */
+  puntos(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): number;
+}
+
+// -----------------------------------------------------------------------------
+// 8. API de la IA rival (la implementa `ia-rivales` en src/engine/ai)
+// -----------------------------------------------------------------------------
+
+/**
+ * Juega el turno completo de un rival: pide accionesValidas, puntúa, elige y
+ * aplica con motor.aplicarAccion hasta mandar 'terminar-turno'. Determinista:
+ * si necesita azar (errores en 'facil'), lo deriva de estado.rng + jugador +
+ * turno sin tocar estado.rng. No mira casillas con niebla 0 de ese jugador.
+ */
+export type JugarTurnoIA = (
+  motor: Motor,
+  estado: SoloLectura<EstadoJuego>,
+  jugador: IdJugador,
+) => { estado: EstadoJuego; acciones: Accion[]; eventos: Evento[] };
+
+// -----------------------------------------------------------------------------
+// 9. Tipos de los datos (src/data/*.json). Aquí SÍ hay campos opcionales (`?`):
+//    en un JSON se puede omitir la clave. El motor pone el valor por defecto.
+// -----------------------------------------------------------------------------
+
+/** Todo el contenido del juego, armado una vez al iniciar desde src/data. */
+export interface DatosJuego {
+  /** Ej. "mvp-1". Se copia a EstadoJuego.versionDatos. */
+  version: string;
+  terrenos: Record<IdTerreno, DefTerreno>;
+  recursos: Record<IdRecurso, DefRecurso>;
+  mejoras: Record<IdMejora, DefMejora>;
+  edificios: Record<IdEdificio, DefEdificio>;
+  unidades: Record<IdTipoUnidad, DefUnidad>;
+  tecnologias: Record<IdTecnologia, DefTecnologia>;
+  pueblos: Record<IdPueblo, DefPueblo>;
+  especializaciones: Record<Especializacion, DefEspecializacion>;
+  eras: DefEra[];
+  reglas: ReglasGenerales;
+  reglasPorTamano: Record<TamanoMapa, ReglasPorTamano>;
+}
+
+export interface DefTerreno {
+  id: IdTerreno;
+  nombre: string;
+  /** Puntos de movimiento para entrar. */
+  costoMovimiento: number;
+  /** Bono de defensa en %, ej. 25. */
+  defensa: number;
+  rendimiento: RendimientoParcial;
+  esAgua: boolean;
+  /** false = no se puede entrar (ej. montaña en el MVP si se decide así). */
+  transitable: boolean;
+  /** Ver desde aquí suma visión (Tarqa en alturas lo amplía con un Efecto). */
+  vistaExtra?: number;
+  /** Probabilidad relativa en el generador de mapas. */
+  frecuencia: number;
+}
+
+/** 'natural-unico' queda reservado (uno por mapa, versión futura). */
+export type CategoriaRecurso = 'basico' | 'estrategico' | 'lujo' | 'natural-unico';
+
+export interface DefRecurso {
+  id: IdRecurso;
+  nombre: string;
+  categoria: CategoriaRecurso;
+  /** En qué terrenos puede salir. */
+  terrenos: IdTerreno[];
+  /** Mejora que lo aprovecha. */
+  mejora?: IdMejora;
+  /** Lo que suma a la casilla con su mejora puesta. */
+  rendimiento: RendimientoParcial;
+  frecuencia: number;
+}
+
+export interface DefMejora {
+  id: IdMejora;
+  nombre: string;
+  costoOro: number;
+  terrenos: IdTerreno[];
+  rendimiento: RendimientoParcial;
+  requiereTecnologia?: IdTecnologia;
+}
+
+export interface DefEdificio {
+  id: IdEdificio;
+  nombre: string;
+  costoOro: number;
+  rendimiento?: RendimientoParcial;
+  efectos?: Efecto[];
+  requiereTecnologia?: IdTecnologia;
+  /** Recurso estratégico que debe estar en el territorio de la ciudad. */
+  requiereRecurso?: IdRecurso;
+  /** Solo en ciudades con esta especialización. */
+  especializacion?: Especializacion;
+  nivelMinimoCiudad?: number;
+  /** Si está, es un edificio único de ese pueblo. */
+  pueblo?: IdPueblo;
+}
+
+/** Ampliable (futuras: 'espia', 'nave'…). */
+export type ClaseUnidad = 'civil' | 'exploracion' | 'cuerpo-a-cuerpo' | 'distancia' | 'montada' | 'naval';
+
+export interface DefUnidad {
+  id: IdTipoUnidad;
+  nombre: string;
+  clase: ClaseUnidad;
+  era: Era;
+  costoOro: number;
+  /** Fuerza cuerpo a cuerpo y de defensa (0 para civiles). */
+  fuerza: number;
+  /** Solo clase 'distancia' (y barcos que disparan). */
+  fuerzaDistancia?: number;
+  alcance?: number;
+  movimiento: number;
+  vision: number;
+  /** Colonos. */
+  puedeFundar?: boolean;
+  requiereTecnologia?: IdTecnologia;
+  requiereRecurso?: IdRecurso;
+  /** Si está, es unidad única de ese pueblo. */
+  pueblo?: IdPueblo;
+  /** Unidad común que esta reemplaza para su pueblo. */
+  reemplaza?: IdTipoUnidad;
+}
+
+export type CapaTecnologia = 'tronco' | 'propia' | 'terreno';
+
+/** Cuándo aparece una rama de terreno en el árbol. Unión discriminada por `tipo`. */
+export type CondicionAparicion =
+  | { tipo: 'terreno-visto'; terreno: IdTerreno }
+  | { tipo: 'recurso-visto'; recurso: IdRecurso };
+
+export interface DefTecnologia {
+  id: IdTecnologia;
+  nombre: string;
+  era: Era;
+  capa: CapaTecnologia;
+  /** Obligatorio en capa 'propia'. */
+  pueblo?: IdPueblo;
+  /** Ciencia necesaria (antes de la inspiración). */
+  costo: number;
+  requisitos: IdTecnologia[];
+  /** Solo capa 'terreno': no se muestra hasta cumplirse. */
+  apareceCon?: CondicionAparicion;
+  /** Tener este recurso en tu territorio la abarata (reglas.descuentoInspiracion). */
+  inspiracion?: IdRecurso;
+  /** Sin este recurso estratégico en tu territorio no se puede investigar. */
+  requiereRecurso?: IdRecurso;
+  /** Tecnología cumbre del árbol propio. */
+  esCumbre?: boolean;
+  /** Vía a la que empuja la cumbre (puede ser futura, ej. Avelí → 'economia'). */
+  empujaVictoria?: ViaVictoria;
+  desbloquea: {
+    unidades?: IdTipoUnidad[];
+    edificios?: IdEdificio[];
+    mejoras?: IdMejora[];
+    efectos?: Efecto[];
+  };
+  descripcion: string;
+}
+
+export interface DefPueblo {
+  id: IdPueblo;
+  nombre: string;
+  /** Terrenos donde prefiere nacer (el generador de mapas los usa). */
+  terrenosOrigen: IdTerreno[];
+  color: string;
+  /** Para el arte hecho con código; los valores los define interfaz-arte. */
+  aspecto: { techo: string; detalleUnidad: string };
+  tecnologiaInicial: IdTecnologia;
+  ventaja: { descripcion: string; efectos: Efecto[] };
+  unidadesIniciales: IdTipoUnidad[];
+  unidadesUnicas: IdTipoUnidad[];
+  edificiosUnicos: IdEdificio[];
+  cumbre: IdTecnologia;
+  nombresCiudades: string[];
+}
+
+export interface DefEra {
+  id: Era;
+  nombre: string;
+  orden: number;
+}
+
+/** Cómo mejora cada camino en los niveles 3, 5 y 7. */
+export interface DefEspecializacion {
+  id: Especializacion;
+  nombre: string;
+  descripcion: string;
+  niveles: { nivel: number; efectos: Efecto[] }[];
+}
+
+/**
+ * Efectos genéricos que usan ventajas de pueblo, edificios, tecnologías y
+ * especializaciones. Unión discriminada ampliable: el motor solo tiene que
+ * saber aplicar cada `tipo` una vez.
+ */
+export type Efecto =
+  | { tipo: 'rendimiento-ciudad'; extra: RendimientoParcial }
+  | { tipo: 'rendimiento-terreno'; terreno: IdTerreno; extra: RendimientoParcial }
+  | { tipo: 'rendimiento-recurso'; recurso: IdRecurso; extra: RendimientoParcial }
+  | { tipo: 'porcentaje-rendimiento'; recurso: keyof Rendimiento; porcentaje: number }
+  | { tipo: 'vision-extra'; terrenos: IdTerreno[]; extra: number }
+  | { tipo: 'defensa-ciudad'; extra: number }
+  | { tipo: 'fuerza-unidades'; clase?: ClaseUnidad; extra: number }
+  | { tipo: 'descuento-compra'; que: 'unidad' | 'edificio' | 'mejora'; porcentaje: number }
+  | { tipo: 'experiencia-inicial'; extra: number }
+  | { tipo: 'unidad-naval-inicial' };
+
+export interface ReglasPorTamano {
+  ancho: number;
+  alto: number;
+  limiteTurnos: number;
+  rivales: number;
+  /** Etapas del Proyecto Horizonte para ganar por Ciencia. */
+  etapasHorizonte: number;
+}
+
+/** Números de reglas (los ajusta datos-pueblos; el motor no los escribe a mano). */
+export interface ReglasGenerales {
+  vidaUnidad: number;
+  vidaCiudadBase: number;
+  /** Umbral de población para cada nivel: índice = nivel. */
+  poblacionPorNivel: number[];
+  /** Comida para crecer: base + porPoblacion × población actual. */
+  comidaParaCrecer: { base: number; porPoblacion: number };
+  /** Niveles en que se elige y mejora la especialización: [3, 5, 7]. */
+  nivelesEspecializacion: number[];
+  /** Cultura para subir el radio: índice = radio destino (2 o 3). */
+  costoCulturaRadio: number[];
+  /** 0.3 = 30 % más barata. */
+  descuentoInspiracion: number;
+  comprasPorCiudadPorTurno: number;
+  costoSumarAsentamiento: Record<ViaSumarAsentamiento, number>;
+  premiosVestigio: { oro: number; ciencia: number; unidad: IdTipoUnidad };
+  experienciaPorRango: number[];
+  combate: { danoBase: number; escala: number };
+  horizonte: { tecnologiaRequerida: IdTecnologia; costoOroPorEtapa: number[] };
+  puntos: {
+    porPoblacion: number;
+    porTecnologia: number;
+    porCasilla: number;
+    porEtapaHorizonte: number;
+    porVictoria: number;
+  };
+}
