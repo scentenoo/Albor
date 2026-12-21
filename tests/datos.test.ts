@@ -14,6 +14,7 @@ import terrenosTexto from '../src/data/terrenos.json?raw';
 import recursosTexto from '../src/data/recursos.json?raw';
 import mejorasTexto from '../src/data/mejoras.json?raw';
 import type {
+  AspectoTerreno,
   BandaAltura,
   DefMejora,
   DefPueblo,
@@ -40,10 +41,12 @@ type Esquema = { readonly [clave: string]: true | Esquema };
 
 const ESQ_RENDIMIENTO = { comida: true, oro: true, ciencia: true, cultura: true } satisfies Record<keyof Rendimiento, true>;
 const ESQ_GENERACION_TERRENO = { banda: true, climas: true } satisfies Record<keyof GeneracionTerreno, true>;
+const ESQ_ASPECTO_TERRENO = { color: true, relieve: true } satisfies Record<keyof AspectoTerreno, true>;
 
 const ESQ_TERRENO = {
   id: true, nombre: true, costoMovimiento: true, defensa: true, rendimiento: ESQ_RENDIMIENTO,
   esAgua: true, transitable: true, vistaExtra: true, frecuencia: true, generacion: ESQ_GENERACION_TERRENO,
+  aspecto: ESQ_ASPECTO_TERRENO,
 } satisfies Record<keyof DefTerreno, true | Esquema>;
 
 const ESQ_RECURSO = {
@@ -193,6 +196,44 @@ describe('referencias', () => {
   it.todo('etapa 3: reglas.premiosVestigio.unidad ("explorador") existe en datos.unidades');
   it.todo('etapa 4: reglas.horizonte.tecnologiaRequerida ("mecanica-celeste") existe en datos.tecnologias');
   it.todo('etapa 4: tecnologiaInicial y cumbre de cada pueblo ("plantilla-inicial", "plantilla-cumbre") existen');
+});
+
+/**
+ * Problemas del `aspecto` de un terreno (vacío si está bien o si no tiene aspecto, que es opcional:
+ * el render usa la tabla por banda de docs/contratos.md). Reglas del contrato: color "#rrggbb" en
+ * minúsculas, relieve finito en [-0.5, 1.5], agua ≤ 0 < tierra.
+ */
+function problemasAspecto(t: Pick<DefTerreno, 'id' | 'esAgua' | 'aspecto'>): string[] {
+  const a = t.aspecto;
+  if (a === undefined) return [];
+  const fallas: string[] = [];
+  if (typeof a.color !== 'string' || !/^#[0-9a-f]{6}$/.test(a.color)) fallas.push(`${t.id}: color '${String(a.color)}'`);
+  // Number.isFinite descarta NaN, Infinity y lo que no sea número (como math.isfinite + isinstance).
+  if (!Number.isFinite(a.relieve) || a.relieve < -0.5 || a.relieve > 1.5) fallas.push(`${t.id}: relieve ${a.relieve} fuera de [-0.5, 1.5]`);
+  else if (t.esAgua && a.relieve > 0) fallas.push(`${t.id}: es agua y su relieve ${a.relieve} > 0`);
+  else if (!t.esAgua && a.relieve <= 0) fallas.push(`${t.id}: es tierra y su relieve ${a.relieve} ≤ 0`);
+  return fallas;
+}
+
+describe('aspecto de los terrenos (etapa 2)', () => {
+  it('color "#rrggbb" en minúsculas, relieve en [-0.5, 1.5], agua ≤ 0 < tierra', () => {
+    expect(Object.values(datos.terrenos).flatMap(problemasAspecto)).toEqual([]);
+  });
+
+  it('el revisor de aspecto detecta valores malos', () => {
+    const t = (esAgua: boolean, color: string, relieve: number) => ({ id: 'x', esAgua, aspecto: { color, relieve } });
+    expect(problemasAspecto(t(false, '#8fb35a', 0.1))).toEqual([]);
+    expect(problemasAspecto(t(true, '#1f4e79', 0))).toEqual([]); // agua justo a nivel del mar vale
+    expect(problemasAspecto({ id: 'x', esAgua: false })).toEqual([]); // sin aspecto: opcional
+    expect(problemasAspecto(t(false, '#8FB35A', 0.1))).toHaveLength(1); // mayúsculas
+    expect(problemasAspecto(t(false, '#8fb35', 0.1))).toHaveLength(1); // 5 dígitos
+    expect(problemasAspecto(t(false, 'verde', 0.1))).toHaveLength(1);
+    expect(problemasAspecto(t(false, '#8fb35a', 1.6))).toHaveLength(1);
+    expect(problemasAspecto(t(true, '#1f4e79', -0.6))).toHaveLength(1);
+    expect(problemasAspecto(t(false, '#8fb35a', Number.NaN))).toHaveLength(1);
+    expect(problemasAspecto(t(false, '#8fb35a', 0))).toHaveLength(1); // tierra a nivel del mar
+    expect(problemasAspecto(t(true, '#1f4e79', 0.05))).toHaveLength(1); // agua sobre el mar
+  });
 });
 
 describe('terrenos y generación', () => {

@@ -2,13 +2,14 @@
 // Coordenadas axiales {q, r}; mapa rectangular "odd-r" (docs/contratos.md, "Detalles que importan").
 import { describe, expect, it } from 'vitest';
 import * as hex from '../src/engine/hex.ts';
-import type { ApiHex, Hex } from '../src/engine/types.ts';
+import type { ApiHex, Hex, Punto2D } from '../src/engine/types.ts';
+import { aleatorio, rngDesdeSemilla } from '../src/engine/aleatorio.ts';
 
 // Comprobación del contrato en tiempo de compilación: si hex.ts no exporta exactamente estas
 // firmas, `npx tsc --noEmit` marca error aquí (como un Protocol de Python revisado por mypy).
 const revisar: ApiHex = hex;
 
-const { vecinos, vecinosEnMapa, distancia, anillo, hexesEnRadio, igualHex, dentroDelMapa, indiceDeHex, hexDeIndice, hexAPixel } =
+const { vecinos, vecinosEnMapa, distancia, anillo, hexesEnRadio, igualHex, dentroDelMapa, indiceDeHex, hexDeIndice, hexAPixel, pixelAHex } =
   revisar;
 
 const ORIGEN: Hex = { q: 0, r: 0 };
@@ -230,5 +231,135 @@ describe('hexAPixel (punta arriba)', () => {
       const p = hexAPixel(v, 2);
       expect(Math.hypot(p.x - c.x, p.y - c.y)).toBeCloseTo(2 * R3, 10);
     }
+  });
+});
+
+// -----------------------------------------------------------------------------
+// pixelAHex (etapa 2): inversa de hexAPixel. Geometría "punta arriba": el radio de la casilla
+// (centro → vértice) es `t`; la apotema (centro → mitad de un lado) es t·√3/2. Los vértices están
+// a 30° + 60°·k y las mitades de los lados a 60°·k (el vecino E está en el ángulo 0).
+// -----------------------------------------------------------------------------
+describe('pixelAHex', () => {
+  const R3 = Math.sqrt(3);
+  const MAPA_MEDIANO = { ancho: 24, alto: 24 };
+  const TAMANOS = [1, 0.5, 2, 0.1, 7.25, 37.5, 1000];
+  const todosLosHex = Array.from({ length: 24 * 24 }, (_, i) => hexDeIndice(MAPA_MEDIANO, i));
+  /** Punto a distancia `d` del centro de h, en el ángulo `grados`. */
+  const puntoPolar = (h: Hex, t: number, grados: number, d: number): Punto2D => {
+    const c = hexAPixel(h, t);
+    const a = (grados * Math.PI) / 180;
+    return { x: c.x + d * Math.cos(a), y: c.y + d * Math.sin(a) };
+  };
+  /** Object.is distingue -0 de 0 (=== no). toEqual tampoco lo distingue de forma fiable. */
+  const sinMenosCero = (h: Hex): boolean => !Object.is(h.q, -0) && !Object.is(h.r, -0);
+
+  it.each(TAMANOS)('ida y vuelta en todo el mapa 24×24 con tamaño %s', (t) => {
+    const fallas = todosLosHex.filter((h) => {
+      const v = pixelAHex(hexAPixel(h, t), t);
+      return !igualHex(v, h) || !sinMenosCero(v);
+    });
+    expect(fallas.map(clave)).toEqual([]);
+  });
+
+  it('ida y vuelta también fuera del mapa (coordenadas negativas; no revisa el mapa)', () => {
+    for (const h of hexesEnRadio({ q: -3, r: -4 }, 6)) {
+      const v = pixelAHex(hexAPixel(h, 1.3), 1.3);
+      expect(v).toEqual(h);
+      expect(sinMenosCero(v)).toBe(true);
+    }
+  });
+
+  it('puntos al azar (semilla fija) a < 0.85 de la apotema caen en su casilla', () => {
+    // Generador del motor (mulberry32): mismos puntos en cada corrida, como np.random.default_rng(7).
+    let rng = rngDesdeSemilla(7);
+    const sortear = (): number => {
+      const s = aleatorio(rng);
+      rng = s.rng;
+      return s.valor; // en [0, 1)
+    };
+    const fallas: string[] = [];
+    for (const t of TAMANOS) {
+      for (const h of todosLosHex) {
+        for (let k = 0; k < 4; k++) {
+          // sqrt(u) reparte los puntos parejo por área del disco; u < 1 ⇒ d < 0.85·apotema.
+          const d = 0.85 * t * (R3 / 2) * Math.sqrt(sortear());
+          const p = puntoPolar(h, t, 360 * sortear(), d);
+          const v = pixelAHex(p, t);
+          if (!igualHex(v, h) || !sinMenosCero(v)) fallas.push(`t=${t} ${clave(h)} (${p.x}, ${p.y}) → ${clave(v)}`);
+        }
+      }
+    }
+    expect(fallas).toEqual([]);
+  });
+
+  it('puntos casi en el borde pero adentro (99,9 % de la apotema y del radio) caen en su casilla', () => {
+    const fallas: string[] = [];
+    for (const t of [1, 37.5]) {
+      for (const h of todosLosHex) {
+        for (let k = 0; k < 6; k++) {
+          const lado = puntoPolar(h, t, 60 * k, 0.999 * t * (R3 / 2));
+          const vertice = puntoPolar(h, t, 30 + 60 * k, 0.999 * t);
+          for (const p of [lado, vertice]) if (!igualHex(pixelAHex(p, t), h)) fallas.push(`t=${t} ${clave(h)} k=${k}`);
+        }
+      }
+    }
+    expect(fallas).toEqual([]);
+  });
+
+  it('puntos en bordes y vértices: siempre la misma respuesta y una de las casillas que los tocan', () => {
+    const fallas: string[] = [];
+    for (const t of [1, 0.5, 37.5]) {
+      for (const h of todosLosHex) {
+        for (let k = 0; k < 6; k++) {
+          // Mitad del lado k (lo tocan h y su vecino) y vértice k (lo tocan h y dos vecinos).
+          const casos: [string, Punto2D, number][] = [
+            ['lado', puntoPolar(h, t, 60 * k, t * (R3 / 2)), 2],
+            ['vértice', puntoPolar(h, t, 30 + 60 * k, t), 3],
+          ];
+          for (const [tipo, p, cuantas] of casos) {
+            // Casillas que tocan el punto = las más cercanas a él (empate con tolerancia de redondeo).
+            const cerca = hexesEnRadio(h, 2).map((c) => {
+              const pc = hexAPixel(c, t);
+              return { c, d: Math.hypot(pc.x - p.x, pc.y - p.y) };
+            });
+            const minimo = Math.min(...cerca.map((x) => x.d));
+            const tocan = cerca.filter((x) => x.d <= minimo + 1e-9 * t).map((x) => x.c);
+            if (tocan.length !== cuantas) fallas.push(`(prueba mal armada) ${tipo} ${clave(h)} k=${k}: ${tocan.length} casillas`);
+            const v1 = pixelAHex(p, t);
+            const v2 = pixelAHex({ x: p.x, y: p.y }, t); // otra copia del mismo punto
+            if (!igualHex(v1, v2)) fallas.push(`t=${t} ${tipo} ${clave(h)} k=${k}: ${clave(v1)} y luego ${clave(v2)}`);
+            if (!tocan.some((c) => igualHex(c, v1))) fallas.push(`t=${t} ${tipo} ${clave(h)} k=${k}: ${clave(v1)} no toca el punto`);
+            if (!sinMenosCero(v1)) fallas.push(`t=${t} ${tipo} ${clave(h)} k=${k}: devuelve -0`);
+          }
+        }
+      }
+    }
+    expect(fallas).toEqual([]);
+  });
+
+  it('nunca devuelve -0 cerca del origen (puntos con signo negativo que redondean a 0)', () => {
+    const puntos: Punto2D[] = [
+      { x: -0, y: -0 },
+      { x: -0, y: 0 },
+      { x: 0, y: -0 },
+      { x: -1e-12, y: -1e-12 },
+      { x: -0.1, y: 0 },
+      { x: 0, y: -0.1 },
+      { x: -0.3, y: -0.2 },
+      { x: 0.2, y: -0.3 },
+    ];
+    for (const t of [1, 37.5]) {
+      for (const p of puntos) {
+        const v = pixelAHex({ x: p.x * t, y: p.y * t }, t);
+        expect(v).toEqual({ q: 0, r: 0 });
+        expect(sinMenosCero(v), `(${p.x}, ${p.y}) t=${t} → ${v.q},${v.r}`).toBe(true);
+      }
+    }
+  });
+
+  it('no muta el punto que recibe', () => {
+    const p = Object.freeze({ x: 3.2, y: -1.7 });
+    pixelAHex(p, 1);
+    expect(p).toEqual({ x: 3.2, y: -1.7 });
   });
 });

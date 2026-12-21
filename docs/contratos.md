@@ -1,6 +1,6 @@
 # Contratos entre módulos
 
-**Versión de formato actual: 2** (2026-12-21). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
+**Versión de formato actual: 2** (2026-12-21; revisado para la etapa 2 sin cambiarla). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
 corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 
 ## Flujo
@@ -74,6 +74,7 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 | `JugarTurnoIA` | Turno completo de un rival | IA | UI (tras terminar turno), simulador |
 | `DatosJuego`, `Def*`, `Efecto`, `Reglas*` | Contenido y números del juego | datos-pueblos (JSON) | motor, UI (nombres, colores) |
 | `SoloLectura<T>` | Versión de solo lectura profunda de un tipo | — | firmas de la API |
+| `AspectoTerreno` (en `DefTerreno.aspecto?`) | Color y relieve de la casilla en 3D | datos-pueblos (`terrenos.json`) | render (el motor lo ignora) |
 | `BandaAltura`, `Clima`, `GeneracionTerreno` | Dónde pone cada terreno el generador | datos-pueblos (en `DefTerreno`) | motor (generador) |
 | `ReglasGeneracion` | Números del generador que no dependen del tamaño | datos-pueblos (`reglas.json`) | motor |
 | `ApiHex`, `ApiAleatorio`, `ApiNiebla`, `DimensionesMapa`, `Punto2D`, `Sorteo` | Firmas de `hex.ts`, `aleatorio.ts`, `niebla.ts` | motor | render, UI, IA, pruebas |
@@ -180,7 +181,7 @@ Solo firmas en `types.ts`; la lógica la escribe motor. Se importan directo del 
 
 | Archivo | Interfaz | Exporta |
 | --- | --- | --- |
-| `src/engine/hex.ts` | `ApiHex` | `vecinos(h)`, `vecinosEnMapa(dim, h)`, `distancia(a, b)`, `anillo(centro, radio)`, `hexesEnRadio(centro, radio)`, `igualHex(a, b)`, `dentroDelMapa(dim, h)`, `indiceDeHex(dim, h) → number \| null`, `hexDeIndice(dim, i)`, `hexAPixel(h, tamano) → {x, y}` |
+| `src/engine/hex.ts` | `ApiHex` | `vecinos(h)`, `vecinosEnMapa(dim, h)`, `distancia(a, b)`, `anillo(centro, radio)`, `hexesEnRadio(centro, radio)`, `igualHex(a, b)`, `dentroDelMapa(dim, h)`, `indiceDeHex(dim, h) → number \| null`, `hexDeIndice(dim, i)`, `hexAPixel(h, tamano) → {x, y}`, `pixelAHex(p, tamano) → Hex` (etapa 2) |
 | `src/engine/aleatorio.ts` | `ApiAleatorio` | `rngDesdeSemilla(semilla)`, `aleatorio(rng) → {valor, rng}`, `enteroAleatorio(rng, min, max) → {valor, rng}` |
 | `src/engine/niebla.ts` | `ApiNiebla` | `nieblaInicial(dim, inicio, radio)`, `nivelNiebla(estado, jugador, lugar)` |
 
@@ -189,10 +190,88 @@ Solo firmas en `types.ts`; la lógica la escribe motor. Se importan directo del 
   está arriba (y crece hacia abajo). `anillo` empieza en `centro + radio·SO` y recorre E, NE, NO, O, SO, SE.
 - `hexAPixel`: hexágonos con punta arriba; `x = tamano·√3·(q + r/2)`, `y = tamano·1,5·r`. El render
   usa `y` como `z` del mundo 3D.
+- `pixelAHex` (etapa 2): lo inverso. `q = (√3/3·x − y/3)/tamano`, `r = (2/3·y)/tamano`, luego redondeo
+  cúbico (redondear q, r y s = −q−r, y recalcular la que más se movió). Cumple
+  `pixelAHex(hexAPixel(h, t), t) == h`; un punto dentro del hexágono da esa casilla; un punto justo en
+  el borde de 2 casillas (o el vértice de 3) da una de ellas, siempre la misma; no filtra el mapa
+  (usar `indiceDeHex`); nunca devuelve `-0`.
 - Las funciones son puras: no guardan nada por dentro; `aleatorio` devuelve el rng nuevo y quien
   llama lo guarda (en el motor, en el estado que devuelve).
 - Para comprobar el contrato, la prueba hace `import * as hex from '../src/engine/hex.ts'` y
   `const revisar: ApiHex = hex;` (tsc avisa si falta o sobra algo en la firma).
+
+## Mapa en pantalla: render y UI (etapa 2)
+
+**Quién escribe el estado.** Solo el motor crea estados (`crearPartida`, `aplicarAccion`). Hay **un solo
+lugar** en la UI que guarda la partida actual (p. ej. `let estado` en `src/main.ts` o `src/ui/partida.ts`)
+y la **reemplaza** por lo que devuelve el motor; nunca cambia un campo. Las funciones de `src/render` y
+`src/ui` reciben `SoloLectura<EstadoJuego>` y `SoloLectura<DatosJuego>` y solo leen.
+- `src/render` puede importar: `import type` de `types.ts`, `hex.ts`, `niebla.ts` y Three.js. **No**
+  importa `motor.ts`, `generador.ts` ni nada que cree o cambie estados (lo revisa una prueba).
+- `src/ui` (y `main.ts`) además pueden importar `motor.ts` (`crearMotor`) y `src/data/index.ts`.
+
+**Jugador de la pantalla:** el primero de `ordenJugadores` con `esHumano: true`. Su niebla decide qué
+se dibuja y qué dice la tarjeta. Si no hay humano (no pasa en el MVP), `Error`.
+
+**Crear la partida en el navegador.** La semilla se elige **fuera del motor**, en la UI: `?semilla=42`
+en la dirección si viene (para repetir un mapa), si no `crypto.getRandomValues(new Uint32Array(1))[0]`
+(entero 0..2³²−1). En la UI sí se puede, porque el motor solo recibe el número ya elegido. Config de
+esta etapa: `tamano` `'mediano'` (o `?tamano=pequeno`), `jugadores` = humano + `reglasPorTamano[tamano].rivales`
+rivales, todos con pueblo `"plantilla"` (único que existe), `dificultad: 'facil'`,
+`victoriasActivas: ['dominio', 'ciencia', 'puntuacion']`, `seguirTrasVictoria: true`. Una semilla
+inválida en la dirección (no entero, fuera de rango) se ignora y se sortea otra.
+
+**Cámara al inicio:** centrada en `hexAPixel(jugadorPantalla.inicio.hex, tamano)` del mundo
+`inicio.mundo`.
+
+**Niebla** (`Mundo.niebla[jugadorPantalla][indice]`):
+
+| Niebla | Se dibuja | Tarjeta al tocar |
+| --- | --- | --- |
+| `0` nunca visto | Casilla de "niebla": **mismo color y mismo relieve para todas** (elige interfaz-arte), para no delatar si es agua, tierra o montaña. Sin río, recurso ni nada encima | No se abre (tocar ahí cierra la que esté abierta) |
+| `1` visto antes | Terreno, río y recurso, más oscuros o desaturados | Terreno, rendimiento, defensa, movimiento, recurso, río. Dice "Visto antes" |
+| `2` visible | Todo: terreno, río, recurso, mejora, vestigio, asentamiento, ciudades, unidades, fronteras | Todo lo de 1 + mejora, vestigio y asentamiento |
+
+**"Lo recordado" con niebla 1** = solo lo que no cambia durante la partida: terreno, río y recurso. No
+se muestran (ni en 3D ni en la tarjeta) mejora, dueño o frontera, vestigio, asentamiento, ciudad ni
+unidad, porque el estado no guarda cómo estaban la última vez que se vieron y mostrar lo actual
+sería ver a través de la niebla. Si más adelante se quiere recordar ciudades vistas, se agrega al
+estado (eso sí sube `versionFormato`).
+
+**Tarjeta de casilla** (todo sale de lo que ya hay; no hace falta contrato nuevo):
+- Terreno: `datos.terrenos[casilla.terreno]` → `nombre`, `rendimiento` (comida/oro/ciencia/cultura que
+  falten = 0), `defensa` (%), `costoMovimiento`.
+- Río: `casilla.rio` → "Río". Su bono (+1 de comida) se suma recién en la etapa 3 con
+  `rendimientoCasilla`; en la etapa 2 la tarjeta **no** lo suma al rendimiento.
+- Recurso: `datos.recursos[casilla.recurso]` → `nombre` y `categoria`. Texto de la categoría con un
+  `Record<CategoriaRecurso, string>` en la UI (`basico` → "Básico", `estrategico` → "Estratégico",
+  `lujo` → "Lujo", `natural-unico` → "Único"), así tsc avisa si la unión crece.
+- Vestigio (`casilla.vestigio`, solo niebla 2): "Vestigio" (sin decir el tipo de premio).
+  Asentamiento (`casilla.asentamiento`, solo niebla 2): `nombre` y `poblacion`.
+- Si un id no existe en `datos` (guardado de otra versión): mostrar el id tal cual, no romper.
+
+**Aspecto de los terrenos.** `DefTerreno.aspecto?: { color, relieve }`. `color` "#rrggbb" en
+minúsculas; `relieve` = altura de la cara de arriba en radios de casilla (`tamano` de `hexAPixel`):
+altura 3D = `relieve × tamano`; `0` = nivel del mar (ahí va el plano del agua); rango **−0,5 a 1,5**;
+agua ≤ 0 y tierra > 0. El motor lo ignora. Si falta, el render usa esta tabla según `generacion.banda`
+(y la última fila si tampoco hay `generacion`):
+
+| Banda | `color` | `relieve` |
+| --- | --- | --- |
+| `agua-profunda` | `#1f4e79` | −0,30 |
+| `costa` | `#3d8fb0` | −0,10 |
+| `llano` | `#8fb35a` | 0,10 |
+| `colina` | `#a8955a` | 0,35 |
+| `montana` | `#8c8378` | 0,80 |
+| (sin `generacion`) | `#b5a98f` | 0,10 |
+
+Lo decorativo (árboles, olas, picos) es cosa del render; si usa azar, que lo derive del índice de
+la casilla o de `estado.semilla` para que el mismo mapa se vea igual al recargar (no es una regla
+del motor, pero evita que el mapa "baile").
+
+**Tocar una casilla:** el render puede usar el rayo contra el `InstancedMesh` (el `instanceId` es el
+índice de la casilla) o cortar el rayo con el plano a la altura del llano y usar `pixelAHex`. En los
+dos casos el índice se valida con `indiceDeHex` / largo de `casillas`.
 
 ## Viniendo de Python
 
@@ -218,6 +297,13 @@ Solo firmas en `types.ts`; la lógica la escribe motor. Se importan directo del 
 9. Personalidad única `equilibrada`; dificultades `facil` / `dificil`.
 10. Límite de compras por ciudad y turno (`comprasEsteTurno`), para que el oro no compre un ejército entero en un turno.
 
+## Cuándo sube `versionFormato`
+
+Solo cuando cambia la **forma de `EstadoJuego`** (lo que va al guardado): campo nuevo, quitado o con
+otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en firmas de funciones
+(`Api*`, `Motor`) o en reglas de uso no la suben; se anotan igual en el historial como "N (sin cambio)".
+(Regla aprobada por el integrador el 21 dic.)
+
 ## Historial de cambios
 
 | Fecha | Versión formato | Cambio | Motivo | Módulos afectados |
@@ -225,3 +311,4 @@ Solo firmas en `types.ts`; la lógica la escribe motor. Se importan directo del 
 | 2026-12-21 | 1 | Primer borrador de todos los contratos | Inicio del proyecto (aprobado de antemano por el integrador) | todos |
 | 2026-12-21 | 2 | `DefTerreno.generacion` (`GeneracionTerreno`: `banda`, `climas?`), uniones `BandaAltura` y `Clima`; `ReglasGenerales.generacion` (`ReglasGeneracion`); en `ReglasPorTamano`: `distanciaMinimaInicios`, `vestigios`, `asentamientosLibres`, `rios`; `Jugador.inicio: Lugar`; `DatosJuego.especializaciones` pasa a `Partial`; firmas `ApiHex`, `ApiAleatorio`, `ApiNiebla` (+ `DimensionesMapa`, `Punto2D`, `Sorteo`); mínimo de datos para la etapa 1 | El generador de la etapa 1 necesita elegir terrenos solo con datos y saber cuántas cosas poner; otros módulos necesitan las firmas de hex (OK del integrador) | motor, datos-pueblos, pruebas-balance; render/UI/IA al usar hex y niebla |
 | 2026-12-21 | 2 (sin cambio) | Aclaración: la casilla de inicio exige terreno con `generacion.banda` `'llano'` o `'colina'` (paso 6 e invariante 12); comentarios de `types.ts` corregidos sin tocar tipos (`Jugador.inicio`, `DefTerreno.transitable`, `densidadRecursos`, `radioOrigen`) | Con la montaña transitable, la semilla 7 mediano ponía un inicio en montaña (aprobado por el integrador) | motor (ya lo cumple), pruebas-balance (invariante 12) |
+| 2026-12-21 | 2 (sin cambio) | Etapa 2: `DefTerreno.aspecto?` (`AspectoTerreno`: `color`, `relieve`) con tabla por defecto por banda; `ApiHex.pixelAHex`; reglas de render y UI (solo leen, qué importa cada carpeta, jugador de la pantalla, niebla 0/1/2 y "lo recordado", tarjeta de casilla, semilla elegida en la UI); regla de cuándo sube `versionFormato` | El mapa en pantalla necesita colores y alturas desde datos, tocar casillas y no ver a través de la niebla (OK del integrador, propuestas b1–b3 y c3) | motor (`pixelAHex`), datos-pueblos (`aspecto`), interfaz-arte, pruebas-balance |

@@ -55,6 +55,18 @@ function comprobarTerrenos(json: Record<string, TerrenoJson>): Record<IdTerreno,
   for (const [id, t] of Object.entries(json)) {
     const { generacion, ...resto } = t; // ≈ separar una clave del dict y quedarse con el resto
     const def: DefTerreno = { ...resto };
+    if (resto.aspecto !== undefined) {
+      const { color, relieve } = resto.aspecto;
+      // /^#[0-9a-f]{6}$/ ≈ re.fullmatch en Python: "#" y 6 dígitos hex en minúsculas.
+      if (!/^#[0-9a-f]{6}$/.test(color)) {
+        throw new Error(`Dato inválido en terrenos.${id}.aspecto.color: "${color}" debe ser "#rrggbb" en minúsculas.`);
+      }
+      const rangoOk = relieve >= -0.5 && relieve <= 1.5;
+      const ladoOk = resto.esAgua ? relieve <= 0 : relieve > 0; // agua ≤ 0 < tierra
+      if (!rangoOk || !ladoOk) {
+        throw new Error(`Dato inválido en terrenos.${id}.aspecto.relieve: ${relieve} (rango −0,5..1,5; agua ≤ 0, tierra > 0).`);
+      }
+    }
     if (generacion !== undefined) {
       const banda = elegirDeLista(BANDAS, generacion.banda, `terrenos.${id}.generacion.banda`);
       def.generacion =

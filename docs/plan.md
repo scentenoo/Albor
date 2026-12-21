@@ -67,15 +67,19 @@ sin inicios a menos de `reglasPorTamano.distanciaMinimaInicios`). Contrato de fo
 
 Choca con las semanas fuertes de la tienda (11–31 ene): se reduce el alcance (ver riesgo c).
 
+Contrato (21 dic, formato sigue en 2): `DefTerreno.aspecto`, `ApiHex.pixelAHex` y las reglas de
+"Mapa en pantalla: render y UI" en `docs/contratos.md` (niebla, tarjeta, semilla, qué importa cada carpeta).
+
 | Orden | Quién | Qué |
 | --- | --- | --- |
-| 1 | UI | `src/render/`: casillas con `InstancedMesh`, altura por terreno, agua simple, luz de atardecer, borde de mesa; pixel ratio máx. 2 |
-| 2 | UI | Táctil con pointer events: arrastrar = cámara, pellizcar = zoom, tocar = seleccionar → tarjeta de casilla (terreno, recurso) |
-| 3 | P | Prueba de que `src/render` no importa nada que escriba el estado; medición manual de fps |
+| 0 | M ‖ D | M: `pixelAHex` en `hex.ts`. D: `aspecto` (color y relieve) en los 10 terrenos de `terrenos.json` |
+| 1 | UI | `src/render/`: casillas con `InstancedMesh`, altura y color desde `aspecto` (o la tabla por banda), niebla 0/1/2 según el contrato, agua simple, luz de atardecer, borde de mesa; pixel ratio máx. 2. La partida se crea en la UI con `?semilla=` o una semilla sorteada; cámara centrada en el inicio del jugador de la pantalla |
+| 2 | UI | Táctil con pointer events: arrastrar = cámara, pellizcar = zoom, tocar = seleccionar → tarjeta de casilla (terreno, rendimiento, defensa, movimiento, recurso con categoría, río, vestigio/asentamiento si se ven) |
+| 3 | P | Pruebas: `pixelAHex` (ida y vuelta, puntos dentro, bordes, sin -0), `aspecto` en la prueba de datos (color "#rrggbb", relieve en −0,5..1,5, agua ≤ 0 < tierra), `src/render` no importa `motor.ts`/`generador.ts`; medición manual de fps |
 | — | Colchón | Si falta tiempo: agua animada, árboles y borde de mesa pasan a la etapa 6 |
 
 **Cierra con:** mapa mediano (24×24) a ~60 fps en el iPad; build estático funciona.
-**Probar:** `npm run dev -- --host` → Safari; arrastrar, pellizcar, tocar casillas. Push a `main` → revisar en la URL de Render.
+**Probar:** `npm run dev -- --host` → Safari; arrastrar, pellizcar, tocar casillas; agregar `?semilla=42` a la dirección debe dar siempre el mismo mapa. Push a `main` → revisar en la URL de Render.
 
 ## Etapa 3 — Turnos y ciudades (25 ene – 14 feb 2027) [ ]
 

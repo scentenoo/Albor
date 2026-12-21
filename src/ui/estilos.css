@@ -60,3 +60,138 @@ body {
   /* Los toques pasan al canvas */
   pointer-events: none;
 }
+
+/* --- Capa de UI sobre el canvas ------------------------------------------------------------ */
+.capa {
+  position: fixed;
+  inset: 0;
+  /* La capa no tapa el mapa: solo sus hijos con pointer-events: auto reciben toques. */
+  pointer-events: none;
+}
+
+/* Caja invisible del tamaño de la zona segura: la tarjeta la mide para no meterse bajo la muesca. */
+.zona-segura {
+  position: fixed;
+  top: var(--seguro-arriba);
+  right: var(--seguro-derecha);
+  bottom: var(--seguro-abajo);
+  left: var(--seguro-izquierda);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Tarjeta de casilla: pequeña, junto a lo que tocaste, legible con el dedo. */
+.tarjeta {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: min(300px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: rgba(38, 27, 21, 0.92);
+  border: 1px solid rgba(246, 231, 207, 0.18);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: var(--texto);
+  font-size: 17px;
+  line-height: 1.35;
+  pointer-events: auto;
+  touch-action: manipulation;
+  /* La posición se cambia con transform (no hace recalcular el diseño de la página). */
+  will-change: transform;
+}
+.tarjeta[hidden] {
+  display: none;
+}
+
+.tarjeta-cerrar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--texto);
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tarjeta-cerrar:active {
+  background: rgba(246, 231, 207, 0.12);
+}
+
+.tarjeta-titulo {
+  margin: 0 44px 6px 0;
+  font-size: 21px;
+  font-weight: 700;
+}
+.tarjeta-nota {
+  margin: -2px 0 8px;
+  font-size: 15px;
+  font-style: italic;
+  opacity: 0.75;
+}
+
+.tarjeta-rendimiento {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 10px;
+}
+.chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 15px;
+  background: rgba(246, 231, 207, 0.1);
+}
+.chip b {
+  font-size: 17px;
+}
+.chip-comida { color: #b9e07a; }
+.chip-oro { color: #f2c94c; }
+.chip-ciencia { color: #8fd0f0; }
+.chip-cultura { color: #e59ad6; }
+.chip-cero { opacity: 0.45; }
+
+.tarjeta-fila {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-top: 1px solid rgba(246, 231, 207, 0.1);
+}
+.tarjeta-etiqueta {
+  opacity: 0.7;
+}
+.tarjeta-valor {
+  text-align: right;
+  font-weight: 600;
+}
+
+/* Contador de fps (solo con ?fps=1): abajo a la izquierda, chico. */
+.fps {
+  position: fixed;
+  left: calc(var(--seguro-izquierda) + 10px);
+  bottom: calc(var(--seguro-abajo) + 8px);
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  font: 600 13px ui-monospace, Menlo, monospace;
+  color: #e8ffd8;
+}
+
+/* Si algo falla al abrir: mensaje en pantalla (en el iPad no hay consola a mano). */
+.aviso-error {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--seguro-abajo) + 24px);
+  transform: translateX(-50%);
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #7a2a1f;
+  color: #fff;
+  font-size: 17px;
+}

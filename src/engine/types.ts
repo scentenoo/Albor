@@ -1,8 +1,9 @@
 // =============================================================================
 // Albor — contratos entre módulos (motor, datos, IA, interfaz, pruebas).
 // Primer borrador: 2026-12-21. Versión de formato 2: 2026-12-21 (generación de
-// mapas, Jugador.inicio, API de hex/aleatorio/niebla). Explicación completa y
-// historial en docs/contratos.md.
+// mapas, Jugador.inicio, API de hex/aleatorio/niebla). Revisión de la etapa 2
+// (2026-12-21, formato sigue en 2): DefTerreno.aspecto y ApiHex.pixelAHex.
+// Explicación completa y historial en docs/contratos.md.
 //
 // Este archivo SOLO declara tipos: no tiene lógica ni imports (sin DOM ni Three).
 // Al compilar a JavaScript desaparece entero; sirve para que TypeScript revise
@@ -126,7 +127,7 @@ export type BandaAltura = 'agua-profunda' | 'costa' | 'llano' | 'colina' | 'mont
 /** Clima de una casilla de tierra, según temperatura y humedad. Ampliable. */
 export type Clima = 'frio' | 'templado' | 'seco' | 'humedo';
 
-/** Punto en el plano (píxeles o unidades de mundo 3D). Lo usa hexAPixel. */
+/** Punto en el plano (píxeles o unidades de mundo 3D). Lo usan hexAPixel y pixelAHex. */
 export interface Punto2D {
   readonly x: number;
   readonly y: number;
@@ -138,7 +139,11 @@ export interface Punto2D {
 // -----------------------------------------------------------------------------
 
 export interface EstadoJuego {
-  /** Versión del formato de guardado (actual: 2). Sube cuando cambia este contrato. */
+  /**
+   * Versión del formato de guardado (actual: 2). Sube SOLO cuando cambia la
+   * forma de EstadoJuego (lo que se guarda). Cambios en DatosJuego o en las
+   * firmas de funciones no la suben (para los datos está versionDatos).
+   */
   versionFormato: number;
   /** DatosJuego.version con que se creó la partida (avisar si no coincide). */
   versionDatos: string;
@@ -665,6 +670,24 @@ export interface DefTerreno {
    * pone (sirve para terrenos que solo aparecen por otras vías en el futuro).
    */
   generacion?: GeneracionTerreno;
+  /**
+   * Cómo se ve en la maqueta 3D (nuevo en la etapa 2). Omitido = el render usa
+   * el valor por defecto de su `generacion.banda` (tabla en docs/contratos.md).
+   */
+  aspecto?: AspectoTerreno;
+}
+
+/** Color y altura de la casilla en el mapa 3D. Solo lo lee el render; el motor lo ignora. */
+export interface AspectoTerreno {
+  /** Color plano de la cara de arriba, "#rrggbb" en minúsculas (ej. "#8fb35a"). */
+  color: string;
+  /**
+   * Altura de la cara de arriba respecto del nivel del mar, medida en radios de
+   * casilla (el mismo `tamano` de hexAPixel): altura 3D = relieve × tamano.
+   * 0 = nivel del mar (ahí va el plano del agua). Rango permitido: -0.5 a 1.5.
+   * Agua ≤ 0 (el fondo; se ve a través del agua), tierra > 0.
+   */
+  relieve: number;
 }
 
 /**
@@ -993,6 +1016,19 @@ export interface ApiHex {
    * `tamano`: x = tamano·√3·(q + r/2), y = tamano·1.5·r. En 3D el render usa y como z.
    */
   hexAPixel(h: Hex, tamano: number): Punto2D;
+  /**
+   * Lo inverso de hexAPixel (nuevo en la etapa 2): qué casilla contiene el punto
+   * `p` del plano. Convierte a coordenadas fraccionarias y redondea en cúbicas
+   * (q, r, s = -q-r): redondea las tres y corrige la que más se movió para que
+   * sumen 0. Garantías:
+   * - pixelAHex(hexAPixel(h, t), t) es igual a h para todo h y todo t > 0.
+   * - Cualquier punto dentro del hexágono de h (no en el borde) da h.
+   * - Un punto justo en el borde entre 2 casillas (o un vértice de 3) da una
+   *   de ellas, siempre la misma para el mismo punto (no hay azar).
+   * - NO revisa el mapa: puede devolver una casilla fuera; quien llama usa
+   *   indiceDeHex / dentroDelMapa. Nunca devuelve -0 (devuelve 0).
+   */
+  pixelAHex(p: Punto2D, tamano: number): Hex;
 }
 
 /** Resultado de sacar un número: el valor y el rng nuevo (≈ devolver una tupla en Python). */

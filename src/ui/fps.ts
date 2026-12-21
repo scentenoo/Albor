@@ -1,0 +1,35 @@
+// Contador de cuadros por segundo, discreto, solo con ?fps=1 en la dirección.
+// Con ?fps=1 la escena dibuja todos los cuadros (no solo al cambiar algo), así el número mide de verdad.
+
+export interface ContadorFps {
+  /** Llamar una vez por cada cuadro dibujado. */
+  cuadro(): void;
+}
+
+export function crearContadorFps(raiz: HTMLElement): ContadorFps {
+  const caja = document.createElement('div');
+  caja.className = 'fps';
+  caja.textContent = '— fps';
+  raiz.append(caja);
+
+  let cuadros = 0;
+  let desde = performance.now(); // milisegundos con decimales, como time.perf_counter()*1000
+  let peor = 0; // el cuadro más lento del último segundo (los tirones se notan más que el promedio)
+  let anterior = desde;
+
+  return {
+    cuadro() {
+      const ahora = performance.now();
+      peor = Math.max(peor, ahora - anterior);
+      anterior = ahora;
+      cuadros++;
+      if (ahora - desde >= 1000) {
+        const fps = (cuadros * 1000) / (ahora - desde);
+        caja.textContent = `${fps.toFixed(0)} fps · peor ${peor.toFixed(0)} ms`;
+        cuadros = 0;
+        peor = 0;
+        desde = ahora;
+      }
+    },
+  };
+}

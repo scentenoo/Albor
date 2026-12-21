@@ -2,6 +2,7 @@
 // No puede importar Three.js ni src/render o src/ui, ni usar Math.random, globales del
 // navegador o la hora del sistema (Date.now / new Date()).
 import { describe, expect, it } from 'vitest';
+import { limpiarCodigo } from './utiles/codigo.ts';
 
 // Función de Vite: lee en tiempo de compilación todos los archivos que calzan con el patrón.
 // `query: '?raw'` + `import: 'default'` = el contenido como texto; `eager: true` = ya cargado
@@ -11,50 +12,6 @@ const fuentes = import.meta.glob<string>('../src/engine/**/*.ts', {
   import: 'default',
   eager: true,
 });
-
-/**
- * Quita comentarios (// y /* *\/) respetando cadenas: un "//" dentro de 'http://x' no es comentario.
- * Si `quitarCadenas` es true, también vacía el contenido de las cadenas ('document' -> '').
- * Mantiene los saltos de línea para no mover números de línea.
- * Limitación conocida: no reconoce expresiones regulares literales (/.../); en el motor no se esperan.
- */
-function limpiarCodigo(codigo: string, quitarCadenas: boolean): string {
-  let salida = '';
-  let i = 0;
-  while (i < codigo.length) {
-    const c = codigo[i]!; // `!` = "sé que no es undefined" (noUncheckedIndexedAccess)
-    const sig = codigo[i + 1];
-    if (c === '/' && sig === '/') {
-      while (i < codigo.length && codigo[i] !== '\n') i++;
-    } else if (c === '/' && sig === '*') {
-      i += 2;
-      while (i < codigo.length && !(codigo[i] === '*' && codigo[i + 1] === '/')) {
-        if (codigo[i] === '\n') salida += '\n';
-        i++;
-      }
-      i += 2;
-      salida += ' ';
-    } else if (c === '"' || c === "'" || c === '`') {
-      salida += c;
-      i++;
-      while (i < codigo.length && codigo[i] !== c) {
-        if (codigo[i] === '\\') {
-          if (!quitarCadenas) salida += codigo[i]! + (codigo[i + 1] ?? '');
-          i += 2;
-          continue;
-        }
-        if (!quitarCadenas || codigo[i] === '\n') salida += codigo[i];
-        i++;
-      }
-      salida += c;
-      i++;
-    } else {
-      salida += c;
-      i++;
-    }
-  }
-  return salida;
-}
 
 // Globales del navegador que el motor no debe tocar (no existen en Node).
 const GLOBALES_NAVEGADOR = [
