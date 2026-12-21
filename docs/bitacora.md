@@ -97,3 +97,33 @@ la traza completa (`npx vitest run 2>&1`), y avisar al integrador.
 **Necesito de otros:** pruebas-balance: pruebas oficiales de hex/determinismo/invariante 12 (mi script sirve de guía). Integrador: la falla de Vitest volvió con `fsModuleCache: false`.
 **Ajuste (pedido del integrador):** el inicio exige terreno con `generacion.banda` 'llano' o 'colina' (antes la semilla 7 mediano ponía a j3 en montaña). Semillas 0–99 por tamaño: 0 errores, todas al primer intento; `tsc` sin errores. Arquitecto: anotarlo en contratos.md, paso 6.
 **Propuestas de cambio de contrato:** (1) paleta de colores para pueblos repetidos en datos (hoy se deriva aclarando/oscureciendo). (2) ¿oro/cultura iniciales en `ReglasGenerales`? Hoy empiezan en 0.
+
+## 2026-12-21 · arquitecto · Etapa 1, paso 4 — revisión de contratos
+**Hice:** en `contratos.md`, la regla aprobada (el inicio exige terreno con `generacion.banda` 'llano' o 'colina') en el paso 6 y la invariante 12, más su fila en el historial. En `types.ts` corregí solo comentarios, sin tocar tipos (`Jugador.inicio`, `DefTerreno.transitable`, `densidadRecursos` es una probabilidad por casilla, `radioOrigen`). Marqué el paso 4 en `plan.md`. Revisé hex, aleatorio, niebla, nombres, generador, motor, data/index y scripts/mapa: **cumplen el contrato**.
+**Pruebas que corrí:** `npx tsc --noEmit` → sin errores. tsc sobre un archivo del scratchpad: `hex`/`aleatorio`/`niebla` se asignan a `ApiHex`/`ApiAleatorio`/`ApiNiebla` sin exports de más, `crearMotor` calza con `CrearMotor`, `datos` con `DatosJuego`, y `EstadoJuego` no tiene campos opcionales → sin errores. Node, 30 semillas × 2 tamaños, con `datos` y `config` congelados en profundidad (`Object.freeze`): estado JSON puro (sin undefined, -0 ni clases), ida y vuelta igual, misma semilla da el mismo estado, `Casilla.hex` coincide con el índice, inicios en llano/colina, la banda calza con `esAgua`, claves en orden → 0 fallas. Sin `Math.random`/`Date.now` y sin ids de terreno escritos a mano en el motor. No corrí `npm test` (P trabaja en paralelo).
+**Necesito de otros:** motor (etapa 3): las unidades iniciales no deben caer sobre un asentamiento ni un vestigio, y es mejor que eviten la montaña. datos-pueblos (menor): el comentario de `index.ts` dice que `satisfies` avisa si sobra un campo, pero con un JSON importado no avisa; una clave de más pasaría sin error, así que hay que cubrirlo en la prueba de datos. pruebas-balance: en la prueba de datos, revisar que las bandas `costa`/`agua-profunda` vayan con `esAgua: true` y las de tierra con `false`, y que no haya claves desconocidas.
+**Propuestas de cambio de contrato:** etapa 2: `pixelAHex` en `ApiHex` y `DefTerreno.aspecto?` (color y relieve). Etapa 3 (formato 3): `oroInicial`/`culturaInicial` en `ReglasGenerales`, una función `rendimientoCasilla` y el bono del río. Etapa 4: `DefPueblo.coloresAlternos?` para pueblos repetidos. Detalle en el informe al integrador.
+
+## 2026-12-21 · pruebas-balance · Etapa 1, paso 3 — pruebas de hex, azar, mapa y datos
+**Hice:** `tests/hex.test.ts` (`ApiHex`; vecinos, distancia, anillo, hexesEnRadio, índice↔hex, vecinosEnMapa en esquinas, hexAPixel), `tests/aleatorio.test.ts` (`ApiAleatorio`; secuencia, [0,1), extremos, pureza, chi-cuadrado con 9 y 5 g.l. al 0,1 %), `tests/mapa.test.ts` (`ApiNiebla`; 100 semillas × 2 tamaños: determinismo, mapas distintos, JSON ida y vuelta, formato 2, invariante 11 y 12, inicio en llano/colina, distancias, margen, origen, costa/agua profunda, cantidades exactas, niebla; no mutar datos ni config; 13 configs malas + banda vacía + unidad inexistente → Error), `tests/datos.test.ts` (ids sin repetir en el texto, clave = id, referencias, bandas, fracciones, números del plan; con lo pedido por arquitecto: claves desconocidas con listas atadas a los tipos por `satisfies`, banda de agua ↔ `esAgua`, hay terreno de inicio posible). `it.todo` para explorador/mecanica-celeste (etapa 3/4) y plantilla-inicial/cumbre (etapa 4).
+**Pruebas que corrí:** `npx tsc --noEmit` sin errores. `npx vitest run` 11:54:00 y 11:54:13: los 6 archivos con "reading 'config'" (salida en el scratchpad, `vigia/falla-pruebas-115408.txt`), justo después de crear 4 archivos nuevos en tests/. 11:55:33 y siguientes (`npm test`): 122 pasan, 0 fallan, 3 todo; ~4–5 s en total.
+**Fallas encontradas:** ninguna en código ajeno. La falla intermitente de Vitest volvió con `fsModuleCache: false`: se dispara al crear archivos nuevos y se va sola en ~1 min — integrador.
+**Necesito de otros:** nada.
+
+## 2026-12-21 · integrador · Etapa 1 — cierre
+**Hice:** revisé y commiteé lo de motor, datos-pueblos, pruebas-balance y arquitecto. Decisiones de
+Samir anotadas en el plan: montaña transitable, números del mapa, río +1 de comida (etapa 3).
+Regla del integrador: el inicio va en banda llano o colina.
+**Falla intermitente de Vitest — causa encontrada:** no era la caché. Pasa cuando Vitest arranca
+con la carpeta actual escrita `c:\dev\albor` (c minúscula): carga su módulo dos veces y todas las
+pruebas fallan con "reading 'config'". Desde `C:\dev\albor` nunca falla (el vigía: 49 corridas, 0
+fallas). Reproducido a voluntad con un script que lanza Vitest con cada ruta. Arreglo:
+`npm test` pasa por `scripts/vitest.mjs`, que arranca Vitest con la letra en mayúscula; la caché
+vuelve a estar encendida. **Usar siempre `npm test`**, no `npx vitest` (ese sigue fallando desde
+"c:").
+**Pruebas que corrí:** `npx tsc --noEmit` sin errores; `npm test` 6 archivos, 122 pasan, 3 todo
+(desde "c:" y desde "C:"); `npm run build` bien; 100 semillas por tamaño sin errores.
+**Pendientes para la etapa 2 (contrato, los aprueba el integrador al empezarla):**
+`DefTerreno.aspecto` (color y relieve), `pixelAHex` en ApiHex, reglas de niebla para la UI.
+**Etapa 3:** oro/cultura inicial, `rendimientoCasilla` con río +1 comida, unidades iniciales fuera de
+vestigios/asentamientos/montaña, paleta de colores para pueblos repetidos (etapa 4).

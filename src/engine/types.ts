@@ -194,8 +194,8 @@ export interface Jugador {
   /** Ramas de terreno que ya aparecieron (por ver su bioma o recurso). */
   tecnologiasAparecidas: IdTecnologia[];
   /**
-   * Casilla de inicio que eligió el generador (tierra, con terreno de origen
-   * cerca). Ahí aparecen las unidades iniciales y se centra la cámara y la
+   * Casilla de inicio que eligió el generador (tierra transitable de banda
+   * 'llano' o 'colina', nunca montaña; con terreno de origen cerca). Ahí aparecen las unidades iniciales y se centra la cámara y la
    * niebla inicial. No cambia en toda la partida. (Nuevo en formato 2.)
    */
   inicio: Lugar;
@@ -651,7 +651,7 @@ export interface DefTerreno {
   defensa: number;
   rendimiento: RendimientoParcial;
   esAgua: boolean;
-  /** false = no se puede entrar (ej. montaña en el MVP si se decide así). */
+  /** false = no se puede entrar. (En el MVP todos son transitables; la montaña cuesta 3.) */
   transitable: boolean;
   /** Ver desde aquí suma visión (Tarqa en alturas lo amplía con un Efecto). */
   vistaExtra?: number;
@@ -874,8 +874,9 @@ export interface ReglasGeneracion {
   fraccionSeco: number;
   fraccionHumedo: number;
   /**
-   * Fracción de casillas sin inicio, vestigio ni asentamiento, que admiten al
-   * menos un recurso (DefRecurso.terrenos), que reciben uno. Ej. 0.12.
+   * Probabilidad (por casilla, con rng) de que una casilla sin inicio, vestigio ni
+   * asentamiento, que admite al menos un recurso (DefRecurso.terrenos), reciba uno.
+   * No es una cantidad exacta. Ej. 0.12.
    * Se elige con DefRecurso.frecuencia como peso. 'natural-unico' se ignora en el MVP.
    */
   densidadRecursos: number;
@@ -887,7 +888,7 @@ export interface ReglasGeneracion {
    * Terreno de origen: entre la casilla de inicio y las que están a distancia
    * ≤ radioOrigen, al menos minimoCasillasOrigen deben tener un terreno de
    * DefPueblo.terrenosOrigen (si esa lista está vacía, cualquier tierra sirve).
-   * La casilla de inicio siempre es tierra transitable.
+   * La casilla de inicio siempre es tierra transitable de banda 'llano' o 'colina'.
    */
   radioOrigen: number;
   minimoCasillasOrigen: number;

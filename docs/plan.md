@@ -15,7 +15,7 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 | Estado | Etapa | Fechas | Se entrega |
 | --- | --- | --- | --- |
 | [x] | 0. Preparar la web | 22–28 dic 2026 | Proyecto Vite+TS, un hexágono 3D publicado y en la pantalla de inicio del iPad |
-| [ ] | 1. Motor | 29 dic 2026 – 10 ene 2027 | Mapa hex con semilla, terrenos y recursos; consola con Node |
+| [x] | 1. Motor | 29 dic 2026 – 10 ene 2027 | Mapa hex con semilla, terrenos y recursos; consola con Node |
 | [ ] | 2. Mapa en pantalla (liviana) | 11–24 ene 2027 | Mapa 3D, cámara con los dedos, tocar casilla → tarjeta |
 | [ ] | 3. Turnos y ciudades | 25 ene – 14 feb 2027 | Unidades, combate previsto, ciudades, compras, terminar turno |
 | [ ] | 4. Investigación y pueblos | 15 feb – 7 mar 2027 | Árbol completo en datos, aparición, inspiración, consejero |
@@ -49,14 +49,14 @@ npm run dev -- --host        # muestra "Network: http://192.168.x.x:5173"
 - Publicado: `https://albor-lkgj.onrender.com` → Compartir → **Agregar a pantalla de inicio** → abrir
   desde el ícono: debe verse a pantalla completa, sin zoom ni rebote.
 
-## Etapa 1 — Motor (29 dic 2026 – 10 ene 2027) [ ]
+## Etapa 1 — Motor (29 dic 2026 – 10 ene 2027) [x]
 
 | Orden | Quién | Qué |
 | --- | --- | --- |
 | 1 | M ‖ D | M: `hex.ts` (vecinos, distancia, anillos, índice↔hex, hex→píxel), `aleatorio.ts` (mulberry32 sobre `estado.rng`), generador de mapa por semilla, `crearMotor`/`crearPartida` con terreno, ríos, recursos, vestigios, asentamientos libres y posiciones de inicio. D: `terrenos.json`, `recursos.json`, `mejoras.json`, `reglas.json` y `plantilla-pueblo.json` |
 | 2 | M | Niebla inicial por jugador; script de consola que imprime el mapa en texto (cómo correr TS en Node: ver riesgo j) |
 | 3 | P | Pruebas: hex, misma semilla = mismo mapa, otra semilla = otro, JSON ida y vuelta, ids de datos válidos |
-| 4 | A | Revisión de contratos (primer uso real de `types.ts`) |
+| 4 | A | Revisión de contratos (primer uso real de `types.ts`). Hecha el 21 dic: el código cumple; pendientes menores y propuestas para las etapas 2 y 3 en `docs/bitacora.md` |
 
 **Cierra con:** pruebas verdes; 100 semillas generan mapas válidos (cada jugador con terreno de origen,
 sin inicios a menos de `reglasPorTamano.distanciaMinimaInicios`). Contrato de formato 2: ver
@@ -151,6 +151,7 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | 4 rivales en mediano | **Se repiten pueblos** con nombre y color propios ("Tarqa del Norte") |
 | Hosting | **Render, Static Site** `albor` (https://albor-lkgj.onrender.com), repo privado de GitHub, auto-deploy en push a `main`, `NODE_VERSION=24` |
 | Montaña | **Transitable** (21 dic): cuesta 3 de movimiento, +50 % defensa, +2 de vista. Pantano: 3 de movimiento, −10 % defensa. Números de generación del mapa aprobados como los dejó datos-pueblos |
+| Ríos | **+1 de comida** a la casilla por donde pasa (21 dic). Entra en la etapa 3 con `rendimientoCasilla` del motor; el número va en los datos (reglas), no escrito en el código |
 
 ## Riesgos abiertos
 

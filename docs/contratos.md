@@ -47,7 +47,9 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
     `Ciudad.nivel` es el que da su población; `Casilla.hex` coincide con su índice.
 12. **Mapa generado válido** (desde formato 2): `Casilla.rio` solo en tierra; ninguna casilla tiene a la
     vez vestigio y asentamiento; no hay vestigio, asentamiento ni recurso en una casilla de inicio;
-    los inicios cumplen las distancias y la regla de terreno de origen de `reglas.generacion`.
+    los inicios cumplen las distancias y la regla de terreno de origen de `reglas.generacion`, y cada
+    casilla de inicio es tierra transitable cuyo terreno tiene `generacion.banda` `'llano'` o `'colina'`
+    (nunca montaña, aunque la montaña sea transitable).
 
 ## Tipos, quién los produce y quién los usa
 
@@ -128,7 +130,8 @@ Pasos (todo el azar sale de `rng`, en este orden):
 5. **Ríos:** `reglasPorTamano.rios` intentos; nacen en colina o montaña, bajan a la vecina más baja
    hasta tocar agua, otro río o `largoMaximoRio`; si quedan con menos de `largoMinimoRio`, se descartan.
    Solo marcan `rio: true` en tierra.
-6. **Inicios** (uno por jugador, en el orden de `config.jugadores`): tierra transitable, a
+6. **Inicios** (uno por jugador, en el orden de `config.jugadores`): tierra transitable cuyo terreno
+   tiene `generacion.banda` `'llano'` o `'colina'` (aclaración del 21 dic: la montaña no sirve de inicio), a
    `margenBordeInicio` o más del borde, a `distanciaMinimaInicios` o más de otro inicio, y con al menos
    `minimoCasillasOrigen` casillas (contando la propia) a distancia ≤ `radioOrigen` cuyo terreno esté
    en `DefPueblo.terrenosOrigen` (lista vacía = cualquier tierra). Se guarda en `Jugador.inicio`.
@@ -221,3 +224,4 @@ Solo firmas en `types.ts`; la lógica la escribe motor. Se importan directo del 
 | --- | --- | --- | --- | --- |
 | 2026-12-21 | 1 | Primer borrador de todos los contratos | Inicio del proyecto (aprobado de antemano por el integrador) | todos |
 | 2026-12-21 | 2 | `DefTerreno.generacion` (`GeneracionTerreno`: `banda`, `climas?`), uniones `BandaAltura` y `Clima`; `ReglasGenerales.generacion` (`ReglasGeneracion`); en `ReglasPorTamano`: `distanciaMinimaInicios`, `vestigios`, `asentamientosLibres`, `rios`; `Jugador.inicio: Lugar`; `DatosJuego.especializaciones` pasa a `Partial`; firmas `ApiHex`, `ApiAleatorio`, `ApiNiebla` (+ `DimensionesMapa`, `Punto2D`, `Sorteo`); mínimo de datos para la etapa 1 | El generador de la etapa 1 necesita elegir terrenos solo con datos y saber cuántas cosas poner; otros módulos necesitan las firmas de hex (OK del integrador) | motor, datos-pueblos, pruebas-balance; render/UI/IA al usar hex y niebla |
+| 2026-12-21 | 2 (sin cambio) | Aclaración: la casilla de inicio exige terreno con `generacion.banda` `'llano'` o `'colina'` (paso 6 e invariante 12); comentarios de `types.ts` corregidos sin tocar tipos (`Jugador.inicio`, `DefTerreno.transitable`, `densidadRecursos`, `radioOrigen`) | Con la montaña transitable, la semilla 7 mediano ponía un inicio en montaña (aprobado por el integrador) | motor (ya lo cumple), pruebas-balance (invariante 12) |

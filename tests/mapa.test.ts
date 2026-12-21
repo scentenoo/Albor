@@ -1,0 +1,392 @@
+// crearPartida y el generador de mapas (docs/contratos.md: "Generación del mapa", invariantes 1, 3,
+// 11 y 12, "Mínimo de datos para crearPartida"). Cierre de la etapa 1: 100 semillas por tamaño.
+import { describe, expect, it } from 'vitest';
+import { datos } from '../src/data/index.ts';
+import { distancia, hexDeIndice, hexesEnRadio, indiceDeHex, vecinosEnMapa } from '../src/engine/hex.ts';
+import { crearMotor } from '../src/engine/motor.ts';
+import * as niebla from '../src/engine/niebla.ts';
+import type { ApiNiebla, ConfigPartida, DatosJuego, EstadoJuego, Mundo, TamanoMapa } from '../src/engine/types.ts';
+
+// Contrato de niebla.ts comprobado por tsc.
+const revisarNiebla: ApiNiebla = niebla;
+const { nieblaInicial, nivelNiebla } = revisarNiebla;
+
+const motor = crearMotor(datos);
+const TAMANOS: TamanoMapa[] = ['pequeno', 'mediano'];
+const SEMILLAS = Array.from({ length: 100 }, (_, k) => k); // ≈ list(range(100))
+
+/** Config válida: 1 humano + los rivales que pide el tamaño, todos con la plantilla. */
+function config(semilla: number, tamano: TamanoMapa): ConfigPartida {
+  const rivales = datos.reglasPorTamano[tamano].rivales;
+  return {
+    semilla,
+    tamano,
+    jugadores: Array.from({ length: 1 + rivales }, (_, k) => ({ pueblo: 'plantilla', esHumano: k === 0 })),
+    dificultad: 'facil',
+    victoriasActivas: ['dominio', 'ciencia', 'puntuacion'],
+    seguirTrasVictoria: true,
+  };
+}
+
+// Las 200 partidas se generan una sola vez (cada una tarda pocos ms) y las reusan las pruebas.
+// `Record<TamanoMapa, EstadoJuego[]>` ≈ dict[str, list[EstadoJuego]].
+const partidas: Record<TamanoMapa, EstadoJuego[]> = {
+  pequeno: SEMILLAS.map((s) => motor.crearPartida(config(s, 'pequeno'))),
+  mediano: SEMILLAS.map((s) => motor.crearPartida(config(s, 'mediano'))),
+};
+
+const origen = (e: EstadoJuego): Mundo => e.mundos['origen']!;
+const terrenoDe = (id: string) => datos.terrenos[id]!;
+
+/**
+ * Recorre las 100 partidas de un tamaño y junta los problemas como texto ("semilla 7: …").
+ * Al final la prueba pide la lista vacía: si algo falla, Vitest muestra todos los casos juntos.
+ */
+function revisarTodas(tamano: TamanoMapa, revisar: (e: EstadoJuego, problema: (texto: string) => void) => void): string[] {
+  const problemas: string[] = [];
+  for (const e of partidas[tamano]) revisar(e, (texto) => problemas.push(`${tamano} semilla ${e.semilla}: ${texto}`));
+  return problemas;
+}
+
+describe('determinismo y serialización', () => {
+  it.each(TAMANOS)('%s: misma semilla = mismo estado (100 semillas)', (tamano) => {
+    for (const s of SEMILLAS) expect(motor.crearPartida(config(s, tamano))).toEqual(partidas[tamano][s]);
+  });
+
+  it.each(TAMANOS)('%s: otra semilla = otro mapa (100 mapas distintos)', (tamano) => {
+    const firmas = partidas[tamano].map((e) => origen(e).casillas.map((c) => c.terreno).join(','));
+    expect(new Set(firmas).size).toBe(SEMILLAS.length);
+    expect(origen(partidas[tamano][1]!)).not.toEqual(origen(partidas[tamano][2]!));
+  });
+
+  it.each(TAMANOS)('%s: JSON.stringify/parse ida y vuelta da el mismo estado (invariante 1)', (tamano) => {
+    for (const e of partidas[tamano]) expect(JSON.parse(JSON.stringify(e))).toEqual(e);
+  });
+
+  it('el estado es JSON puro: sin undefined, Map, Set, clases, funciones ni -0', () => {
+    const problemas: string[] = [];
+    const recorrer = (v: unknown, ruta: string): void => {
+      if (v === null || typeof v === 'string' || typeof v === 'boolean') return;
+      if (typeof v === 'number') {
+        if (!Number.isFinite(v) || Object.is(v, -0)) problemas.push(`${ruta}: número ${String(v)}`);
+        return;
+      }
+      if (Array.isArray(v)) return v.forEach((x, i) => recorrer(x, `${ruta}[${i}]`));
+      if (typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+        for (const [k, x] of Object.entries(v)) recorrer(x, `${ruta}.${k}`);
+        return;
+      }
+      problemas.push(`${ruta}: ${typeof v} no es JSON puro`);
+    };
+    recorrer(partidas.pequeno[0], 'pequeno');
+    recorrer(partidas.mediano[0], 'mediano');
+    expect(problemas).toEqual([]);
+  });
+});
+
+describe('forma del estado inicial', () => {
+  it.each(TAMANOS)('%s: versiones, turno, límite, jugadores y diplomacia', (tamano) => {
+    const t = datos.reglasPorTamano[tamano];
+    for (const e of partidas[tamano]) {
+      expect(e.versionFormato).toBe(2);
+      expect(e.versionDatos).toBe(datos.version);
+      expect(e.turno).toBe(1);
+      expect(e.limiteTurnos).toBe(t.limiteTurnos);
+      expect(e.tamano).toBe(tamano);
+      expect(e.final).toEqual({ estado: 'en-curso' });
+      expect(e.ordenJugadores).toEqual(Array.from({ length: 1 + t.rivales }, (_, k) => `j${k}`));
+      expect(e.jugadorActivo).toBe('j0');
+      expect(Object.keys(e.mundos)).toEqual(['origen']);
+      const m = origen(e);
+      expect([m.ancho, m.alto]).toEqual([t.ancho, t.alto]);
+      expect(m.casillas).toHaveLength(t.ancho * t.alto);
+      // Todas las parejas de jugadores empiezan en paz.
+      expect(Object.keys(e.diplomacia)).toHaveLength(((1 + t.rivales) * t.rivales) / 2);
+      for (const rel of Object.values(e.diplomacia)) expect(rel.estado).toBe('paz');
+      for (const id of e.ordenJugadores) {
+        const j = e.jugadores[id]!;
+        expect(j.inicio.mundo).toBe('origen');
+        // Tolerancia de la etapa 1: 'plantilla-inicial' todavía no existe → sin tecnologías.
+        expect(j.tecnologiasConocidas).toEqual([]);
+      }
+      // Pueblo repetido: cada jugador con nombre propio ("X", "X II", …).
+      const nombres = e.ordenJugadores.map((id) => e.jugadores[id]!.nombre);
+      expect(new Set(nombres).size).toBe(nombres.length);
+    }
+  });
+});
+
+describe.each(TAMANOS)('mapa válido en 100 semillas: %s', (tamano) => {
+  const t = datos.reglasPorTamano[tamano];
+  const g = datos.reglas.generacion;
+  const origenPlantilla = datos.pueblos['plantilla']!.terrenosOrigen;
+
+  it('Casilla.hex coincide con su índice (invariante 11) y cada terreno existe y tiene generacion', () => {
+    const p = revisarTodas(tamano, (e, problema) => {
+      origen(e).casillas.forEach((c, i) => {
+        if (indiceDeHex(origen(e), c.hex) !== i) problema(`casilla ${i} dice hex ${JSON.stringify(c.hex)}`);
+        const d = datos.terrenos[c.terreno];
+        if (d === undefined) problema(`casilla ${i}: terreno '${c.terreno}' no existe`);
+        else if (d.generacion === undefined) problema(`casilla ${i}: '${c.terreno}' no tiene generacion`);
+      });
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('agua: fracción pedida; costa toca tierra y el agua profunda no', () => {
+    const p = revisarTodas(tamano, (e, problema) => {
+      const m = origen(e);
+      const nAgua = m.casillas.filter((c) => terrenoDe(c.terreno).esAgua).length;
+      if (Math.abs(nAgua - g.fraccionAgua * m.casillas.length) > 1) problema(`${nAgua} casillas de agua`);
+      m.casillas.forEach((c, i) => {
+        const banda = terrenoDe(c.terreno).generacion?.banda;
+        const tocaTierra = vecinosEnMapa(m, c.hex).some((h) => !terrenoDe(m.casillas[indiceDeHex(m, h)!]!.terreno).esAgua);
+        if (banda === 'costa' && !tocaTierra) problema(`casilla ${i}: costa sin tierra vecina`);
+        if (banda === 'agua-profunda' && tocaTierra) problema(`casilla ${i}: agua profunda junto a tierra`);
+      });
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('invariante 12: río solo en tierra; nunca vestigio y asentamiento juntos; ambos en tierra transitable', () => {
+    const p = revisarTodas(tamano, (e, problema) => {
+      origen(e).casillas.forEach((c, i) => {
+        const d = terrenoDe(c.terreno);
+        if (c.rio && d.esAgua) problema(`casilla ${i}: río en agua`);
+        if (c.vestigio !== null && c.asentamiento !== null) problema(`casilla ${i}: vestigio y asentamiento`);
+        if ((c.vestigio !== null || c.asentamiento !== null) && (d.esAgua || !d.transitable)) {
+          problema(`casilla ${i}: vestigio/asentamiento en ${c.terreno}`);
+        }
+      });
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('cantidades exactas de vestigios y asentamientos; ids, nombres, población y tipos', () => {
+    const p = revisarTodas(tamano, (e, problema) => {
+      const m = origen(e);
+      const vest = m.casillas.filter((c) => c.vestigio !== null);
+      const asen = m.casillas.flatMap((c) => (c.asentamiento === null ? [] : [c.asentamiento]));
+      if (vest.length !== t.vestigios) problema(`${vest.length} vestigios (esperaba ${t.vestigios})`);
+      if (asen.length !== t.asentamientosLibres) problema(`${asen.length} asentamientos (esperaba ${t.asentamientosLibres})`);
+      const ids = asen.map((a) => a.id).sort();
+      const esperados = Array.from({ length: t.asentamientosLibres }, (_, k) => `a${k + 1}`).sort();
+      if (JSON.stringify(ids) !== JSON.stringify(esperados)) problema(`ids de asentamientos ${ids.join(',')}`);
+      for (const a of asen) {
+        if (a.poblacion !== g.poblacionAsentamiento) problema(`${a.id} con población ${a.poblacion}`);
+        if (!g.nombresAsentamientos.some((n) => a.nombre.startsWith(n))) problema(`${a.id} con nombre '${a.nombre}'`);
+      }
+      for (const c of vest) {
+        const tipo = c.vestigio!.tipo;
+        if (!(g.pesosVestigio[tipo] > 0)) problema(`vestigio de tipo '${tipo}' sin peso`);
+      }
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('recursos: existen, admiten el terreno de su casilla y no son natural-unico', () => {
+    const p = revisarTodas(tamano, (e, problema) => {
+      origen(e).casillas.forEach((c, i) => {
+        if (c.recurso === null) return;
+        const r = datos.recursos[c.recurso];
+        if (r === undefined) return problema(`casilla ${i}: recurso '${c.recurso}' no existe`);
+        if (!r.terrenos.includes(c.terreno)) problema(`casilla ${i}: '${c.recurso}' en '${c.terreno}'`);
+        if (r.categoria === 'natural-unico') problema(`casilla ${i}: recurso natural-unico`);
+        if (c.vestigio !== null || c.asentamiento !== null) problema(`casilla ${i}: recurso con vestigio/asentamiento`);
+      });
+      // Al empezar ninguna casilla tiene mejora, dueño ni ciudad.
+      for (const c of origen(e).casillas) {
+        if (c.mejora !== null || c.dueno !== null || c.ciudadDuena !== null) problema(`casilla ${JSON.stringify(c.hex)} con dueño/mejora`);
+      }
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('inicios: casilla libre, tierra transitable de banda llano o colina (regla del 21 dic)', () => {
+    const p = revisarTodas(tamano, (e, problema) => {
+      const m = origen(e);
+      for (const id of e.ordenJugadores) {
+        const h = e.jugadores[id]!.inicio.hex;
+        const i = indiceDeHex(m, h);
+        if (i === null) return problema(`${id}: inicio fuera del mapa`);
+        const c = m.casillas[i]!;
+        const d = terrenoDe(c.terreno);
+        if (c.vestigio !== null || c.asentamiento !== null || c.recurso !== null) problema(`${id}: inicio con vestigio/asentamiento/recurso`);
+        if (d.esAgua || !d.transitable) problema(`${id}: inicio en '${c.terreno}'`);
+        const banda = d.generacion?.banda;
+        if (banda !== 'llano' && banda !== 'colina') problema(`${id}: inicio en banda '${String(banda)}' (${c.terreno})`);
+      }
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('inicios: distanciaMinimaInicios entre sí y margenBordeInicio al borde', () => {
+    const m0 = g.margenBordeInicio;
+    const p = revisarTodas(tamano, (e, problema) => {
+      const m = origen(e);
+      const inicios = e.ordenJugadores.map((id) => e.jugadores[id]!.inicio.hex);
+      inicios.forEach((a, k) => {
+        inicios.slice(k + 1).forEach((b, j) => {
+          const d = distancia(a, b);
+          if (d < t.distanciaMinimaInicios) problema(`j${k} y j${k + 1 + j} a distancia ${d}`);
+        });
+        const fila = a.r;
+        const columna = a.q + Math.floor(a.r / 2);
+        if (fila < m0 || fila > m.alto - 1 - m0 || columna < m0 || columna > m.ancho - 1 - m0) {
+          problema(`j${k} en fila ${fila}, columna ${columna} (margen ${m0})`);
+        }
+      });
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('regla de origen: al menos minimoCasillasOrigen casillas de terrenosOrigen a distancia ≤ radioOrigen', () => {
+    const p = revisarTodas(tamano, (e, problema) => {
+      const m = origen(e);
+      for (const id of e.ordenJugadores) {
+        const h = e.jugadores[id]!.inicio.hex;
+        const n = hexesEnRadio(h, g.radioOrigen)
+          .map((x) => indiceDeHex(m, x))
+          .filter((i): i is number => i !== null) // "type guard": deja solo los números (quita null)
+          .filter((i) => origenPlantilla.includes(m.casillas[i]!.terreno)).length;
+        if (n < g.minimoCasillasOrigen) problema(`${id}: solo ${n} casillas de origen`);
+      }
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('distancias de vestigios y asentamientos a los inicios y entre asentamientos', () => {
+    const p = revisarTodas(tamano, (e, problema) => {
+      const m = origen(e);
+      const inicios = e.ordenJugadores.map((id) => e.jugadores[id]!.inicio.hex);
+      const asen = m.casillas.filter((c) => c.asentamiento !== null);
+      for (const c of m.casillas) {
+        for (const h of inicios) {
+          const d = distancia(c.hex, h);
+          if (c.asentamiento !== null && d < g.distanciaInicioAsentamiento) problema(`${c.asentamiento.id} a ${d} de un inicio`);
+          if (c.vestigio !== null && d < g.distanciaInicioVestigio) problema(`vestigio en ${JSON.stringify(c.hex)} a ${d} de un inicio`);
+        }
+      }
+      asen.forEach((a, k) => {
+        for (const b of asen.slice(k + 1)) {
+          const d = distancia(a.hex, b.hex);
+          if (d < g.distanciaEntreAsentamientos) problema(`${a.asentamiento!.id} y ${b.asentamiento!.id} a distancia ${d}`);
+        }
+      });
+    });
+    expect(p).toEqual([]);
+  });
+
+  it('niebla inicial: 2 a distancia ≤ radioVisionInicial del propio inicio, 0 en el resto', () => {
+    const radio = g.radioVisionInicial;
+    const p = revisarTodas(tamano, (e, problema) => {
+      const m = origen(e);
+      if (JSON.stringify(Object.keys(m.niebla).sort()) !== JSON.stringify([...e.ordenJugadores].sort())) {
+        problema(`niebla para ${Object.keys(m.niebla).join(',')}`);
+      }
+      for (const id of e.ordenJugadores) {
+        const inicio = e.jugadores[id]!.inicio.hex;
+        const nb = m.niebla[id]!;
+        if (nb.length !== m.casillas.length) problema(`${id}: niebla de largo ${nb.length}`);
+        nb.forEach((v, i) => {
+          const esperado = distancia(hexDeIndice(m, i), inicio) <= radio ? 2 : 0;
+          if (v !== esperado) problema(`${id}: niebla ${v} en casilla ${i} (esperaba ${esperado})`);
+        });
+        if (JSON.stringify(nb) !== JSON.stringify(nieblaInicial(m, inicio, radio))) problema(`${id}: distinta de nieblaInicial`);
+        if (nivelNiebla(e, id, { mundo: 'origen', hex: inicio }) !== 2) problema(`${id}: nivelNiebla del inicio no es 2`);
+      }
+    });
+    expect(p).toEqual([]);
+  });
+});
+
+describe('niebla.ts', () => {
+  it('nieblaInicial cerca del borde: solo marca casillas dentro del mapa', () => {
+    const dim = { ancho: 6, alto: 5 };
+    const nb = nieblaInicial(dim, { q: 0, r: 0 }, 1);
+    expect(nb).toHaveLength(30);
+    // Dentro del mapa, a distancia ≤ 1 de (0,0): (0,0), E (1,0) y SE (0,1) → índices 0, 1 y 6.
+    expect(nb.flatMap((v, i) => (v === 2 ? [i] : []))).toEqual([0, 1, 6]);
+    expect(nb.every((v) => v === 0 || v === 2)).toBe(true);
+  });
+
+  it('nivelNiebla da 0 fuera del mapa, en otro mundo o con un jugador que no existe', () => {
+    const e = partidas.pequeno[0]!;
+    const inicio = e.jugadores['j0']!.inicio.hex;
+    expect(nivelNiebla(e, 'j0', { mundo: 'origen', hex: { q: -5, r: -5 } })).toBe(0);
+    expect(nivelNiebla(e, 'j0', { mundo: 'otro', hex: inicio })).toBe(0);
+    expect(nivelNiebla(e, 'j9', { mundo: 'origen', hex: inicio })).toBe(0);
+    expect(nivelNiebla(e, 'constructor', { mundo: 'origen', hex: inicio })).toBe(0);
+  });
+});
+
+/** Congela un objeto y todo lo que tiene adentro: escribir en él lanza TypeError (modo estricto). */
+function congelar<T>(x: T): T {
+  if (typeof x === 'object' && x !== null) {
+    for (const v of Object.values(x)) congelar(v);
+    Object.freeze(x);
+  }
+  return x;
+}
+
+describe('crearPartida no muta lo que recibe', () => {
+  it('ni los datos ni la config (copias congeladas y comparación antes/después)', () => {
+    const antesDatos = JSON.stringify(datos);
+    const datosCongelados = congelar(structuredClone(datos));
+    const cfg = congelar(config(5, 'mediano'));
+    const e = crearMotor(datosCongelados).crearPartida(cfg);
+    expect(e).toEqual(partidas.mediano[5]);
+    expect(JSON.stringify(datos)).toBe(antesDatos);
+    expect(cfg).toEqual(config(5, 'mediano'));
+  });
+
+  it('el estado no comparte arrays con la config que llegó', () => {
+    const cfg = config(3, 'pequeno');
+    const e = motor.crearPartida(cfg);
+    expect(e.config).toEqual(cfg);
+    expect(e.config.jugadores).not.toBe(cfg.jugadores);
+    expect(e.config.victoriasActivas).not.toBe(cfg.victoriasActivas);
+  });
+});
+
+describe('config o datos inválidos lanzan Error', () => {
+  const base = config(1, 'pequeno');
+  // Se manda a propósito algo mal formado (como un dict sin validar en Python). `as unknown as
+  // ConfigPartida` le dice a TypeScript "confía en mí": sin eso no dejaría compilar la llamada.
+  const malas: [string, unknown][] = [
+    ['semilla negativa', { ...base, semilla: -1 }],
+    ['semilla no entera', { ...base, semilla: 1.5 }],
+    ['semilla > 2^32-1', { ...base, semilla: 2 ** 32 }],
+    ['tamaño desconocido', { ...base, tamano: 'grande' }],
+    ['sin jugadores', { ...base, jugadores: [] }],
+    ['jugadores de más', { ...base, jugadores: [...base.jugadores, { pueblo: 'plantilla', esHumano: false }] }],
+    ['pueblo que no existe', { ...base, jugadores: base.jugadores.map((j) => ({ ...j, pueblo: 'nadie' })) }],
+    ['esHumano no booleano', { ...base, jugadores: base.jugadores.map((j) => ({ ...j, esHumano: 'si' })) }],
+    ['dificultad desconocida', { ...base, dificultad: 'x' }],
+    ['vía de victoria fuera del MVP', { ...base, victoriasActivas: ['cultura'] }],
+    ['vía de victoria repetida', { ...base, victoriasActivas: ['dominio', 'dominio'] }],
+    ['seguirTrasVictoria no booleano', { ...base, seguirTrasVictoria: 1 }],
+    ['config null', null],
+  ];
+
+  it.each(malas)('%s', (_nombre, mala) => {
+    expect(() => motor.crearPartida(mala as unknown as ConfigPartida)).toThrow(Error);
+  });
+
+  it('semillas en los extremos 0 y 2^32-1 sí sirven', () => {
+    expect(() => motor.crearPartida({ ...base, semilla: 0 })).not.toThrow();
+    expect(() => motor.crearPartida({ ...base, semilla: 4294967295 })).not.toThrow();
+  });
+
+  it('una banda de altura sin terreno → Error', () => {
+    const sinMontana: DatosJuego = structuredClone(datos);
+    for (const t of Object.values(sinMontana.terrenos)) if (t.generacion?.banda === 'montana') delete t.generacion;
+    expect(() => crearMotor(sinMontana).crearPartida(base)).toThrow(Error);
+  });
+
+  it('una unidad inicial que no existe en los datos → Error', () => {
+    const conUnidad: DatosJuego = structuredClone(datos);
+    conUnidad.pueblos['plantilla']!.unidadesIniciales = ['no-existe'];
+    expect(() => crearMotor(conUnidad).crearPartida(base)).toThrow(Error);
+  });
+});

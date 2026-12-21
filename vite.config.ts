@@ -13,9 +13,6 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
-    // Caché en disco de módulos transformados (nueva en Vitest 5): sospechosa de la falla
-    // intermitente "Cannot read properties of undefined (reading 'config')". Si vuelve a
-    // aparecer con esto apagado, la causa es otra (ver bitácora).
-    fsModuleCache: false,
+    // Las pruebas se corren con `npm test` (pasa por scripts/vitest.mjs; ver ahí por qué).
   },
 });
