@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Sin zoom del navegador; viewport-fit=cover deja dibujar bajo la muesca y usar env(safe-area-inset-*) -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Albor</title>
+    <meta name="description" content="Albor: estrategia por turnos sobre una maqueta de mesa." />
+    <meta name="theme-color" content="#2a1d17" />
+    <!-- Pantalla de inicio (iOS y otros) -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Albor" />
+    <meta name="format-detection" content="telephone=no" />
+    <!-- Rutas relativas: funcionan en cualquier carpeta y dentro de una app nativa -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./iconos/icono-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./iconos/apple-touch-icon.png" />
+    <!-- Color de fondo inmediato, antes de que cargue el CSS: evita el destello blanco -->
+    <style>
+      html, body { background: #2a1d17; margin: 0; }
+    </style>
+  </head>
+  <body>
+    <canvas id="mapa" aria-label="Mapa de Albor"></canvas>
+    <div id="marca" class="marca">Albor</div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

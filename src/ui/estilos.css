@@ -1,0 +1,62 @@
+/* Estilos base de Albor: pantalla completa, sin zoom, sin rebote y sin selección en Safari del iPad. */
+:root {
+  --fondo: #2a1d17;
+  --texto: #f6e7cf;
+  /* Zonas seguras del iPad (muesca, barra de inicio). Valen 0 en pantallas sin ellas. */
+  --seguro-arriba: env(safe-area-inset-top, 0px);
+  --seguro-derecha: env(safe-area-inset-right, 0px);
+  --seguro-abajo: env(safe-area-inset-bottom, 0px);
+  --seguro-izquierda: env(safe-area-inset-left, 0px);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--fondo);
+  color: var(--texto);
+  font-family: -apple-system, system-ui, 'Segoe UI', sans-serif;
+  /* Sin rebote elástico ni "tirar para recargar" */
+  overscroll-behavior: none;
+  /* Sin selección de texto ni menú de toque largo */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  /* Safari no agranda el texto al girar el iPad */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  /* Fijo: impide que Safari desplace la página al arrastrar */
+  position: fixed;
+  inset: 0;
+}
+
+#mapa {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  /* Los gestos los maneja el juego (pointer events), no el navegador */
+  touch-action: none;
+}
+
+.marca {
+  position: fixed;
+  top: calc(var(--seguro-arriba) + 12px);
+  left: calc(var(--seguro-izquierda) + 16px);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.85;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  /* Los toques pasan al canvas */
+  pointer-events: none;
+}

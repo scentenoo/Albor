@@ -32,3 +32,22 @@ de Node). Sin `tsc`: todavía no hay `package.json`.
 **Hice:** repo movido a `C:\dev\albor` (remote y commits intactos), `.gitattributes` LF, plan y CLAUDE.md ajustados. Node v26.15.1 (LTS) y npm 11.21.3 instalados en Windows.
 **Versiones vistas hoy (npm view):** vite 8.4.5, typescript 7.1.2, three 0.188.0, @types/three 0.187.0, vitest 5.1.2. Varias salieron esta semana: fijar versiones exactas y preferir la última que tenga al menos 2 semanas; revisar con Context7 la config de Vite 8 y Vitest 5 antes de escribirla.
 **Siguiente:** etapa 0, paso 2 (integrador): package.json, tsconfig estricto, vite.config.ts con `base: './'`, compilar `types.ts` con tsc. Luego interfaz-arte ‖ pruebas-balance. Push y sitio en Render solo con confirmación de Samir.
+
+## 2026-12-21 · pruebas-balance · Etapa 0 — prueba de humo y reglas del motor
+**Hice:** `tests/humo.test.ts` (Vitest corre; `EstadoJuego` de `types.ts` usado como tipo, así tsc revisa el contrato).
+`tests/reglas-motor.test.ts`: lee todo `src/engine/**/*.ts` (incluye `ai/`) como texto con `import.meta.glob(..., { query: '?raw', import: 'default', eager: true })`,
+quita comentarios (respetando cadenas) y falla con "archivo: qué encontró" si hay import de `three`/`render`/`ui`,
+`Math.random`, `Date.now`, `new Date(` o globales del navegador (document, window, localStorage, navigator, requestAnimationFrame, HTMLElement, fetch, performance…).
+Falla también si no encuentra archivos o falta `types.ts`. El revisor se prueba con cadenas de ejemplo (detecta cada caso; ignora comentarios, cadenas, `estado.window`, claves `location:`).
+**Pruebas que corrí:** `npm test` → 2 archivos, 9 pasan / 0 fallan (5 corridas). `npx tsc --noEmit` → sin errores.
+**Fallas encontradas:** ninguna. Nota: la primera corrida de `npm test` falló en ambos archivos con
+"Cannot read properties of undefined (reading 'config')" en `describe`; no se repitió en 5 corridas seguidas
+(probablemente caché inicial de Vitest o un `vite` corriendo en paralelo). Vigilar; si vuelve, revisar versiones vite/vitest — integrador.
+**Necesito de otros:** nada.
+
+## 2026-12-21 · interfaz-arte · Etapa 0 — casilla que gira, iPad y PWA
+**Hice:** `index.html` (viewport sin zoom con `viewport-fit=cover`, metas de pantalla de inicio, theme-color, fondo oscuro inline contra el destello blanco, rutas relativas), `src/main.ts`, `src/render/escenaDemo.ts` (casilla hexagonal tierra+pasto, `flatShading`, luz de atardecer con sombra, gira ~16 s/vuelta, pixel ratio ≤ 2, se ajusta al girar), `src/ui/estilos.css` (sin rebote/selección/menú largo, `touch-action: none` en el canvas, safe-area), `public/manifest.webmanifest` (standalone, any, íconos 192/512/maskable), `scripts/iconos.mjs` (PNG sin dependencias con zlib) + script `npm run iconos`, PNG en `public/iconos/`. API de three revisada en Context7 (setPixelRatio, setSize, setAnimationLoop, colorSpace sRGB por defecto).
+**Pruebas que corrí:** `npx tsc --noEmit` sin errores · `npm run build` OK, `dist/index.html` usa `./assets/...` y `./manifest.webmanifest` (aviso: chunk de 533 kB por Three.js, no es error) · `npm test` 9/9 verde.
+**Cómo probarlo en el iPad:** `npm run dev -- --host` → dirección "Network" en Safari: casilla girando, "Albor" arriba a la izquierda sin chocar con la barra; pellizcar y arrastrar no hacen zoom ni rebote; girar el iPad reacomoda. Con el sitio publicado: Compartir → Agregar a pantalla de inicio → ícono de la casilla con sol, abre a pantalla completa.
+**Necesito de otros:** integrador: si molesta el aviso de 500 kB, subir `build.chunkSizeWarningLimit` en `vite.config.ts` (no es mi archivo).
+**Propuestas de cambio de contrato:** ninguna.

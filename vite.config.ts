@@ -6,6 +6,8 @@ export default defineConfig({
   base: './',
   build: {
     outDir: 'dist',
+    // Three.js solo ya pesa ~500 kB minificado (~130 kB comprimido): el aviso por defecto no aporta.
+    chunkSizeWarningLimit: 800,
     // Por defecto Vite 8 compila para Safari/iOS 16.4 o más nuevo: sirve para el iPad.
   },
   test: {
