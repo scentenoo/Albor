@@ -1,0 +1,33 @@
+{
+  // Configuración de TypeScript (solo revisa tipos; Vite y Node se encargan de correr el código).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+
+    // tsc no genera archivos: solo revisa. Vite arma el sitio y Node corre los .ts quitando los tipos.
+    "noEmit": true,
+    // Permite `import { x } from './hex.ts'` (con extensión), que es lo que pide Node al correr TS directo.
+    "allowImportingTsExtensions": true,
+    // Prohíbe enum/namespace y otras cosas que Node no sabe quitar (ver riesgo j del plan).
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+
+    // Estricto: como tener mypy --strict siempre encendido.
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "include": ["src", "tests", "scripts", "vite.config.ts"]
+}
