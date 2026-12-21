@@ -17,12 +17,33 @@ export interface Escena {
   detener(): void;
 }
 
+export interface OpcionesEscena {
+  /** Dibuja todos los cuadros aunque nada cambie (lo usa `?fps=1` para medir de verdad). */
+  readonly continuo: boolean;
+  /** Pixel ratio fijo (`?dpr=1|1.5|2`); null = automático (máx. 2, baja a 1.5 si no llega a 55 fps). */
+  readonly pixelRatioFijo: number | null;
+  /** Suavizado de bordes (`?aa=1|0`); null = automático (solo si el pixel ratio inicial es < 2). */
+  readonly suavizado: boolean | null;
+}
+
+/** El pixel ratio nunca pasa de 2: más resolución gasta batería sin verse mejor en el iPad. */
+const PIXEL_RATIO_MAX = 2;
+/** Si el automático no llega a 55 fps, baja a esto (y no vuelve a subir en la partida). */
+const PIXEL_RATIO_REDUCIDO = 1.5;
+const FPS_MINIMO = 55;
+/** Cuadros seguidos que se promedian antes de decidir (≈ 1 s de arrastre). */
+const CUADROS_MUESTRA = 60;
+
 /**
- * `continuo`: dibuja todos los cuadros aunque nada cambie (lo usa `?fps=1` para medir de verdad).
- * Si no, solo dibuja cuando la cámara o la selección cambian: ahorra batería en el iPad.
+ * Si no es `continuo`, solo dibuja cuando la cámara o la selección cambian: ahorra batería en el iPad.
  */
-export function crearEscena(canvas: HTMLCanvasElement, continuo: boolean): Escena {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+export function crearEscena(canvas: HTMLCanvasElement, opciones: OpcionesEscena): Escena {
+  const { continuo } = opciones;
+  let pixelRatio = Math.min(opciones.pixelRatioFijo ?? window.devicePixelRatio, PIXEL_RATIO_MAX);
+  // Con pixel ratio 2 en el iPad los bordes ya salen finos: el suavizado (MSAA) casi no se nota
+  // y cuesta mucho llenado de pantalla. Solo se puede elegir al crear el contexto de WebGL.
+  const antialias = opciones.suavizado ?? pixelRatio < PIXEL_RATIO_MAX;
+  const renderer = new WebGLRenderer({ canvas, antialias, powerPreference: 'high-performance' });
   renderer.setClearColor(COLOR_FONDO);
   // Sin sombras por ahora: en el iPad cuestan mucho y el relieve ya se lee con el sombreado plano.
 
@@ -60,8 +81,7 @@ export function crearEscena(canvas: HTMLCanvasElement, continuo: boolean): Escen
   function ajustarTamano(): void {
     ancho = Math.max(1, canvas.clientWidth || window.innerWidth);
     alto = Math.max(1, canvas.clientHeight || window.innerHeight);
-    // Máximo 2: más resolución gasta batería sin verse mejor en el iPad.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(pixelRatio);
     renderer.setSize(ancho, alto, false); // false: el CSS ya fija el tamaño visible
     camara.ajustarAspecto(ancho, alto);
     sucio = true;
@@ -70,10 +90,40 @@ export function crearEscena(canvas: HTMLCanvasElement, continuo: boolean): Escen
   // 'resize' también llega al girar el iPad.
   window.addEventListener('resize', ajustarTamano);
 
-  renderer.setAnimationLoop(() => {
-    if (!sucio && !continuo) return; // nada cambió: no se dibuja (casi cero trabajo)
+  // Pixel ratio adaptativo: mide solo cuadros dibujados SEGUIDOS (al arrastrar o con ?fps=1);
+  // las pausas sin dibujar no cuentan. Si el promedio de 60 cuadros da < 55 fps, baja a 1.5.
+  const adaptar = opciones.pixelRatioFijo === null && pixelRatio > PIXEL_RATIO_REDUCIDO;
+  let anterior = -1; // momento del cuadro anterior dibujado (-1 = el anterior no se dibujó)
+  let ignorar = 30; // los primeros cuadros son lentos (compilar shaders): no se miden
+  let suma = 0;
+  let cuenta = 0;
+  function medir(ahora: number): void {
+    if (!adaptar || pixelRatio <= PIXEL_RATIO_REDUCIDO) return;
+    if (anterior >= 0 && ignorar-- <= 0) {
+      suma += ahora - anterior;
+      cuenta++;
+      if (cuenta >= CUADROS_MUESTRA) {
+        const fps = (1000 * cuenta) / suma;
+        if (fps < FPS_MINIMO) {
+          pixelRatio = PIXEL_RATIO_REDUCIDO;
+          ajustarTamano();
+        }
+        suma = 0;
+        cuenta = 0;
+      }
+    }
+    anterior = ahora;
+  }
+
+  // `tiempo` lo entrega el navegador en milisegundos (como performance.now()).
+  renderer.setAnimationLoop((tiempo: number) => {
+    if (!sucio && !continuo) {
+      anterior = -1; // pausa: el próximo cuadro no se compara con este
+      return; // nada cambió: no se dibuja (casi cero trabajo)
+    }
     sucio = false;
     renderer.render(escena, camara.camara);
+    medir(tiempo);
     api.alDibujar?.();
   });
 

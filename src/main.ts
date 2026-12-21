@@ -1,6 +1,7 @@
 // Punto de entrada: crea la partida, dibuja el mapa y conecta los gestos con la tarjeta.
 import './ui/estilos.css';
 import { Vector3 } from 'three';
+import { varianteNiebla } from './render/aspecto.ts';
 import { crearEscena } from './render/escena.ts';
 import { jugadorPantalla } from './render/jugadorPantalla.ts';
 import { crearMapa } from './render/mapa3d.ts';
@@ -21,9 +22,23 @@ function iniciar(): void {
   nuevaPartida(params);
   const estado = partidaActual();
 
-  const esc = crearEscena(canvas, medirFps);
-  const mapa = crearMapa(esc, estado, motor.datos);
+  // Parámetros para comparar en el iPad: ?dpr=1|1.5|2 fija el pixel ratio, ?aa=1|0 el suavizado,
+  // ?niebla=1|2|3 el estilo de la niebla.
+  const dpr = Number(params.get('dpr'));
+  const pixelRatioFijo = dpr === 1 || dpr === 1.5 || dpr === 2 ? dpr : null;
+  const aa = params.get('aa');
+  const esc = crearEscena(canvas, {
+    continuo: medirFps,
+    pixelRatioFijo,
+    suavizado: aa === '1' ? true : aa === '0' ? false : null,
+  });
+  const mapa = crearMapa(esc, estado, motor.datos, { niebla: varianteNiebla(params.get('niebla')) });
   esc.camara.configurar(mapa.limites, mapa.centroInicio);
+  if (params.get('vista') === 'mapa') {
+    // ?vista=mapa: empieza con el mapa entero a la vista (el caso más caro, para medir fps).
+    const { ancho, alto } = esc.tamano();
+    esc.camara.acercar(ancho / 2, alto / 2, 0.01, ancho, alto);
+  }
 
   // Semilla visible y discreta: sirve para repetir el mismo mapa con ?semilla=N.
   const marca = document.querySelector<HTMLElement>('#marca');
@@ -45,7 +60,15 @@ function iniciar(): void {
     tarjeta.colocar(((punto.x + 1) / 2) * ancho, ((1 - punto.y) / 2) * alto);
   }
   esc.alDibujar = () => {
-    fps?.cuadro();
+    if (fps !== null) {
+      const info = esc.renderer.info.render; // se reinicia sola en cada render()
+      fps.cuadro({
+        llamadas: info.calls,
+        triangulos: info.triangles,
+        pixelRatio: esc.renderer.getPixelRatio(),
+        suavizado: esc.renderer.getContext().getContextAttributes()?.antialias === true,
+      });
+    }
     colocarTarjeta();
   };
 

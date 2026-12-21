@@ -17,9 +17,37 @@ const ASPECTO_SIN_BANDA: AspectoTerreno = { color: '#b5a98f', relieve: 0.1 };
 
 /**
  * Casilla nunca vista (niebla 0): mismo color y relieve para todas, así no delata
- * si debajo hay agua, tierra o montaña. Un tono de "tela que tapa la maqueta".
+ * si debajo hay agua, tierra o montaña. Hay 3 variantes para que Samir elija con `?niebla=1|2|3`.
  */
-export const ASPECTO_NIEBLA: AspectoTerreno = { color: '#9b8f80', relieve: 0.15 };
+export type VarianteNiebla = 1 | 2 | 3;
+
+export interface EstiloNiebla {
+  /** Color y relieve de toda casilla con niebla 0. */
+  readonly aspecto: AspectoTerreno;
+  /**
+   * Solo la variante 2 ("papel quemado"): color de las casillas de niebla que tocan lo explorado.
+   * Se aclara hacia ese borde según la distancia a lo ya visto, que el jugador ya conoce:
+   * nunca depende del terreno de abajo, así que no delata nada.
+   */
+  readonly borde?: string;
+}
+
+export const ESTILOS_NIEBLA: Record<VarianteNiebla, EstiloNiebla> = {
+  // 1) Azul pizarra oscuro, como nubes de noche (por defecto).
+  1: { aspecto: { color: '#2b4372', relieve: 0.15 } },
+  // 2) Casi negro cálido; el borde con lo explorado queda tostado, como papel quemado.
+  2: { aspecto: { color: '#14100d', relieve: 0.15 }, borde: '#3a2618' },
+  // 3) Bruma gris azulada media, más alta que las colinas: nubes apoyadas sobre la maqueta.
+  3: { aspecto: { color: '#7a95cc', relieve: 0.5 } },
+};
+
+/** Lee `?niebla=1|2|3`; cualquier otra cosa (o nada) = 1. */
+export function varianteNiebla(texto: string | null): VarianteNiebla {
+  return texto === '2' ? 2 : texto === '3' ? 3 : 1;
+}
+
+/** Aspecto de la niebla por defecto (variante 1). */
+export const ASPECTO_NIEBLA: AspectoTerreno = ESTILOS_NIEBLA[1].aspecto;
 
 const COLOR_VALIDO = /^#[0-9a-f]{6}$/i;
 
@@ -35,8 +63,12 @@ export function aspectoDeTerreno(def: SoloLectura<DefTerreno> | undefined): Aspe
 }
 
 /** Aspecto que se dibuja según la niebla del jugador de la pantalla. */
-export function aspectoVisible(def: SoloLectura<DefTerreno> | undefined, niebla: EstadoNiebla): AspectoTerreno {
-  return niebla === 0 ? ASPECTO_NIEBLA : aspectoDeTerreno(def);
+export function aspectoVisible(
+  def: SoloLectura<DefTerreno> | undefined,
+  niebla: EstadoNiebla,
+  variante: VarianteNiebla = 1,
+): AspectoTerreno {
+  return niebla === 0 ? ESTILOS_NIEBLA[variante].aspecto : aspectoDeTerreno(def);
 }
 
 /**

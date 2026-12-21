@@ -4,6 +4,7 @@
 import {
   BoxGeometry,
   BufferGeometry,
+  Float32BufferAttribute,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -32,7 +33,7 @@ import type {
   Mundo,
   SoloLectura,
 } from '../engine/types.ts';
-import { aspectoVisible, azarDecorativo } from './aspecto.ts';
+import { ESTILOS_NIEBLA, aspectoVisible, azarDecorativo, type EstiloNiebla, type VarianteNiebla } from './aspecto.ts';
 import type { LimitesMesa } from './camara.ts';
 import type { Escena } from './escena.ts';
 import { jugadorPantalla } from './jugadorPantalla.ts';
@@ -45,6 +46,8 @@ const BASE = -0.6;
 const RADIO_CASILLA = 0.955;
 
 const COLOR_AGUA = '#62b4d8';
+/** Cuánto pesa el color del agua sobre el del fondo (antes era una tapa con opacidad 0.55). */
+const MEZCLA_AGUA = 0.55;
 const COLOR_RIO = '#3d8fd6';
 const COLOR_MESA = '#5a3b28';
 const COLOR_RESALTE = '#fff1c4';
@@ -106,9 +109,46 @@ function instanciar(geometria: BufferGeometry, material: Material, piezas: reado
   return malla;
 }
 
-/** Material plano de maqueta: el color de cada instancia multiplica al blanco. */
-function materialPlano(): MeshLambertMaterial {
-  return new MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+/**
+ * Material plano de maqueta: el color de cada instancia multiplica al blanco.
+ * UNO solo para todo el mapa: un mismo programa de GPU y menos cambios de estado por cuadro.
+ * Lambert (luz por cara, sin brillos) es de los más baratos con luz; flatShading da las caras de maqueta.
+ */
+const MATERIAL_PLANO = new MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+const MATERIAL_MESA = new MeshLambertMaterial({ color: COLOR_MESA });
+/** Lo que vive todo el juego: no se suelta al rearmar el mapa (soltarlo obligaría a recompilar). */
+const COMPARTIDOS = new Set<Material>([MATERIAL_PLANO, MATERIAL_MESA]);
+
+/**
+ * Prisma hexagonal de alto 1 con la base en y = 0: tapa de arriba + 6 paredes, SIN tapa de abajo
+ * (nunca se ve: apoya en la mesa). 16 triángulos en vez de los 24 de CylinderGeometry.
+ * Las esquinas van como en CylinderGeometry (x = r·sen θ, z = r·cos θ) para calzar con hexAPixel.
+ */
+function geometriaCasilla(radio: number): BufferGeometry {
+  const esquinas: [number, number][] = [];
+  for (let k = 0; k < 6; k++) {
+    const t = (k * Math.PI) / 3;
+    esquinas.push([radio * Math.sin(t), radio * Math.cos(t)]);
+  }
+  const v: number[] = []; // lista plana x, y, z (como un array de numpy aplanado)
+  // Tapa: abanico de 4 triángulos desde la esquina 0.
+  for (let k = 1; k < 5; k++) {
+    const [ax, az] = esquinas[0]!;
+    const [bx, bz] = esquinas[k]!;
+    const [cx, cz] = esquinas[k + 1]!;
+    v.push(ax, 1, az, bx, 1, bz, cx, 1, cz);
+  }
+  // Paredes: 2 triángulos por lado, mirando hacia afuera.
+  for (let k = 0; k < 6; k++) {
+    const [ax, az] = esquinas[k]!;
+    const [bx, bz] = esquinas[(k + 1) % 6]!;
+    v.push(ax, 0, az, bx, 0, bz, bx, 1, bz);
+    v.push(ax, 0, az, bx, 1, bz, ax, 1, az);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(v, 3));
+  g.computeVertexNormals(); // sin índices: cada triángulo queda con la normal de su cara
+  return g;
 }
 
 /** Lo visto antes (niebla 1) se ve apagado: menos saturado y más oscuro. */
@@ -124,7 +164,7 @@ function libera(grupo: Group): void {
       // Las geometrías y materiales de este grupo no se comparten con otros: se pueden soltar.
       o.geometry.dispose();
       const mats: Material[] = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) m.dispose();
+      for (const m of mats) if (!COMPARTIDOS.has(m)) m.dispose();
       if (o instanceof InstancedMesh) o.dispose();
     }
   });
@@ -133,7 +173,18 @@ function libera(grupo: Group): void {
 
 // --- El mapa ---------------------------------------------------------------------------------
 
-export function crearMapa(esc: Escena, estadoInicial: SoloLectura<EstadoJuego>, datos: SoloLectura<DatosJuego>): MapaDibujado {
+export interface OpcionesMapa {
+  /** Estilo de la niebla (`?niebla=1|2|3`). */
+  readonly niebla: VarianteNiebla;
+}
+
+export function crearMapa(
+  esc: Escena,
+  estadoInicial: SoloLectura<EstadoJuego>,
+  datos: SoloLectura<DatosJuego>,
+  opciones: OpcionesMapa = { niebla: 1 },
+): MapaDibujado {
+  const estiloNiebla = ESTILOS_NIEBLA[opciones.niebla];
   const jugador0 = jugadorPantalla(estadoInicial);
   const idMundo = jugador0.inicio.mundo;
 
@@ -167,36 +218,32 @@ export function crearMapa(esc: Escena, estadoInicial: SoloLectura<EstadoJuego>, 
 
     alturas = new Array<number>(mundo.casillas.length);
     const piezasCasilla: Pieza[] = [];
-    const piezasAgua: Pieza[] = [];
     const esAguaVisible: boolean[] = [];
+    const colorAgua = new Color(COLOR_AGUA);
+    const bordeNiebla = colorBordeNiebla(mundo, nivel, estiloNiebla);
 
     mundo.casillas.forEach((c, i) => {
       const n = nivel(i);
       const def = datos.terrenos[c.terreno];
-      const a = aspectoVisible(def, n);
-      const alto = a.relieve * TAMANO;
+      const a = aspectoVisible(def, n, opciones.niebla);
+      const agua = n > 0 && a.relieve <= 0;
+      esAguaVisible[i] = agua;
+      // El agua ya no es una tapa transparente encima (dos capas cuestan mucho en el iPad):
+      // la casilla misma sube al nivel del mar y toma la mezcla de colores que antes se veía.
+      const alto = agua ? 0 : a.relieve * TAMANO;
       alturas[i] = alto;
       const { x, y: z } = hexAPixel(c.hex, TAMANO);
       // Variación pequeña de tono (fija por casilla) para que la mesa no se vea de plástico.
       const tono = n === 0 ? 0 : (azarDecorativo(i, estado.semilla) - 0.5) * 0.05;
-      const color = apagar(new Color(a.color).offsetHSL(0, 0, tono), n);
+      let color = n === 0 ? (bordeNiebla(i) ?? new Color(a.color)) : new Color(a.color).offsetHSL(0, 0, tono);
+      if (agua) color = color.lerp(colorAgua, MEZCLA_AGUA);
+      color = apagar(color, n);
       piezasCasilla.push({ x, y: BASE, z, color, escala: new Vector3(1, alto - BASE, 1) });
-      const agua = n > 0 && a.relieve <= 0;
-      esAguaVisible[i] = agua;
-      if (agua) piezasAgua.push({ x, y: 0, z, color: apagar(new Color(COLOR_AGUA), n) });
     });
 
     // Casillas: prisma hexagonal de alto 1 con la base en y = 0; la escala Y le da su altura.
-    casillas = instanciar(
-      new CylinderGeometry(RADIO_CASILLA, RADIO_CASILLA, 1, 6, 1).translate(0, 0.5, 0),
-      materialPlano(),
-      piezasCasilla,
-    );
+    casillas = instanciar(geometriaCasilla(RADIO_CASILLA), MATERIAL_PLANO, piezasCasilla);
     grupo.add(casillas);
-
-    // Agua: una tapa delgada y transparente al nivel del mar; deja ver el fondo más hondo o más claro.
-    const aguaMat = new MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
-    grupo.add(instanciar(new CylinderGeometry(1, 1, 0.03, 6, 1), aguaMat, piezasAgua));
 
     grupo.add(...construirRios(mundo, nivel, esAguaVisible, alturas));
     grupo.add(construirRecursos(mundo, nivel, alturas, datos));
@@ -207,7 +254,7 @@ export function crearMapa(esc: Escena, estadoInicial: SoloLectura<EstadoJuego>, 
     // Mesa: un tablón debajo del mapa; sus bordes "caen" como el canto de una mesa.
     const ancho = limites.maxX - limites.minX + 4;
     const fondo = limites.maxZ - limites.minZ + 4;
-    const mesa = new Mesh(new BoxGeometry(ancho, 0.8, fondo), new MeshLambertMaterial({ color: COLOR_MESA }));
+    const mesa = new Mesh(new BoxGeometry(ancho, 0.8, fondo), MATERIAL_MESA);
     mesa.position.set((limites.minX + limites.maxX) / 2, BASE - 0.4, (limites.minZ + limites.maxZ) / 2);
     grupo.add(mesa);
 
@@ -282,6 +329,44 @@ function calcularLimites(mundo: SoloLectura<Mundo>): LimitesMesa {
   return l;
 }
 
+/**
+ * Variante 2 de la niebla ("papel quemado"): color de cada casilla de niebla según su distancia
+ * a lo ya explorado (1 = tostado, 2 = intermedio, 3 o más = casi negro). Devuelve null si la
+ * variante no usa borde. Solo mira la forma de la niebla, nunca el terreno de abajo.
+ */
+function colorBordeNiebla(
+  mundo: SoloLectura<Mundo>,
+  nivel: (i: number) => EstadoNiebla,
+  estilo: EstiloNiebla,
+): (i: number) => Color | null {
+  if (estilo.borde === undefined) return () => null;
+  const base = new Color(estilo.aspecto.color);
+  const tonos = [base, new Color(estilo.borde), new Color(estilo.borde).lerp(base, 0.55)];
+  // Búsqueda en anchura desde lo explorado, solo 2 pasos (como un BFS con deque en Python).
+  const distancia = new Array<number>(mundo.casillas.length).fill(Infinity);
+  let frente: number[] = [];
+  mundo.casillas.forEach((_, i) => {
+    if (nivel(i) !== 0) {
+      distancia[i] = 0;
+      frente.push(i);
+    }
+  });
+  for (let paso = 1; paso <= 2; paso++) {
+    const siguiente: number[] = [];
+    for (const i of frente) {
+      for (const v of vecinosEnMapa(mundo, mundo.casillas[i]!.hex)) {
+        const j = indiceDeHex(mundo, v);
+        if (j === null || distancia[j] !== Infinity) continue;
+        distancia[j] = paso;
+        siguiente.push(j);
+      }
+    }
+    frente = siguiente;
+  }
+  // Infinity (3 o más pasos) cae fuera de la lista: queda el casi negro de base.
+  return (i) => (tonos[distancia[i] ?? 0] ?? base).clone();
+}
+
 /** Ríos: franjas azules desde el centro hacia cada vecina con río o agua (ya vistas). */
 function construirRios(
   mundo: SoloLectura<Mundo>,
@@ -311,8 +396,8 @@ function construirRios(
   });
   return [
     // Caja de largo 1 que empieza en el centro (x de 0 a 1) para estirarla hasta el borde.
-    instanciar(new BoxGeometry(1, 0.03, 0.24).translate(0.5, 0, 0), materialPlano(), franjas),
-    instanciar(new CylinderGeometry(0.12, 0.12, 0.03, 8), materialPlano(), nudos),
+    instanciar(new BoxGeometry(1, 0.03, 0.24).translate(0.5, 0, 0), MATERIAL_PLANO, franjas),
+    instanciar(new CylinderGeometry(0.12, 0.12, 0.03, 8), MATERIAL_PLANO, nudos),
   ];
 }
 
@@ -332,7 +417,7 @@ function construirRecursos(
     const { x, y: z } = hexAPixel(c.hex, TAMANO);
     gemas.push({ x: x + 0.38, y: Math.max(alturas[i] ?? 0, 0) + 0.2, z: z + 0.22, color, rotY: Math.PI / 4 });
   });
-  return instanciar(new OctahedronGeometry(0.17, 0), materialPlano(), gemas);
+  return instanciar(new OctahedronGeometry(0.17, 0), MATERIAL_PLANO, gemas);
 }
 
 /** Asentamientos libres (3 chozas) y vestigios (3 piedras paradas): solo con niebla 2. */
@@ -376,10 +461,10 @@ function construirAsentamientosYVestigios(
     }
   });
   return [
-    instanciar(new BoxGeometry(0.24, 0.2, 0.24).translate(0, 0.1, 0), materialPlano(), paredes),
+    instanciar(new BoxGeometry(0.24, 0.2, 0.24).translate(0, 0.1, 0), MATERIAL_PLANO, paredes),
     // Cono de 4 lados = pirámide (techo de choza).
-    instanciar(new ConeGeometry(0.22, 0.2, 4).translate(0, 0.1, 0), materialPlano(), techos),
-    instanciar(new BoxGeometry(0.09, 0.34, 0.09).translate(0, 0.17, 0), materialPlano(), piedras),
+    instanciar(new ConeGeometry(0.22, 0.2, 4).translate(0, 0.1, 0), MATERIAL_PLANO, techos),
+    instanciar(new BoxGeometry(0.09, 0.34, 0.09).translate(0, 0.17, 0), MATERIAL_PLANO, piedras),
   ];
 }
 
@@ -404,8 +489,8 @@ function construirUnidades(
     cabezas.push({ x: x - 0.1, y: y + 0.42, z: z + 0.1, color });
   }
   return [
-    instanciar(new CylinderGeometry(0.1, 0.17, 0.34, 8).translate(0, 0.17, 0), materialPlano(), cuerpos),
-    instanciar(new IcosahedronGeometry(0.11, 0), materialPlano(), cabezas),
+    instanciar(new CylinderGeometry(0.1, 0.17, 0.34, 8).translate(0, 0.17, 0), MATERIAL_PLANO, cuerpos),
+    instanciar(new IcosahedronGeometry(0.11, 0), MATERIAL_PLANO, cabezas),
   ];
 }
 

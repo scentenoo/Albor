@@ -159,3 +159,11 @@ vestigios/asentamientos/montaña, paleta de colores para pueblos repetidos (etap
 **Pasa a la etapa 6 (colchón):** agua animada, árboles en bosque/selva, sombras, canto de mesa más trabajado.
 **Necesito de otros:** Samir: medir fps en el iPad con `?fps=1` en el mapa mediano y opinar del color de la niebla (marrón grisáceo).
 **Propuestas de cambio de contrato:** para los árboles (etapa 6) sin escribir ids de terreno en el render: un campo opcional `aspecto.decoracion?: 'arboles' | 'palmeras' | 'rocas'`.
+
+## 2026-12-21 · interfaz-arte · Etapa 2 — ajustes de rendimiento y 3 nieblas a elegir
+**Hice:** Rendimiento: sin suavizado (MSAA) cuando el pixel ratio es 2 (era el mayor costo de llenado; `?aa=1|0` lo fuerza); pixel ratio automático que baja de 2 a 1.5 si 60 cuadros seguidos promedian < 55 fps (nunca sube; `?dpr=1|1.5|2` lo fija); el agua ya no es una tapa transparente encima (dos capas): la casilla sube al nivel del mar con el color mezclado, así el iPad no dibuja dos veces cada píxel de mar; prisma de casilla propio sin tapa de abajo (16 triángulos en vez de 24); un solo material Lambert compartido. `?fps=1` muestra además llamadas, triángulos, dpr y aa; `?vista=mapa` empieza alejado. Niebla: `?niebla=1` azul pizarra (por defecto), `2` casi negro con borde tostado según distancia a lo explorado, `3` bruma gris azulada a relieve 0.5. Niebla 1 (vista antes) sin cambios.
+**Cifras (Chrome sin pantalla, semilla 42, vista inicial):** antes 5 llamadas · 13.9 mil triángulos; después 5 llamadas · 9.3 mil (semilla 7 con mar: 7 llamadas antes eran 8). Las llamadas ya eran pocas: el cuello en el iPad es el llenado (dpr 2 + MSAA + agua transparente).
+**Pruebas que corrí:** `npx tsc --noEmit` sin errores · `npm test` 149 pasan, 3 todo · `npm run build` ok.
+**Cómo probarlo en el iPad:** `npm run dev -- --host` → `?semilla=42&fps=1` (automático), luego `&dpr=2`, `&dpr=1.5`, `&dpr=2&aa=1` para comparar fps; `&vista=mapa` para el peor caso. Nieblas: `?semilla=42&niebla=1`, `=2`, `=3`.
+**Necesito de otros:** Samir: elegir niebla y anotar fps de cada URL.
+**Propuestas de cambio de contrato:** si gana la niebla 2, aclarar en "Mapa en pantalla" que el color de la niebla 0 puede variar solo según la distancia a lo explorado (no delata terreno).
