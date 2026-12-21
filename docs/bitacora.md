@@ -245,3 +245,16 @@ capturas: la tarjeta de ciudad tapa "Siguiente unidad"; los avisos se montan sob
 (ciudad capturada nunca; asentamiento vencido sí si no había capital). UI: la tarjeta de ciudad
 tapa "Siguiente unidad" y los avisos se montan sobre la tarjeta (ajuste chico). Las 4 tecnologías
 se acaban antes del turno 40 (se resuelve con el árbol completo de la etapa 4).
+
+## 2026-12-21 · interfaz-arte · Etapa 4 — ajuste: tarjetas y avisos no se tapan
+**Hice:** `tarjeta.ts` limita alto y posición para no bajar de la franja de los botones de turno ni del aviso (se desplaza con el dedo si no cabe); avisos abajo a la izquierda de los botones, centrados en ese hueco (`avisos.ts` mide `.zona-turno`, avisa para recolocar la tarjeta); contador de fps arriba a la izquierda.
+**Pruebas que corrí:** `npx tsc --noEmit` sin errores; `npm test` todo pasa; `npm run build` bien. Chrome sin pantalla 1180×820 y 820×1180: tarjeta de ciudad + aviso sin choques con botones, aviso ni recursos.
+**Cómo probarlo en el iPad:** fundar, tocar la ciudad y tocar una compra apagada: el aviso sale abajo a la izquierda, la tarjeta termina sobre "Siguiente unidad"; girar el iPad y repetir.
+**Necesito de otros:** nada. **Propuestas de cambio de contrato:** ninguna.
+
+## 2026-12-21 · arquitecto · Etapa 4 — contrato formato 4 (investigación y pueblos)
+**Hice:** con OK previo del integrador (lo técnico). `types.ts` (solo tipos): `Jugador.inspiraciones` (formato 4), evento `inspiracion`, `CondicionAparicion` con listas, `Efecto` + `movimiento-terreno`/`defensa-terreno`/`movimiento-extra`/`curacion-extra`/`puntos` y − `unidad-naval-inicial`, `DefPueblo` + `tecnologiaOrigen?`/`coloresAlternos?`/`nombresAlternos?`/`soloPruebas?`/`aspecto.emblema?`, `ArchivoPueblo`, `ApiInvestigacion`/`InfoTecnologia`/`EstadoTecnologia`, comentario de `capitalOriginal`. `contratos.md`: regla de `capitalOriginal`; sección "Investigación y pueblos" (forma de las 3 capas, árbol del jugador, 7 pasos de `investigar` con motivos, aparición con niebla ≥ 1, inspiración con costo en enteros, requisito de recurso, barcos, efectos nuevos, pueblos repetidos, consejero con tabla de puntajes y motivos, cumbre, UI, mínimo de datos) e historial. `plan.md`: etapa 4 con reparto y orden; 2 decisiones nuevas.
+**Pruebas que corrí:** `npx tsc --noEmit` → 8 errores esperados: `src/data/index.ts:198` (`unidad-naval-inicial`), `:248` y `:249` (`terreno`/`recurso` → listas), `src/engine/partida.ts:110` (falta `inspiraciones`), `src/ui/textos.ts:105` (switch de eventos sin `inspiracion`), `tests/datos.test.ts:80` (esquema de `DefPueblo`), `:441` y `:444` (efectos). `npm test` → 11 archivos, 284 pasan, 2 todo.
+**Necesito de otros:** datos-pueblos, motor, interfaz-arte y pruebas-balance: lo de la etapa 4 en `plan.md`.
+**Preguntas para Samir (provisionales en el contrato):** P4-1 inspiración permanente al controlar el recurso · P4-2 recurso estratégico solo al elegir, en territorio sin mejora, nunca en tronco ni propio · P4-3 cumbre = efecto fuerte + 50 puntos · P4-4 barcos solo por agua, sin embarcar, Avelí con canoa inicial · P4-5 las eras no bloquean · P4-6 ramas ocultas no se ven (solo "quedan N") · P4-7 elegir pueblo al empezar · P4-8 doctrinas fuera de la etapa 4.
+**Propuestas de cambio de contrato:** ninguna fuera de lo aplicado; ajustes según respondan P4-1…P4-8.

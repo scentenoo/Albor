@@ -1,6 +1,6 @@
 # Contratos entre módulos
 
-**Versión de formato actual: 3** (2026-12-21, etapa 3: turnos y ciudades). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
+**Versión de formato actual: 4** (2026-12-21, etapa 4: investigación y pueblos). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
 corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 
 ## Flujo
@@ -80,6 +80,8 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 | `ApiHex`, `ApiAleatorio`, `ApiNiebla`, `DimensionesMapa`, `Punto2D`, `Sorteo` | Firmas de `hex.ts`, `aleatorio.ts`, `niebla.ts` | motor | render, UI, IA, pruebas |
 | `ApiRendimiento`, `RendimientoCiudad` (etapa 3) | Rendimiento de casillas y ciudades, costos de compra, vida máxima de ciudad (`rendimiento.ts`) | motor | motor (cierre de turno), UI (tarjetas), IA, pruebas |
 | `ReglasCombate` (etapa 3) | Números de la fórmula de combate | datos-pueblos (`reglas.json`) | motor |
+| `ApiInvestigacion`, `InfoTecnologia`, `EstadoTecnologia` (etapa 4) | Árbol del jugador, costo real, inspiración, por qué no se puede, era (`investigacion.ts`) | motor | motor, UI (árbol), render (aspecto por era), IA, pruebas |
+| `ArchivoPueblo` (etapa 4) | Forma de `src/data/pueblos/<id>.json`: pueblo + árbol propio + únicos | datos-pueblos | `src/data/index.ts` |
 
 ### Detalles que importan
 
@@ -111,7 +113,8 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
   `Efecto`. Si un dato necesita un efecto nuevo, se pide aquí; no se inventa en el JSON.
 - **Puertas abiertas:** `TamanoMapa`, `Dificultad`, `Personalidad`, `Especializacion`, `Era`,
   `ViaVictoria` (`ViaVictoriaFutura` ya listada), `CategoriaRecurso` (`natural-unico`),
-  `Mundo.clase`, `EstadoDiplomatico` y `Evento` son uniones que se amplían. Al ampliar una,
+  `Mundo.clase`, `EstadoDiplomatico`, `Evento`, `Efecto`, `CondicionAparicion` y
+  `EstadoTecnologia` son uniones que se amplían. Doctrinas: aún no existen (ver P4-8). Al ampliar una,
   TypeScript señala cada `switch` que falta completar.
 
 ## Generación del mapa (formato 2)
@@ -304,8 +307,10 @@ Donde la regla es un número o un sí/no, va en `reglas`.
   recurso); `porcentaje-rendimiento` multiplica el total de la ciudad; `defensa-ciudad` suma fuerza de
   ciudad; `fuerza-unidades` suma puntos de fuerza a las unidades del jugador de esa `clase` (o a todas si
   no dice); `vision-extra` suma visión a las unidades paradas en esos terrenos; `descuento-compra` resta %
-  al costo; `experiencia-inicial` suma experiencia a las unidades nuevas; `unidad-naval-inicial`, etapa 4.
-- En efectos de ciudad no valen `fuerza-unidades` ni `vision-extra` (la prueba de datos lo revisa).
+  al costo; `experiencia-inicial` suma experiencia a las unidades nuevas. Los efectos nuevos de la etapa 4 están en
+  "Investigación y pueblos" (`unidad-naval-inicial` se quitó en el formato 4).
+- En efectos de ciudad no valen `fuerza-unidades`, `vision-extra` ni los de la etapa 4 (`movimiento-terreno`,
+  `defensa-terreno`, `movimiento-extra`, `curacion-extra`, `puntos`); la prueba de datos lo revisa.
 
 ### Rendimiento (`src/engine/rendimiento.ts`, `ApiRendimiento`)
 - **Casilla:** `terreno.rendimiento` + `recurso.rendimiento` (solo si `casilla.mejora === recurso.mejora`)
@@ -384,7 +389,7 @@ esas unidades (paso 9 de la generación).
   ("La unidad ya está en esa casilla."); `accionesValidas` no la lista.
 - **Una unidad por casilla (P-3).** Se puede **pasar** por casillas con unidades propias, no terminar en ellas.
   No se entra (ni se pasa) a casillas con unidad o ciudad de otro jugador ni a asentamientos libres.
-  Unidades no `naval` no entran al agua (`esAgua`); las `naval` solo al agua (etapa 4). Se puede entrar a
+  Unidades no `naval` no entran al agua (`esAgua`); las `naval` solo al agua (ver "Barcos", etapa 4). Se puede entrar a
   la ciudad propia si no tiene unidad.
 - **Costo:** entrar a una casilla cuesta `costoMovimiento` de su terreno. **Siempre se puede dar un paso si
   queda movimiento (P-15):** restante nuevo = `max(0, restante − costo)` (así se entra a la montaña con 2).
@@ -416,7 +421,11 @@ lugar o el tipo no existe en los datos, da el premio de oro.
   poblacionInicialCiudad`; `comida 0`; `nivel` según población; `radioTerritorio 1`; `edificios []`;
   `especializacion null`; `etapasHorizonte 0`; `vida = vidaMaxCiudad`; `comprasEsteTurno 0`.
 - Si `jugador.capitalOriginal === null`, esta es la capital: `esCapitalOriginal = true` y se guarda el id.
-  (Vale también para la primera ciudad que llegue por un asentamiento.)
+  **Regla de `capitalOriginal`** (decisión del integrador, 21 dic): cuenta la ciudad **fundada**, la de un
+  asentamiento **sumado** por cultura u oro y la de un asentamiento libre **vencido en combate** (se trata como
+  sumado). Una ciudad **capturada a otro jugador nunca** pasa a ser `capitalOriginal` del captor, aunque este
+  no tenga capital: la ciudad conserva su `esCapitalOriginal` (es la capital del que la perdió, para Dominio)
+  y el `capitalOriginal` de ambos jugadores no cambia.
 - **Territorio:** la casilla central pasa siempre a la ciudad nueva; las demás de `hexesEnRadio(centro,
   radio)` dentro del mapa, solo si `dueno === null`. Las casillas con asentamiento libre no se toman.
 - El colono desaparece. Evento `ciudad-fundada` (va a `cronica.hitos`).
@@ -443,7 +452,7 @@ lugar o el tipo no existe en los datos, da el premio de oro.
   especialización existe en `datos.especializaciones`. Permanente. Evento `ciudad-especializada` (hito).
   No elegir no bloquea `terminar-turno`.
 - `investigar`: tecnología que existe, no conocida, con todos los `requisitos` conocidos y capa `'tronco'`
-  (desde la etapa 4 también `'propia'` del pueblo y `'terreno'` aparecida). Se puede cambiar cuando sea; la
+  (desde la etapa 4: reglas completas en "Investigación y pueblos"). Se puede cambiar cuando sea; la
   barra es una sola y **no se pierde nada al cambiar (P-13)**. Costo en la etapa 3 = `costo` (sin inspiración).
   Pedir la que ya se está investigando → `ok: false` ("Ya estás investigando …"); `accionesValidas` no la lista.
 - `sumar-asentamiento` (P-11): asentamiento con niebla 2 para X, una unidad de X a
@@ -503,8 +512,8 @@ la que era 2 y ya no se ve → 1; 0 queda 0 si no se ve. (Lo que solo se veía p
   que no está en la lista da `ok: false`). Orden fijo: por `tipo` en el orden de la unión `Accion`, luego
   unidad/ciudad por id numérico, luego casilla por índice, luego id de datos en orden alfabético.
   `terminar-turno` siempre está (si la partida no terminó). Etapa 3: no lista diplomacia ni
-  `comprar-etapa-horizonte` (dan `ok: false`, "Llega en la etapa 5"). Unidades `naval`: comprarlas o
-  atacar con ellas da `ok: false` ("Los barcos llegan en la etapa 4.").
+  `comprar-etapa-horizonte` (dan `ok: false`, "Llega en la etapa 5"). Unidades `naval`: desde la etapa 4
+  se compran, mueven y atacan (ver "Barcos"); el rechazo "Los barcos llegan en la etapa 4." se quita.
 - **UI, resaltar casillas:** al tocar una unidad, `accionesValidas(estado, yo)` filtrado por
   `tipo === 'mover-unidad' && unidad === id` (destinos) y `tipo === 'atacar'` (objetivos).
 - **UI, antes de atacar:** `preverCombate(estado, unidad, objetivo)` → tarjeta con `fuerzaAtacante` vs
@@ -529,6 +538,170 @@ la que era 2 y ya no se ve → 1; 0 queda 0 si no se ve. (Lo que solo se veía p
 | `eras` | las 4 eras con `orden` 1..4 |
 | `plantilla-pueblo.json` | `tecnologiaInicial` real (del tronco) y `unidadesIniciales` reales (P-12: `["colono", "guerrero"]`) |
 | `reglas.json` | los campos nuevos de `ReglasGenerales` y `ReglasCombate` |
+
+## Investigación y pueblos (formato 4, etapa 4)
+
+**P4-1…P4-8 decididas por Samir el 21 dic: aceptó todas las propuestas** (antes marcadas "provisional"). Lo que sigue marcado (P4-n) es esa regla ya decidida; la línea original decía:
+Lo marcado **(P4-n, provisional)** es una regla de juego que Samir todavía no decidió: va con la propuesta
+del arquitecto y se cambia si responde otra cosa (preguntas en la entrada del arquitecto de la etapa 4 en
+`docs/bitacora.md`). Lo demás son reglas técnicas aprobadas por el integrador.
+
+### Qué cambia en el estado (formato 4)
+- `Jugador.inspiraciones: IdTecnologia[]` (nuevo). `crearPartida` lo deja en `[]` antes de revisar inspiraciones.
+- `Jugador.tecnologiasAparecidas` solo guarda tecnologías de capa `'terreno'`, en el orden en que aparecieron.
+- Evento nuevo `inspiracion` (`tecnologia`, `recurso`). `tecnologia-aparecida` ya existía: ahora se emite.
+- `VERSION_FORMATO = 4`. Un guardado de formato 3 no se carga (no hay guardado todavía: no hace falta migrar).
+
+### Las tres capas y la forma del árbol (lo revisa la prueba de datos)
+| Capa | Cuántas | Reglas |
+| --- | --- | --- |
+| `tronco` | **16**, exactamente 4 por era | sin `pueblo` ni `apareceCon`; requisitos solo del tronco; una sola sin requisitos (`fogon-comun`, la `tecnologiaInicial` de todos los pueblos); incluye `mecanica-celeste` (`reglas.horizonte.tecnologiaRequerida`, era `engranajes`) |
+| `propia` | **12 por pueblo**, 3 o 4 por era | `pueblo` obligatorio; requisitos del tronco o de su mismo pueblo; exactamente una `esCumbre: true`, de era `engranajes`, con `empujaVictoria`, cuyo id es `DefPueblo.cumbre`; los requisitos de la cumbre (cerrados: requisitos de requisitos…) incluyen al menos una propia de cada era |
+| `terreno` | **9** en el MVP | sin `pueblo`; `apareceCon` obligatorio; requisitos del tronco o de terreno |
+
+Para todas: ids únicos en todo `src/data`; requisitos que existen; **sin ciclos**; la era de cada requisito
+≤ la era de la tecnología; toda tecnología de era E > aldeas tiene al menos un requisito de era E − 1 o E;
+`requiereRecurso` solo en capa `terreno` y solo con recursos de categoría `estrategico`; `inspiracion` y los
+ids de `apareceCon` existen; `desbloquea` ⇔ `requiereTecnologia` (como en la etapa 3). Unidades y edificios
+únicos: `pueblo` = el del archivo, listados en `unidadesUnicas`/`edificiosUnicos`, y su `requiereTecnologia`
+es una propia de ese pueblo; `reemplaza` (unidades) apunta a una unidad común de la misma clase.
+`DefPueblo.tecnologiaOrigen`, si está, es de capa `terreno`. Los pueblos con `soloPruebas: true`
+("plantilla") quedan fuera de las reglas del árbol propio y de la cumbre.
+
+**Archivos:** `tecnologias-tronco.json` (16), `tecnologias-terreno.json` (9) y un `ArchivoPueblo` por pueblo en
+`src/data/pueblos/<id>.json` (`tarqa`, `aveli`, `kauri`) con `pueblo`, `tecnologias`, `unidades` y `edificios`
+propios. `index.ts` los junta en `DatosJuego` (un id repetido entre archivos → `Error` al cargar).
+`plantilla-pueblo.json` sigue para las pruebas, con `soloPruebas: true`.
+
+### Qué tecnologías ve y puede investigar cada jugador
+- **Su árbol** (`tecnologiasDelArbol`): todo el tronco + las `propia` con `pueblo === jugador.pueblo` + las `terreno`
+  que están en `tecnologiasAparecidas`. Orden: era (`DefEra.orden`), capa (tronco, propia, terreno), id alfabético.
+- **Las eras no bloquean (P4-5, decidida).** El orden lo dan los requisitos. `eraDeJugador` = la era de mayor
+  `orden` entre sus conocidas; solo cambia el aspecto (techos y unidades en el render, columnas en el árbol).
+- **`investigar`** se acepta si pasa todo esto, en este orden (el primero que falla da el `motivo`):
+  1. existe, si no "La tecnología '{id}' no existe.";
+  2. no conocida, si no "Ya conoces {nombre}.";
+  3. no es la `investigacionActual`, si no "Ya estás investigando {nombre}.";
+  4. capa `propia` de otro pueblo → "{nombre} es del árbol de otro pueblo.";
+  5. capa `terreno` no aparecida → "Esa rama todavía no apareció: explora para encontrarla.";
+  6. todos los requisitos conocidos, si no "Antes hace falta {nombre del primer requisito que falta}.";
+  7. `requiereRecurso`: `casillasConRecurso(X, recurso) ≥ 1`, si no "Hace falta controlar {nombre del recurso}."
+- `infoTecnologia` da el mismo resultado sin aplicar nada: `estado` `'investigable'` ⇔ `investigar` aceptaría
+  (⇔ está en `accionesValidas`); `'en-curso'`, `'conocida'`, `'ajena'`, `'oculta'` y `'bloqueada'` (pasos 6–7)
+  traen el `motivo` de arriba. Lo comprueba una prueba sobre todas las tecnologías.
+- **Requisito de recurso (P4-2, decidida):** se mira solo al **elegir** la tecnología. Si después se pierde la
+  casilla, la investigación sigue y se completa igual; lo aprendido no se pierde nunca. "Controlar" = una casilla
+  con `dueno === X` y ese `recurso`, **sin exigir mejora** (igual que `requiereRecurso` de unidades y edificios).
+
+### Aparición de ramas de terreno
+- **"Visto"** = la casilla tiene niebla **≥ 1** para el jugador (1 solo existe si antes fue 2; cuenta también la
+  `radioVisionInicial`). `terreno-visto`: alguna casilla vista con `terreno` en `terrenos`. `recurso-visto`: alguna
+  casilla vista con `recurso` en `recursos` (el recurso se recuerda con niebla 1).
+- **Cuándo se revisa:** (a) en `crearPartida`, después de la niebla inicial (con la visión de las unidades), sin
+  eventos; (b) después de **cada acción aceptada**, justo después de recalcular la niebla (en `terminar-turno`, tras
+  el paso 7 del cierre). Se revisan todos los jugadores no eliminados en el orden de `ordenJugadores`.
+- **Orden:** por jugador, primero aparición y luego inspiración. Aparición: tecnologías `terreno` por id alfabético
+  que no estén en `tecnologiasAparecidas`; si la condición se cumple, se agrega al final y evento
+  `tecnologia-aparecida` con `jugador` = X y `lugar` = la casilla vista de menor índice que la cumple (mundos por
+  id alfabético). Los eventos van **después** de todos los de la acción.
+- **`tecnologiaOrigen`:** `crearPartida` la pone en `tecnologiasConocidas` (después de `tecnologiaInicial`, si
+  ambas existen en los datos) **y** en `tecnologiasAparecidas`, sin evento.
+- La aparición no mira requisitos: una rama puede aparecer bloqueada (se ve qué le falta).
+
+### Inspiración (−30 %) (P4-1, decidida: se gana y no se pierde)
+- **Se gana** cuando X controla (`casillasConRecurso ≥ 1`) el recurso `inspiracion` de una tecnología de **su
+  árbol** que no conoce y que no está en `inspiraciones`. Se revisa en los mismos momentos que la aparición,
+  después de ella, por id alfabético. Se agrega a `inspiraciones` y evento `inspiracion` (`lugar` = casilla de ese
+  recurso con dueño X de menor índice). En `crearPartida`, sin evento.
+- **Es permanente:** perder la casilla no la quita. Puede ganarse mientras se investiga (el costo baja ahí mismo).
+- **Costo real** (`costoInvestigacion`): `pct = redondear(descuentoInspiracion × 100)`; si está en `inspiraciones`,
+  `redondear(costo × (100 − pct) / 100)`, si no `costo`. (Cuenta con enteros para no depender de decimales:
+  `5 × 0.7` da 3,4999… en JavaScript, `5 × 70 / 100` da 3,5 exacto → 4.)
+- **Cierre del turno, paso 3** (cambia): se compara `progresoInvestigacion` con `costoInvestigacion(X, actual)` y se
+  resta ese mismo número. Sigue siendo una por turno.
+
+### Barcos (unidades `naval`) (P4-4, decidida)
+- **Moverse:** solo por casillas `esAgua` (costa y océano), con la misma búsqueda de camino y el mismo "siempre un
+  paso más". No entran a tierra ni a ciudades. Nadie se embarca en el MVP: las unidades de tierra no cruzan el agua.
+- **Comprar:** la ciudad debe tener en su territorio una casilla de agua sin unidad; el barco va a la primera de
+  `hexesEnRadio(centro, radioTerritorio)` que lo cumpla. Si no hay: "La ciudad no tiene agua libre en su territorio."
+- **Atacar:** cuerpo a cuerpo solo contra unidades `naval` en agua a distancia 1 (si gana, avanza). Con
+  `fuerzaDistancia` y `alcance`, a distancia contra cualquier casilla (tierra o agua), con la regla P-8 (no
+  captura ciudades ni asentamientos). Nunca captura. Las unidades de tierra: cuerpo a cuerpo no atacan al agua
+  (igual que antes); a distancia sí pueden disparar a un barco.
+- **Unidades iniciales `naval`:** van a la primera casilla de `hexesEnRadio(inicio, max(ancho, alto))` que sea agua
+  transitable sin unidad (las de tierra siguen su regla). Si un pueblo empieza con barco, sus `terrenosOrigen`
+  deben asegurar costa cerca (Avelí: `["costa"]`; la prueba de 100 semillas lo revisa).
+- Curación, rango, niebla, `fuerzaMilitar` y previsión: igual que cualquier unidad (el agua da su `defensa`).
+
+### Efectos nuevos (solo de jugador)
+| Efecto | Cómo se aplica |
+| --- | --- |
+| `movimiento-terreno` | Al entrar a un terreno de `terrenos`, una unidad de tierra paga `min(costoMovimiento, costo)`; con varios, el menor |
+| `defensa-terreno` | Unidad que **defiende** parada en esos terrenos: `× (100 + defensa del terreno + Σ porcentaje) / 100` (una sola multiplicación) |
+| `movimiento-extra` | Movimiento máximo = `DefUnidad.movimiento + Σ extra` (de su clase o sin clase). Lo usan el cierre del turno (paso 4: reponer y "no se movió") y la compra con `unidadCompradaPuedeActuar` |
+| `curacion-extra` | Si la unidad cura en el paso 4 del cierre, cura además `Σ extra` (mismo tope) |
+| `puntos` | Se suma `Σ extra` a `puntos` del jugador (antes del `Math.floor`). Lo usan las cumbres (P4-3) |
+
+`vision-extra` (Tarqa en alturas) y `rendimiento-recurso` (madera de los Kauri) ya existían.
+
+### Pueblos repetidos (propuesta c1, aprobada)
+La vez número `k` que sale un pueblo en `config.jugadores` (k = 0 la primera): `nombre` = `k = 0 ? nombre :
+nombresAlternos[k − 1] ?? conVuelta(nombre, k)` ("Tarqa del Norte" o "Tarqa II"); `color` = `k = 0 ? color :
+coloresAlternos[k − 1] ?? variación del motor`. Los colores alternos son "#rrggbb" en minúsculas y distintos entre
+sí y de los `color` de los otros pueblos (prueba de datos).
+
+### El consejero (`sugerirInvestigacion`)
+Candidatas: las tecnologías de su árbol con `estado` `'investigable'` o `'en-curso'` (la UI marca la en curso).
+Para cada una se suman estos componentes (todos enteros; `n` = cantidad de casillas con `dueno === X`):
+
+| # | Componente | Puntos | Motivo (plantilla exacta) |
+| --- | --- | --- | --- |
+| 1 | Es la cumbre de su pueblo | +40 | "Es tu cumbre: {cumbre}." |
+| 2 | Está en los requisitos (cerrados) de su cumbre | +20 | "Acerca a {cumbre}." |
+| 3 | Inspirada | +25 | "Cuesta {pct} % menos porque controlas {recurso}." |
+| 4 | Recursos que aprovecha: R = recursos cuya `mejora` está en `desbloquea.mejoras`, los `requiereRecurso` de las unidades y edificios que desbloquea, y los de sus efectos `rendimiento-recurso`; n = casillas con un recurso de R | `min(30, 6 × n)` si n ≥ 1 | "Tienes {n} casillas de {recurso} en tu territorio." ({recurso} = el de R con más casillas; empate, id alfabético) |
+| 5 | Terrenos que mejora: T = terrenos de sus efectos `rendimiento-terreno`, `vision-extra`, `movimiento-terreno`, `defensa-terreno`; n = casillas con terreno en T | `min(20, 2 × n)` si n ≥ 1 | "Tienes {n} casillas de {terreno} en tu territorio." (el de T con más casillas) |
+| 6 | Amenaza: d = menor distancia entre una ciudad de X y una unidad o ciudad de otro jugador no eliminado con niebla 2 para X; d ≤ 6 y la tecnología desbloquea una unidad que no es `civil` ni `exploracion` o un efecto `defensa-ciudad`, `fuerza-unidades` o `defensa-terreno` | +15 | "Hay un rival a {d} casillas de {ciudad}." |
+| 7 | Desbloquea al menos una unidad o edificio que este pueblo puede comprar | +5 | "Abre {nombre de la primera} para comprar." |
+| 8 | Costo | `−floor(costo real / 20)` | — |
+
+- **Puntaje** = suma. Orden: puntaje mayor, luego costo real menor, luego id alfabético. Se devuelven las 3 primeras.
+- **Motivo:** las frases de los componentes 1–7 con puntos > 0, de mayor a menor aporte (empate: el número de
+  componente menor), **máximo 2**, unidas con un espacio. Si ninguno suma: "Es de las más baratas a tu alcance
+  ({costo} de ciencia)." Los nombres salen de los datos (`nombre`).
+- **Datos que usa:** `datos.tecnologias/unidades/edificios/mejoras/recursos/terrenos`, su `Jugador`
+  (conocidas, aparecidas, inspiraciones, pueblo), casillas con su dueño (su territorio siempre lo ve) y unidades o
+  ciudades ajenas **solo con niebla 2**. No usa `rng` ni nada con niebla 0. Puro: mismo estado → mismas sugerencias.
+- `[]` si el jugador está eliminado, no existe o no tiene candidatas. Funciona aunque no sea su turno.
+- La IA puede usarlo tal cual (etapa 5).
+
+### Cumbre (P4-3, decidida)
+Cada cumbre es una propia de era `engranajes` y la más cara de su árbol (≈ 1,5–2 × una propia de su era). Su
+`desbloquea.efectos` trae un efecto fuerte de la vía que empuja (`empujaVictoria`) y `{ tipo: 'puntos', extra: N }`
+(N en el dato; propuesta 50). Completarla emite `tecnologia-completada` como cualquiera (ya es hito); la UI la
+anuncia a todos con el nombre del pueblo.
+
+### Lo que usan la UI y el render
+- `src/ui` y `src/render` pueden importar `src/engine/investigacion.ts` (funciones de solo lectura; la prueba de
+  imports se actualiza). Render: `eraDeJugador` y `DefPueblo.aspecto` para techos, unidades y bandera.
+- **Pantalla del árbol:** columnas = eras (`eras` por `orden`); filas o bandas = capas; cada tecnología con
+  `infoTecnologia` (costo real, inspirada, qué falta). El botón Investigar sale de `accionesValidas`; si se toca una
+  no investigable se muestra su `motivo`. Arriba, las 3 de `sugerirInvestigacion` con su `motivo`. Las ramas
+  ocultas no se muestran (P4-6, decidida): solo "Quedan {ramasOcultas} ramas por descubrir".
+- **Avisos:** `tecnologia-aparecida` e `inspiracion` con `jugador === yo` → aviso corto ("Nueva rama: Pesca, viste
+  la costa" usando `apareceCon` y el terreno o recurso de la casilla `lugar`; "Inspiración: Fundición cuesta 30 %
+  menos").
+
+### Mínimo de datos desde la etapa 4
+| Archivo | Qué |
+| --- | --- |
+| `tecnologias-tronco.json` | 16 (4 por era) con las reglas de forma; `mecanica-celeste` en engranajes |
+| `tecnologias-terreno.json` | 9 con `apareceCon` (listas); al menos una con `requiereRecurso` y una con `inspiracion` |
+| `pueblos/tarqa.json`, `pueblos/aveli.json`, `pueblos/kauri.json` | `ArchivoPueblo`: pueblo completo (color, `coloresAlternos`, `nombresAlternos`, `aspecto` con `emblema`, `tecnologiaOrigen`, ventaja, `nombresCiudades` ≥ 8, cumbre), 12 propias, 2–3 unidades únicas, 2 edificios únicos |
+| `unidades.json` / `edificios.json` | unidades y edificios comunes de las eras nuevas que desbloquea el tronco (al menos una militar por era) y al menos una `naval` común |
+| `plantilla-pueblo.json` | `soloPruebas: true` (sigue con `fogon-comun` y colono + guerrero) |
+| `reglas.json` | sin campos nuevos (`descuentoInspiracion` ya está) |
 
 ## Viniendo de Python
 
@@ -572,3 +745,5 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-21 | 3 | `AsentamientoLibre.vida`; eventos `ingresos`, `unidad-movida`, `ciudad-especializada` y `turno-iniciado` sin ingreso; `PrevisionCombatePosible.fuerzaAtacante/fuerzaDefensor/atacanteAvanza`; en `ReglasGenerales`: `oroInicial`, `culturaInicial`, `rendimientoRio`, `rendimientoCiudadBase`, `rendimientoPorHabitante`, `poblacionInicialCiudad`, `distanciaMinimaCiudades`, `distanciaSumarAsentamiento`, `vidaAsentamiento`, `visionCiudad`, `curacion`, `unidadCompradaPuedeActuar`, `mejorasCuentanComoCompra`; `combate` pasa a `ReglasCombate`; `ApiRendimiento` + `RendimientoCiudad` (`rendimiento.ts`); `config.jugadores` de 1 a 1+rivales; ingresos al **cerrar** el turno; sección "Turnos y ciudades" (cierre, fin al límite, puntos, movimiento, vestigios, fundar, compras, combate, niebla, `accionesValidas`, mínimo de datos) | Etapa 3: que motor y datos-pueblos implementen sin adivinar; reglas de juego marcadas (P-n) esperan a Samir (OK del integrador) | motor, datos-pueblos, interfaz-arte, pruebas-balance |
 | 2026-12-21 | 3 (sin cambio) | Samir decidió P-1…P-15 (dejan de ser provisionales): fundar también en montaña (P-10); colonos y exploradores atacan con su fuerza (P-15), así que deben tener `fuerza ≥ 1`; el caso "fuerza 0" queda solo de resguardo; `DefUnidad.fuerza` sin "0 para civiles" | Respuestas de Samir del 21 dic (OK del integrador) | motor (fundar, quién ataca), datos-pueblos (fuerza de colono y explorador), pruebas-balance |
 | 2026-12-21 | 3 (sin cambio) | Se escriben las decisiones mínimas de motor: unidad inicial o de vestigio nunca en ciudad ajena; al moverse la unidad queda en su destino antes de repartir vestigios y `unidad-movida` va antes de los `vestigio-encontrado`; `turnosParaCrecer ≥ 1` (o `null`); rechazos de investigar la misma, mover a la misma casilla y unidades navales ("etapa 4"); nombre de resguardo "Ciudad N". `RegistroTurno…fuerzaMilitar` se redondea a 1 decimal (`redondear(S×10)/10`); comentarios de `types.ts` al día | El contrato callaba esos casos (entrada de motor, etapa 3); `fuerzaMilitar` igual que las fuerzas de la previsión (OK del integrador) | motor (aplicar el redondeo de `fuerzaMilitar` en `turno.ts`), pruebas-balance, interfaz-arte (orden de eventos) |
+| 2026-12-21 | 3 (sin cambio) | Regla de `capitalOriginal`: fundada, sumada o asentamiento vencido sí; ciudad capturada a otro jugador nunca | Decisión del integrador al cerrar la etapa 3 | motor (ya lo cumple), pruebas-balance |
+| 2026-12-21 | 4 | `Jugador.inspiraciones`; evento `inspiracion`; `CondicionAparicion` con listas (`terrenos`, `recursos`); `Efecto`: + `movimiento-terreno`, `defensa-terreno`, `movimiento-extra`, `curacion-extra`, `puntos`, − `unidad-naval-inicial`; `DefPueblo`: + `tecnologiaOrigen?`, `coloresAlternos?`, `nombresAlternos?`, `soloPruebas?`, `aspecto.emblema?`; `ArchivoPueblo`; `ApiInvestigacion` + `InfoTecnologia` + `EstadoTecnologia` (`investigacion.ts`); sección "Investigación y pueblos" (forma del árbol, qué es investigable y sus rechazos, aparición, inspiración con costo en enteros, requisito de recurso, barcos, efectos nuevos, pueblos repetidos, consejero con fórmula fija, cumbre, uso en UI, mínimo de datos). Reglas de juego P4-1…P4-8 provisionales | Etapa 4: árbol completo y pueblos sin que motor ni datos adivinen (cambios técnicos aprobados de antemano por el integrador; lo de diseño espera a Samir) | motor, datos-pueblos, interfaz-arte, pruebas-balance; ia-rivales (consejero) en la etapa 5 |

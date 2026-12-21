@@ -6,6 +6,10 @@
 // Versión de formato 3: 2026-12-21 (etapa 3, turnos y ciudades): vida de los
 // asentamientos, eventos nuevos, previsión con fuerzas, reglas de economía y
 // combate, ApiRendimiento (src/engine/rendimiento.ts).
+// Versión de formato 4: 2026-12-21 (etapa 4, investigación y pueblos):
+// Jugador.inspiraciones, evento 'inspiracion', aparición por listas de terrenos o
+// recursos, Efectos nuevos, DefPueblo con origen/colores/nombres alternos,
+// ArchivoPueblo y ApiInvestigacion (src/engine/investigacion.ts).
 // Explicación completa y historial en docs/contratos.md.
 //
 // Este archivo SOLO declara tipos: no tiene lógica ni imports (sin DOM ni Three).
@@ -143,7 +147,7 @@ export interface Punto2D {
 
 export interface EstadoJuego {
   /**
-   * Versión del formato de guardado (actual: 3). Sube SOLO cuando cambia la
+   * Versión del formato de guardado (actual: 4). Sube SOLO cuando cambia la
    * forma de EstadoJuego (lo que se guarda). Cambios en DatosJuego o en las
    * firmas de funciones no la suben (para los datos está versionDatos).
    */
@@ -199,15 +203,30 @@ export interface Jugador {
   /** Ciencia acumulada en la barra; si no hay investigación, se guarda aquí. */
   progresoInvestigacion: number;
   tecnologiasConocidas: IdTecnologia[];
-  /** Ramas de terreno que ya aparecieron (por ver su bioma o recurso). */
+  /**
+   * Ramas de terreno (capa 'terreno') que ya aparecieron, en el orden en que
+   * aparecieron (por ver su bioma o recurso, o por DefPueblo.tecnologiaOrigen).
+   * Nunca tiene tecnologías de tronco ni propias (esas se ven siempre).
+   */
   tecnologiasAparecidas: IdTecnologia[];
+  /**
+   * Nuevo en formato 4. Tecnologías con inspiración ganada (cuestan
+   * reglas.descuentoInspiracion menos), en el orden en que se ganaron. Se gana al
+   * controlar su recurso DefTecnologia.inspiracion y no se pierde (contratos.md,
+   * "Investigación y pueblos"). Queda en la lista aunque luego se aprenda.
+   */
+  inspiraciones: IdTecnologia[];
   /**
    * Casilla de inicio que eligió el generador (tierra transitable de banda
    * 'llano' o 'colina', nunca montaña; con terreno de origen cerca). Ahí aparecen las unidades iniciales y se centra la cámara y la
    * niebla inicial. No cambia en toda la partida. (Nuevo en formato 2.)
    */
   inicio: Lugar;
-  /** La capital con que empezó (cuenta para Dominio aunque cambie de dueño). */
+  /**
+   * La capital con que empezó (cuenta para Dominio aunque cambie de dueño). Es la
+   * primera ciudad que fundó o sumó (también un asentamiento libre vencido en
+   * combate). Una ciudad capturada a otro jugador NUNCA pasa a serlo.
+   */
   capitalOriginal: IdCiudad | null;
   /** Sin ciudades ni unidades: ya no juega, pero sigue en la crónica. */
   eliminado: boolean;
@@ -533,6 +552,8 @@ export type Evento = EventoBase &
     | { tipo: 'compra'; que: 'unidad' | 'edificio' | 'mejora' | 'etapa-horizonte'; id: string; costo: number }
     | { tipo: 'tecnologia-completada'; tecnologia: IdTecnologia }
     | { tipo: 'tecnologia-aparecida'; tecnologia: IdTecnologia }
+    // Formato 4: inspiración ganada (lugar = la casilla de ese recurso de menor índice).
+    | { tipo: 'inspiracion'; tecnologia: IdTecnologia; recurso: IdRecurso }
     | { tipo: 'vestigio-encontrado'; vestigio: Vestigio; premio: string }
     | { tipo: 'asentamiento-sumado'; asentamiento: IdAsentamiento; ciudad: IdCiudad }
     | { tipo: 'guerra-declarada'; por: IdJugador; contra: IdJugador }
@@ -621,7 +642,11 @@ export interface Motor {
   accionesValidas(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): Accion[];
   /** Usa la misma cuenta que 'atacar': lo previsto es lo que pasa. */
   preverCombate(estado: SoloLectura<EstadoJuego>, atacante: IdUnidad, objetivo: Hex): PrevisionCombate;
-  /** El consejero: hasta 3 tecnologías investigables, de mayor a menor puntaje. */
+  /**
+   * El consejero: hasta 3 tecnologías investigables (o la que está en curso), de
+   * mayor a menor puntaje. Fórmula fija en contratos.md ("El consejero"). Solo usa
+   * lo que el jugador puede saber (nada con niebla 0). [] si está eliminado.
+   */
   sugerirInvestigacion(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): SugerenciaInvestigacion[];
   progresoVictorias(estado: SoloLectura<EstadoJuego>): ProgresoVictorias;
   /** Puntos de Puntuación del jugador ahora mismo (crónica, panel, simulador y final al límite). Desde la etapa 3. */
@@ -782,7 +807,7 @@ export interface DefUnidad {
   costoOro: number;
   /** Fuerza cuerpo a cuerpo y de defensa. ≥ 1 en todas las del MVP (colono y explorador atacan con fuerza baja). */
   fuerza: number;
-  /** Solo clase 'distancia' (y barcos que disparan). */
+  /** Solo clase 'distancia' (y barcos 'naval' que disparan). */
   fuerzaDistancia?: number;
   alcance?: number;
   movimiento: number;
@@ -795,32 +820,42 @@ export interface DefUnidad {
   pueblo?: IdPueblo;
   /** Unidad común que esta reemplaza para su pueblo. */
   reemplaza?: IdTipoUnidad;
+  // Clase 'naval' (etapa 4): solo se mueve por agua, se compra en ciudades con agua en
+  // su territorio y nunca captura (contratos.md, "Barcos").
 }
 
 export type CapaTecnologia = 'tronco' | 'propia' | 'terreno';
 
-/** Cuándo aparece una rama de terreno en el árbol. Unión discriminada por `tipo`. */
+/**
+ * Cuándo aparece una rama de terreno en el árbol. Unión discriminada por `tipo`.
+ * Formato 4: listas. Basta con haber visto UNA casilla (niebla ≥ 1, o sea vista
+ * alguna vez) con alguno de esos terrenos / recursos. Futura: 'terreno-controlado'.
+ */
 export type CondicionAparicion =
-  | { tipo: 'terreno-visto'; terreno: IdTerreno }
-  | { tipo: 'recurso-visto'; recurso: IdRecurso };
+  | { tipo: 'terreno-visto'; terrenos: IdTerreno[] }
+  | { tipo: 'recurso-visto'; recursos: IdRecurso[] };
 
 export interface DefTecnologia {
   id: IdTecnologia;
   nombre: string;
   era: Era;
   capa: CapaTecnologia;
-  /** Obligatorio en capa 'propia'. */
+  /** Obligatorio en capa 'propia'; prohibido en 'tronco' y 'terreno'. */
   pueblo?: IdPueblo;
   /** Ciencia necesaria (antes de la inspiración). */
   costo: number;
   requisitos: IdTecnologia[];
-  /** Solo capa 'terreno': no se muestra hasta cumplirse. */
+  /** Obligatorio en capa 'terreno' (y solo ahí): no se muestra hasta cumplirse. */
   apareceCon?: CondicionAparicion;
-  /** Tener este recurso en tu territorio la abarata (reglas.descuentoInspiracion). */
+  /** Controlar este recurso (una casilla de tu territorio) la abarata para siempre (reglas.descuentoInspiracion). Cualquier capa. */
   inspiracion?: IdRecurso;
-  /** Sin este recurso estratégico en tu territorio no se puede investigar. */
+  /**
+   * Recurso 'estrategico' que hay que controlar al ELEGIRLA (investigar). Solo en
+   * capa 'terreno': el tronco y el árbol propio nunca lo piden, así toda partida
+   * puede llegar a su cumbre.
+   */
   requiereRecurso?: IdRecurso;
-  /** Tecnología cumbre del árbol propio. */
+  /** Tecnología cumbre del árbol propio (una por pueblo, era 'engranajes', = DefPueblo.cumbre). */
   esCumbre?: boolean;
   /** Vía a la que empuja la cumbre (puede ser futura, ej. Avelí → 'economia'). */
   empujaVictoria?: ViaVictoria;
@@ -838,16 +873,52 @@ export interface DefPueblo {
   nombre: string;
   /** Terrenos donde prefiere nacer (el generador de mapas los usa). */
   terrenosOrigen: IdTerreno[];
+  /** Color "#rrggbb" en minúsculas de la primera vez que sale el pueblo en la partida. */
   color: string;
-  /** Para el arte hecho con código; los valores los define interfaz-arte. */
-  aspecto: { techo: string; detalleUnidad: string };
+  /**
+   * Etapa 4. Colores para cuando el pueblo se repite: la vez k (k ≥ 1) usa
+   * coloresAlternos[k − 1]; si falta, el motor aclara u oscurece `color`.
+   */
+  coloresAlternos?: string[];
+  /** Etapa 4. Nombres para cuando se repite ("Tarqa del Norte"); si falta, "Tarqa II". */
+  nombresAlternos?: string[];
+  /**
+   * Para el arte hecho con código; los valores los define interfaz-arte.
+   * `emblema` (etapa 4): forma de la bandera del pueblo; omitido = bandera simple.
+   */
+  aspecto: { techo: string; detalleUnidad: string; emblema?: string };
+  /** Tecnología del tronco con que empiezan todos (la que no tiene requisitos). */
   tecnologiaInicial: IdTecnologia;
+  /**
+   * Etapa 4. Rama de terreno con que empieza este pueblo (Tarqa: Minería): conocida
+   * y aparecida desde el turno 1, sin costo. Debe ser capa 'terreno'.
+   */
+  tecnologiaOrigen?: IdTecnologia;
   ventaja: { descripcion: string; efectos: Efecto[] };
+  /** Pueden incluir unidades 'naval' (van al agua más cercana; contratos.md, "Barcos"). */
   unidadesIniciales: IdTipoUnidad[];
   unidadesUnicas: IdTipoUnidad[];
   edificiosUnicos: IdEdificio[];
+  /** Id de su tecnología cumbre (capa 'propia', esCumbre). */
   cumbre: IdTecnologia;
   nombresCiudades: string[];
+  /** Etapa 4. true = pueblo de pruebas ("plantilla"): la UI no lo ofrece y no se le pide árbol propio ni cumbre real. */
+  soloPruebas?: boolean;
+}
+
+/**
+ * Etapa 4. Forma de cada archivo src/data/pueblos/<id>.json: el pueblo con TODO lo
+ * suyo (árbol propio, unidades y edificios únicos). index.ts los junta en DatosJuego.
+ * Agregar un pueblo = llenar un archivo con esta forma.
+ */
+export interface ArchivoPueblo {
+  pueblo: DefPueblo;
+  /** Sus 12 tecnologías propias (capa 'propia', pueblo = este). */
+  tecnologias: Record<IdTecnologia, DefTecnologia>;
+  /** Sus unidades únicas (DefUnidad.pueblo = este). */
+  unidades: Record<IdTipoUnidad, DefUnidad>;
+  /** Sus edificios únicos (DefEdificio.pueblo = este). */
+  edificios: Record<IdEdificio, DefEdificio>;
 }
 
 export interface DefEra {
@@ -879,7 +950,18 @@ export type Efecto =
   | { tipo: 'fuerza-unidades'; clase?: ClaseUnidad; extra: number }
   | { tipo: 'descuento-compra'; que: 'unidad' | 'edificio' | 'mejora'; porcentaje: number }
   | { tipo: 'experiencia-inicial'; extra: number }
-  | { tipo: 'unidad-naval-inicial' };
+  // --- Nuevos en la etapa 4 (solo de jugador: no valen en edificios ni especializaciones) ---
+  /** Entrar a esos terrenos cuesta `costo` (si es menor que el del terreno) a sus unidades de tierra. */
+  | { tipo: 'movimiento-terreno'; terrenos: IdTerreno[]; costo: number }
+  /** Sus unidades defienden con +porcentaje % parados en esos terrenos (se suma a la defensa del terreno). */
+  | { tipo: 'defensa-terreno'; terrenos: IdTerreno[]; porcentaje: number }
+  /** Puntos de movimiento extra para sus unidades de esa clase (o todas). */
+  | { tipo: 'movimiento-extra'; clase?: ClaseUnidad; extra: number }
+  /** Vida extra que curan sus unidades al cerrar el turno (si curan). */
+  | { tipo: 'curacion-extra'; extra: number }
+  /** Puntos de Puntuación extra (las cumbres). */
+  | { tipo: 'puntos'; extra: number };
+// (Formato 4: se quitó 'unidad-naval-inicial'; los barcos iniciales van en DefPueblo.unidadesIniciales.)
 
 export interface ReglasPorTamano {
   ancho: number;
@@ -1184,4 +1266,56 @@ export interface ApiRendimiento {
     que: 'unidad' | 'edificio' | 'mejora',
     id: string,
   ): number | null;
+}
+
+/**
+ * Etapa 4. En qué situación está una tecnología para un jugador:
+ * - 'conocida': ya la sabe.
+ * - 'en-curso': es su investigacionActual.
+ * - 'investigable': `investigar` la aceptaría ahora (está en accionesValidas).
+ * - 'bloqueada': está en su árbol pero le faltan requisitos o el recurso estratégico.
+ * - 'oculta': rama de terreno que aún no apareció.
+ * - 'ajena': árbol propio de otro pueblo.
+ */
+export type EstadoTecnologia = 'conocida' | 'en-curso' | 'investigable' | 'bloqueada' | 'oculta' | 'ajena';
+
+/** Todo lo que la pantalla del árbol y el consejero necesitan de una tecnología. */
+export interface InfoTecnologia {
+  tecnologia: IdTecnologia;
+  estado: EstadoTecnologia;
+  /** DefTecnologia.costo. */
+  costoBase: number;
+  /** Lo que cuesta de verdad para este jugador (con inspiración si la ganó). */
+  costo: number;
+  inspirada: boolean;
+  /** Requisitos que aún no conoce, en el orden de DefTecnologia.requisitos. */
+  faltanRequisitos: IdTecnologia[];
+  /** Recurso estratégico que le falta controlar (null si no pide o ya lo tiene). */
+  faltaRecurso: IdRecurso | null;
+  /** Para 'bloqueada' | 'oculta' | 'ajena' | 'conocida' | 'en-curso': el mismo motivo que daría `investigar`. null si es investigable. */
+  motivo: string | null;
+}
+
+/**
+ * Lo que exporta src/engine/investigacion.ts (nuevo en la etapa 4). Funciones puras
+ * de solo lectura: el motor las usa en `investigar`, el cierre del turno y el
+ * consejero; la UI, para la pantalla del árbol. Así lo que muestra la pantalla es
+ * lo que el motor hará.
+ */
+export interface ApiInvestigacion {
+  /**
+   * Tecnologías que el jugador ve en su árbol: tronco + propias de su pueblo +
+   * terreno aparecidas. Orden: era (DefEra.orden), capa (tronco, propia, terreno), id alfabético.
+   */
+  tecnologiasDelArbol(datos: SoloLectura<DatosJuego>, jugador: SoloLectura<Jugador>): IdTecnologia[];
+  /** Ramas de terreno que aún no le aparecieron (para "Quedan N ramas por descubrir"). */
+  ramasOcultas(datos: SoloLectura<DatosJuego>, jugador: SoloLectura<Jugador>): number;
+  /** Situación de una tecnología para el jugador (Error si la tecnología o el jugador no existen). */
+  infoTecnologia(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, jugador: IdJugador, tecnologia: IdTecnologia): InfoTecnologia;
+  /** Costo real: con inspiración, redondear(costo × (100 − pct) / 100), pct = redondear(descuentoInspiracion × 100). */
+  costoInvestigacion(datos: SoloLectura<DatosJuego>, jugador: SoloLectura<Jugador>, tecnologia: IdTecnologia): number;
+  /** Cuántas casillas con dueno === jugador tienen ese recurso (todos los mundos; sin exigir mejora). */
+  casillasConRecurso(estado: SoloLectura<EstadoJuego>, jugador: IdJugador, recurso: IdRecurso): number;
+  /** Era del jugador = la de mayor DefEra.orden entre sus tecnologías conocidas ('aldeas' si no conoce ninguna). Solo cambia el aspecto. */
+  eraDeJugador(datos: SoloLectura<DatosJuego>, jugador: SoloLectura<Jugador>): Era;
 }

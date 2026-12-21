@@ -1,6 +1,6 @@
 # Plan de la versión web de Albor (MVP)
 
-Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-21.
+Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-21 (etapa 4).
 
 **Ritmo:** ~7 h por semana (1 a 1,5 h al día, 5 días). **Libres:** 24, 25 y 31 dic, 1 ene.
 **Hito:** versión web jugable el **11 abr 2027**. Si el semestre empieza antes, se estiran las
@@ -105,15 +105,23 @@ solo suma contenido y reglas (aparición, inspiración, requisitos, consejero), 
 
 ## Etapa 4 — Investigación y pueblos (15 feb – 7 mar 2027) [ ]
 
+Contrato **formato 4** (21 dic): sección "Investigación y pueblos" de `docs/contratos.md`,
+`ApiInvestigacion` y `ArchivoPueblo` en `types.ts`. Lo marcado **(P4-1…P4-8)** espera la respuesta de
+Samir; motor y datos pueden empezar con la propuesta (cambiarla después es poco trabajo).
+
 | Orden | Quién | Qué |
 | --- | --- | --- |
-| 1 | D ‖ M | D: tronco completo (16), árboles propios de Tarqa, Avelí y Kauri (un JSON cada uno, 3 por era = 12 con cumbre), 9 de terreno, unidades y edificios únicos, ventajas. M: aparición por exploración, inspiración (−30 %), requisito de recurso estratégico, `sugerirInvestigacion` (3 con motivo), efectos de ventajas |
-| 2 | UI | Pantalla completa del árbol al tocar la ciencia (3 capas, eras en columnas), aviso "nueva rama apareció", colores y techos por pueblo |
-| 3 | P | Validación de datos (ids únicos, requisitos existentes, forma de cada árbol), aparición, inspiración, requisitos |
+| 1 | D ‖ M | **D:** (a) `index.ts`: `CondicionAparicion` con listas, efectos nuevos y sin `unidad-naval-inicial`, junta `tecnologias-terreno.json` y `src/data/pueblos/*.json` (`ArchivoPueblo`; id repetido → Error), `soloPruebas: true` en la plantilla. (b) Tronco completo (16, `mecanica-celeste` en engranajes) y unidades/edificios comunes de las eras nuevas (una militar por era como mínimo, una `naval` común). (c) `tecnologias-terreno.json` (9; sugerencia: Recolección bosque/selva, Minería colinas/montaña, Pesca costa, Agricultura pradera, Trueque desierto, Rituales tundra/pantano, Doma con caballos visto y `requiereRecurso`, Fundición con hierro visto e `inspiracion` hierro, Navegación océano tras Pesca); mejoras con `requiereTecnologia` de su rama. (d) `pueblos/tarqa.json`, `aveli.json`, `kauri.json`: 12 propias (las del diseño), 2–3 unidades y 2 edificios únicos, ventaja (Tarqa: Minería + `vision-extra` en colinas/montaña; Avelí: Pesca + canoa inicial; Kauri: Recolección + madera rinde más), colores y `coloresAlternos`, `nombresAlternos`, `aspecto` (techo, detalle, emblema: valores que pida UI), 8+ nombres de ciudades, cumbre con `empujaVictoria` y efecto `puntos`. Costos de partida: tronco y propias ~20–40 / 60–80 / 110–150 / 180–240 por era, terreno ~10 % menos, cumbre 300–400 |
+| 1 | M (en este orden) | (a) `VERSION_FORMATO = 4`, `inspiraciones: []`, `tecnologiaOrigen`, `nombresAlternos`/`coloresAlternos`, barcos en `unidadesIniciales`; (b) `investigacion.ts` (`ApiInvestigacion` exacta); (c) `investigar` con los 7 pasos y su motivo, cierre paso 3 con `costoInvestigacion`; (d) aparición + inspiración tras la niebla (cada acción y `crearPartida`) con sus eventos; (e) efectos nuevos (`movimiento-terreno`, `defensa-terreno`, `movimiento-extra`, `curacion-extra`, `puntos`); (f) barcos (mover, comprar, atacar, `accionesValidas`; quitar el rechazo "etapa 4"); (g) `sugerirInvestigacion` con la tabla del contrato. Mientras D trabaja, prueba con datos armados a mano |
+| 2 | UI (tras M-b y D-d) | Pantalla del árbol al tocar la ciencia (eras en columnas, 3 capas, `infoTecnologia`, motivo al tocar una no investigable, "Quedan N ramas por descubrir"), consejero arriba con los 3 motivos, avisos `tecnologia-aparecida` e `inspiracion`, elegir pueblo al empezar (P4-7), colores/techos/emblema por pueblo y aspecto por era (`eraDeJugador`), barco en el mapa, bandera rediseñada por pueblo. Pendientes de la etapa 3: la tarjeta de ciudad tapa "Siguiente unidad"; los avisos se montan sobre la tarjeta |
+| 3 | P (tras 1) | `datos.test.ts`: forma de cada capa y de cada árbol propio (tabla del contrato), sin ciclos, eras de requisitos, únicos, `ArchivoPueblo`, colores alternos, efectos nuevos solo de jugador, quitar los 2 `it.todo`; `mapa.test.ts`: formato 4, `tecnologiaOrigen`, canoa de Avelí en agua (100 semillas), inicios de los 3 pueblos. Nuevas: aparición (niebla ≥ 1, orden, `lugar`, sin eventos en `crearPartida`), inspiración (costo en enteros, permanente, en curso), `investigar` ⇔ `infoTecnologia` ⇔ `accionesValidas` en todas las tecnologías, requisito de recurso, barcos, efectos nuevos, consejero (fórmula escrita aparte, orden, motivos, no mira niebla 0), `investigacion.ts` en imports permitidos de `src/ui` y `src/render`. Simulación: por pueblo, 5 semillas mediano de 1 jugador y 60 turnos con azar de `aleatorio.ts` (fundar si se puede; investigar siempre la más barata del camino a la cumbre; el resto al azar entre `accionesValidas`); debe llegar a la cumbre en las 5; anotar el turno en `docs/balance/` |
+| 4 | D (si P falla) | Ajustar costos hasta que la simulación llegue a la cumbre |
+| 5 | A | Revisión de contratos y cierre |
 
 **Cierra con:** cada pueblo puede llegar a su cumbre en una partida de 60 turnos (simulación simple
-con acciones al azar con semilla, sin IA).
-**Probar:** tocar el número de ciencia → árbol; explorar hasta ver costa/montaña y ver aparecer ramas.
+con acciones al azar con semilla, sin IA); `npx tsc --noEmit`, `npm test` y `npm run build` sin errores.
+**Probar:** `npm run dev -- --host` → elegir pueblo → tocar el número de ciencia → árbol con el consejero;
+explorar hasta ver costa/montaña y ver aparecer ramas; poner una ciudad junto a hierro y ver la inspiración.
 
 ## Etapa 5 — Rivales y victorias (8–28 mar 2027) [ ]
 
@@ -162,7 +170,10 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | Montaña | **Transitable** (21 dic): cuesta 3 de movimiento, +50 % defensa, +2 de vista. Pantano: 3 de movimiento, −10 % defensa. Números de generación del mapa aprobados como los dejó datos-pueblos |
 | Ríos | **+1 de comida** a la casilla por donde pasa (21 dic). Entra en la etapa 3 con `rendimientoCasilla` del motor; el número va en los datos (reglas), no escrito en el código |
 | Reglas de la etapa 3 | Samir (21 dic) aceptó P-1…P-15 (`docs/contratos.md`, "Turnos y ciudades"): casillas trabajadas solas, sin consumo de comida, 1 unidad por casilla, unidad comprada sin mover, sin mantenimiento, heridas hasta −50 %, curación 10/20, a distancia no captura, cuerpo a cuerpo avanza y captura, 1 compra por ciudad y turno, cambiar investigación no pierde ciencia, siempre un paso más, atacar gasta el movimiento, colono + guerrero al inicio. Cambios: **se funda también en montaña**; **colono y explorador atacan** con fuerza baja. Ingresos al cerrar el turno de cada jugador; P-11 (sumar con una unidad al lado) la eligió el integrador |
+| Capital original | Cuenta la ciudad fundada, sumada o de un asentamiento vencido; una ciudad capturada a otro jugador **nunca** (integrador, 21 dic) |
+| Pueblos repetidos | `coloresAlternos` y `nombresAlternos` en cada pueblo ("Tarqa del Norte"); si faltan, el motor varía el color y usa "Tarqa II" |
 | Niebla | **Azul pizarra oscuro** (`?niebla=1`, por defecto), elegida por Samir el 21 dic; las variantes 2 y 3 quedan solo para comparar. Bandera simple por ahora: se rediseña en la etapa 4 con los pueblos |
+| Etapa 4 (P4-1…P4-8) | Samir aceptó todas las propuestas (21 dic): inspiración por tener el recurso en territorio, permanente; recurso estratégico solo en unidades y ramas de terreno; cumbre = efecto fuerte + 50 puntos; barcos solo por agua, Avelí con canoa; eras sin bloqueo; ramas ocultas no se muestran ("Quedan N"); elegir pueblo con 3 tarjetas; doctrinas después del MVP |
 
 ## Riesgos abiertos
 
