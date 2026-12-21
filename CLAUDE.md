@@ -1,6 +1,8 @@
 # Albor — juego de estrategia por turnos (MVP web para Safari del iPad)
 
-Juego **original**: no copiar nombres, pueblos, unidades, íconos ni el aspecto de ningún juego existente.
+Juego **original**: no copiar nombres, pueblos, unidades, íconos, modelos ni el aspecto concreto de ningún
+juego existente. Sí se vale inspirarse en principios de estilo (diorama low-poly, claridad tipo ajedrez,
+jerarquía de color) como los de Polytopia o Dorfromantik; la guía de arte está en `docs/biblia-arte.md`.
 Usuario: Samir. Estudia Estadística, programa en Python, TypeScript es nuevo para él → explicar en español
 y dejar comentarios cortos donde algo no sea obvio viniendo de Python. Usa Windows con Node LTS:
 dar comandos de **PowerShell** (WSL solo en la etapa 7, app nativa). Repo en `C:\dev\albor`. Juega en iPad (Safari): todo debe verse y manejarse bien con los dedos.
@@ -11,7 +13,8 @@ dar comandos de **PowerShell** (WSL solo en la etapa 7, app nativa). Repo en `C:
 
 ## Stack
 TypeScript estricto + Vite (`base: './'`) · Three.js · HTML/CSS simple sobre el canvas (sin framework de UI) ·
-Vitest · Playwright con WebKit solo si se aprueba · PWA (manifest + service worker opcional).
+Vitest · Playwright (aprobado, `@playwright/test` 1.65.2, para capturas) · PWA (manifest + service worker
+opcional) · modelos `.glb` CC0 (KayKit, Quaternius) optimizados con `npx @gltf-transform/cli` (aprobado).
 Revisar la documentación actual de cada librería antes de usar su API. **Preguntar a Samir antes de
 instalar cualquier dependencia fuera de esta lista.**
 

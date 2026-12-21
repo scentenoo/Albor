@@ -123,6 +123,16 @@ con acciones al azar con semilla, sin IA); `npx tsc --noEmit`, `npm test` y `npm
 **Probar:** `npm run dev -- --host` → elegir pueblo → tocar el número de ciencia → árbol con el consejero;
 explorar hasta ver costa/montaña y ver aparecer ramas; poner una ciudad junto a hierro y ver la inspiración.
 
+## Etapa 4b — Arte (rama `etapa-4b-arte`) [ ]
+Guía completa en `docs/biblia-arte.md` (pedida por Samir el 21 dic). Solo toca `src/render`, `src/ui`, `public`.
+Aprobado: Playwright 1.65.2 para capturas, modelos CC0 (KayKit, Quaternius) y `npx @gltf-transform/cli`.
+- Pase 1 · I: luz y atmósfera (fondo, hemisférica + sol, ACES, niebla), sombras PCF estáticas + manchas
+  de sombra, montaña con cima plana, espuma en costa, flora y rocas por terreno con `azarDecorativo`.
+- Pase 2 · I: los 14 recursos con figura propia (adiós `G_GEMA`) y fauna ambiental.
+- Pase 3 · I: ciudades, edificios, cumbres, barcos y unidades de los 3 pueblos con modelos.
+**Cierra con:** 60 fps en el iPad en mediano, `calls < 150`, pruebas y build en verde, capturas revisadas;
+merge a `main` solo con el OK de Samir.
+
 ## Etapa 5 — Rivales y victorias (8–28 mar 2027) [ ]
 
 | Orden | Quién | Qué |
