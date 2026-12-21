@@ -1,0 +1,18 @@
+{
+  "trigo":    { "id": "trigo",    "nombre": "Trigo",    "categoria": "basico", "terrenos": ["pradera"], "mejora": "granja", "rendimiento": { "comida": 2 }, "frecuencia": 3 },
+  "frutos":   { "id": "frutos",   "nombre": "Frutos",   "categoria": "basico", "terrenos": ["selva", "bosque", "pantano"], "mejora": "plantacion", "rendimiento": { "comida": 2 }, "frecuencia": 3 },
+  "peces":    { "id": "peces",    "nombre": "Peces",    "categoria": "basico", "terrenos": ["costa", "oceano"], "mejora": "pesqueria", "rendimiento": { "comida": 2 }, "frecuencia": 3 },
+  "madera":   { "id": "madera",   "nombre": "Madera",   "categoria": "basico", "terrenos": ["bosque", "selva"], "mejora": "aserradero", "rendimiento": { "oro": 2 }, "frecuencia": 3 },
+  "piedra":   { "id": "piedra",   "nombre": "Piedra",   "categoria": "basico", "terrenos": ["colinas", "desierto", "tundra"], "mejora": "cantera", "rendimiento": { "oro": 2 }, "frecuencia": 2 },
+
+  "hierro":   { "id": "hierro",   "nombre": "Hierro",   "categoria": "estrategico", "terrenos": ["colinas", "montana"], "mejora": "mina", "rendimiento": { "oro": 1 }, "frecuencia": 2 },
+  "caballos": { "id": "caballos", "nombre": "Caballos", "categoria": "estrategico", "terrenos": ["pradera", "tundra", "desierto"], "mejora": "pastizal", "rendimiento": { "comida": 1, "oro": 1 }, "frecuencia": 2 },
+  "salitre":  { "id": "salitre",  "nombre": "Salitre",  "categoria": "estrategico", "terrenos": ["desierto", "colinas"], "mejora": "mina", "rendimiento": { "oro": 1 }, "frecuencia": 1 },
+  "carbon":   { "id": "carbon",   "nombre": "Carbón",   "categoria": "estrategico", "terrenos": ["colinas", "montana"], "mejora": "mina", "rendimiento": { "oro": 2 }, "frecuencia": 1 },
+
+  "especias": { "id": "especias", "nombre": "Especias", "categoria": "lujo", "terrenos": ["selva", "pantano"], "mejora": "plantacion", "rendimiento": { "oro": 2 }, "frecuencia": 1 },
+  "sal":      { "id": "sal",      "nombre": "Sal",      "categoria": "lujo", "terrenos": ["desierto", "tundra"], "mejora": "mina", "rendimiento": { "oro": 2 }, "frecuencia": 1 },
+  "tintes":   { "id": "tintes",   "nombre": "Tintes",   "categoria": "lujo", "terrenos": ["selva", "bosque"], "mejora": "plantacion", "rendimiento": { "oro": 1, "cultura": 1 }, "frecuencia": 1 },
+  "gemas":    { "id": "gemas",    "nombre": "Gemas",    "categoria": "lujo", "terrenos": ["colinas", "montana"], "mejora": "mina", "rendimiento": { "oro": 3 }, "frecuencia": 1 },
+  "seda":     { "id": "seda",     "nombre": "Seda",     "categoria": "lujo", "terrenos": ["bosque", "selva"], "mejora": "plantacion", "rendimiento": { "oro": 1, "cultura": 1 }, "frecuencia": 1 }
+}

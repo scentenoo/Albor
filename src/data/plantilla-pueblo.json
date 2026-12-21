@@ -1,0 +1,17 @@
+{
+  "id": "plantilla",
+  "nombre": "Pueblo de prueba",
+  "terrenosOrigen": ["pradera", "bosque", "colinas"],
+  "color": "#8a8a8a",
+  "aspecto": { "techo": "plano", "detalleUnidad": "ninguno" },
+  "tecnologiaInicial": "plantilla-inicial",
+  "ventaja": { "descripcion": "Sin ventaja: pueblo para probar el motor.", "efectos": [] },
+  "unidadesIniciales": [],
+  "unidadesUnicas": [],
+  "edificiosUnicos": [],
+  "cumbre": "plantilla-cumbre",
+  "nombresCiudades": [
+    "Primera Luz", "Alto Cauce", "Veralda", "Cerro Manso",
+    "Losaria", "Puente Viejo", "Arenal Quieto", "Miraluz"
+  ]
+}

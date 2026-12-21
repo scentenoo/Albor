@@ -1,0 +1,72 @@
+{
+  "pradera": {
+    "id": "pradera", "nombre": "Pradera",
+    "costoMovimiento": 1, "defensa": 0,
+    "rendimiento": { "comida": 2 },
+    "esAgua": false, "transitable": true, "frecuencia": 3,
+    "generacion": { "banda": "llano", "climas": ["templado"] }
+  },
+  "bosque": {
+    "id": "bosque", "nombre": "Bosque",
+    "costoMovimiento": 2, "defensa": 25,
+    "rendimiento": { "comida": 1, "oro": 1 },
+    "esAgua": false, "transitable": true, "frecuencia": 2,
+    "generacion": { "banda": "llano", "climas": ["templado", "frio"] }
+  },
+  "selva": {
+    "id": "selva", "nombre": "Selva",
+    "costoMovimiento": 2, "defensa": 25,
+    "rendimiento": { "comida": 1, "ciencia": 1 },
+    "esAgua": false, "transitable": true, "frecuencia": 3,
+    "generacion": { "banda": "llano", "climas": ["humedo"] }
+  },
+  "pantano": {
+    "id": "pantano", "nombre": "Pantano",
+    "costoMovimiento": 3, "defensa": -10,
+    "rendimiento": { "comida": 1 },
+    "esAgua": false, "transitable": true, "frecuencia": 1,
+    "generacion": { "banda": "llano", "climas": ["humedo"] }
+  },
+  "desierto": {
+    "id": "desierto", "nombre": "Desierto",
+    "costoMovimiento": 1, "defensa": 0,
+    "rendimiento": { "oro": 1 },
+    "esAgua": false, "transitable": true, "frecuencia": 1,
+    "generacion": { "banda": "llano", "climas": ["seco"] }
+  },
+  "tundra": {
+    "id": "tundra", "nombre": "Tundra",
+    "costoMovimiento": 1, "defensa": 0,
+    "rendimiento": { "comida": 1 },
+    "esAgua": false, "transitable": true, "frecuencia": 3,
+    "generacion": { "banda": "llano", "climas": ["frio"] }
+  },
+  "colinas": {
+    "id": "colinas", "nombre": "Colinas",
+    "costoMovimiento": 2, "defensa": 25,
+    "rendimiento": { "comida": 1, "oro": 1 },
+    "esAgua": false, "transitable": true, "vistaExtra": 1, "frecuencia": 1,
+    "generacion": { "banda": "colina" }
+  },
+  "montana": {
+    "id": "montana", "nombre": "Montaña",
+    "costoMovimiento": 3, "defensa": 50,
+    "rendimiento": { "oro": 1 },
+    "esAgua": false, "transitable": true, "vistaExtra": 2, "frecuencia": 1,
+    "generacion": { "banda": "montana" }
+  },
+  "costa": {
+    "id": "costa", "nombre": "Costa",
+    "costoMovimiento": 1, "defensa": 0,
+    "rendimiento": { "comida": 1, "oro": 1 },
+    "esAgua": true, "transitable": true, "frecuencia": 1,
+    "generacion": { "banda": "costa" }
+  },
+  "oceano": {
+    "id": "oceano", "nombre": "Océano",
+    "costoMovimiento": 1, "defensa": 0,
+    "rendimiento": { "comida": 1 },
+    "esAgua": true, "transitable": true, "frecuencia": 1,
+    "generacion": { "banda": "agua-profunda" }
+  }
+}

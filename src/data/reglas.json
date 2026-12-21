@@ -1,0 +1,59 @@
+{
+  "reglas": {
+    "vidaUnidad": 100,
+    "vidaCiudadBase": 200,
+    "poblacionPorNivel": [0, 1, 3, 5, 8, 12, 16, 21],
+    "comidaParaCrecer": { "base": 10, "porPoblacion": 5 },
+    "nivelesEspecializacion": [3, 5, 7],
+    "costoCulturaRadio": [0, 0, 30, 80],
+    "descuentoInspiracion": 0.3,
+    "comprasPorCiudadPorTurno": 1,
+    "costoSumarAsentamiento": { "cultura": 60, "oro": 100 },
+    "premiosVestigio": { "oro": 30, "ciencia": 20, "unidad": "explorador" },
+    "experienciaPorRango": [0, 10, 25, 45],
+    "combate": { "danoBase": 30, "escala": 25 },
+    "horizonte": { "tecnologiaRequerida": "mecanica-celeste", "costoOroPorEtapa": [300, 400, 500] },
+    "puntos": {
+      "porPoblacion": 1,
+      "porTecnologia": 3,
+      "porCasilla": 0.5,
+      "porEtapaHorizonte": 20,
+      "porVictoria": 50
+    },
+    "generacion": {
+      "fraccionAgua": 0.35,
+      "fraccionMontana": 0.08,
+      "fraccionColina": 0.15,
+      "fraccionFrio": 0.2,
+      "fraccionSeco": 0.15,
+      "fraccionHumedo": 0.25,
+      "densidadRecursos": 0.15,
+      "largoMaximoRio": 8,
+      "largoMinimoRio": 3,
+      "radioOrigen": 2,
+      "minimoCasillasOrigen": 3,
+      "margenBordeInicio": 2,
+      "distanciaInicioVestigio": 3,
+      "distanciaInicioAsentamiento": 4,
+      "distanciaEntreAsentamientos": 4,
+      "pesosVestigio": { "oro": 2, "ciencia": 2, "unidad": 1 },
+      "poblacionAsentamiento": 2,
+      "nombresAsentamientos": [
+        "Ormel", "Tisuna", "Quellaro", "Brumal", "Asterra", "Huaycor", "Lindovar", "Marisel",
+        "Ocrena", "Yupanal", "Cantalisa", "Ventorro", "Iralde", "Nubalca", "Tomarí", "Valcendra"
+      ],
+      "radioVisionInicial": 2,
+      "intentosGeneracion": 50
+    }
+  },
+  "reglasPorTamano": {
+    "pequeno": {
+      "ancho": 16, "alto": 16, "limiteTurnos": 40, "rivales": 2, "etapasHorizonte": 2,
+      "distanciaMinimaInicios": 6, "vestigios": 6, "asentamientosLibres": 3, "rios": 3
+    },
+    "mediano": {
+      "ancho": 24, "alto": 24, "limiteTurnos": 60, "rivales": 4, "etapasHorizonte": 3,
+      "distanciaMinimaInicios": 7, "vestigios": 10, "asentamientosLibres": 5, "rios": 5
+    }
+  }
+}

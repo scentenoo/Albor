@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "sim": "node scripts/sim.ts",
+    "mapa": "node scripts/mapa.ts",
     "iconos": "node scripts/iconos.mjs"
   },
   "devDependencies": {

@@ -150,6 +150,7 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | Dónde vive el repo | `C:\dev\albor`, fuera de OneDrive, con `.gitattributes` `eol=lf` |
 | 4 rivales en mediano | **Se repiten pueblos** con nombre y color propios ("Tarqa del Norte") |
 | Hosting | **Render, Static Site** `albor` (https://albor-lkgj.onrender.com), repo privado de GitHub, auto-deploy en push a `main`, `NODE_VERSION=24` |
+| Montaña | **Transitable** (21 dic): cuesta 3 de movimiento, +50 % defensa, +2 de vista. Pantano: 3 de movimiento, −10 % defensa. Números de generación del mapa aprobados como los dejó datos-pueblos |
 
 ## Riesgos abiertos
 
