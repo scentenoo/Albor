@@ -1,0 +1,26 @@
+{
+  "fogon-comun": {
+    "id": "fogon-comun", "nombre": "El Fogón Común", "era": "aldeas", "capa": "tronco",
+    "costo": 20, "requisitos": [],
+    "desbloquea": { "edificios": ["monumento"] },
+    "descripcion": "Las familias se juntan alrededor de un mismo fuego y cuentan sus historias. Todo pueblo empieza sabiéndolo."
+  },
+  "surcos-y-semillas": {
+    "id": "surcos-y-semillas", "nombre": "Surcos y Semillas", "era": "aldeas", "capa": "tronco",
+    "costo": 30, "requisitos": ["fogon-comun"],
+    "desbloquea": { "edificios": ["granero"] },
+    "descripcion": "Guardar la mejor semilla y abrir la tierra en hileras. Las ciudades crecen más rápido."
+  },
+  "marcas-en-el-barro": {
+    "id": "marcas-en-el-barro", "nombre": "Marcas en el Barro", "era": "aldeas", "capa": "tronco",
+    "costo": 40, "requisitos": ["fogon-comun"],
+    "desbloquea": { "edificios": ["biblioteca"] },
+    "descripcion": "Rayas en tablillas de barro para contar cosechas y lunas: el primer paso del saber escrito."
+  },
+  "vigias-y-cercos": {
+    "id": "vigias-y-cercos", "nombre": "Vigías y Cercos", "era": "aldeas", "capa": "tronco",
+    "costo": 40, "requisitos": ["fogon-comun"],
+    "desbloquea": { "unidades": ["arquero"], "edificios": ["muralla"] },
+    "descripcion": "Arcos de caza que también defienden, y cercos de piedra alrededor de las casas."
+  }
+}

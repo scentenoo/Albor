@@ -1,0 +1,6 @@
+[
+  { "id": "aldeas", "nombre": "Era de las Aldeas", "orden": 1 },
+  { "id": "caminos", "nombre": "Era de los Caminos", "orden": 2 },
+  { "id": "velas", "nombre": "Era de las Velas", "orden": 3 },
+  { "id": "engranajes", "nombre": "Era de los Engranajes", "orden": 4 }
+]

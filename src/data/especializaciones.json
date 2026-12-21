@@ -1,0 +1,37 @@
+{
+  "forja": {
+    "id": "forja", "nombre": "Forja",
+    "descripcion": "Ciudad de talleres y yunques: arma tropas más baratas y mejor entrenadas. Empuja hacia el Dominio.",
+    "niveles": [
+      { "nivel": 3, "efectos": [
+        { "tipo": "descuento-compra", "que": "unidad", "porcentaje": 15 },
+        { "tipo": "rendimiento-ciudad", "extra": { "oro": 2 } }
+      ] },
+      { "nivel": 5, "efectos": [
+        { "tipo": "experiencia-inicial", "extra": 10 },
+        { "tipo": "defensa-ciudad", "extra": 4 }
+      ] },
+      { "nivel": 7, "efectos": [
+        { "tipo": "descuento-compra", "que": "unidad", "porcentaje": 15 },
+        { "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 20 }
+      ] }
+    ]
+  },
+  "academia": {
+    "id": "academia", "nombre": "Academia",
+    "descripcion": "Ciudad de maestros y observadores del cielo: rinde mucha ciencia y es la única que puede levantar el Proyecto Horizonte.",
+    "niveles": [
+      { "nivel": 3, "efectos": [
+        { "tipo": "rendimiento-ciudad", "extra": { "ciencia": 2 } }
+      ] },
+      { "nivel": 5, "efectos": [
+        { "tipo": "porcentaje-rendimiento", "recurso": "ciencia", "porcentaje": 25 },
+        { "tipo": "descuento-compra", "que": "edificio", "porcentaje": 15 }
+      ] },
+      { "nivel": 7, "efectos": [
+        { "tipo": "porcentaje-rendimiento", "recurso": "ciencia", "porcentaje": 25 },
+        { "tipo": "rendimiento-ciudad", "extra": { "ciencia": 3 } }
+      ] }
+    ]
+  }
+}

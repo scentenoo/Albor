@@ -1,0 +1,235 @@
+// Cierre del turno de un jugador, puntos, crónica y fin de la partida
+// (docs/contratos.md → "Cierre del turno", "Fin de la partida al límite").
+// Las funciones que reciben `EstadoJuego` modifican esa copia (la hizo aplicarAccion).
+import { casillaMut, evento, nivelDePoblacion } from './comun.ts';
+import { RECURSOS_RENDIMIENTO, rendimientoCero, rendimientoCiudad, umbralCrecer, vidaMaxCiudad } from './rendimiento.ts';
+import { idsOrdenados, tiene, type Datos, type Estado } from './util.ts';
+import type { EstadisticasJugador, EstadoJuego, Evento, IdJugador, RegistroTurno } from './types.ts';
+
+// ---------------------------------------------------------------------------
+// Puntos y estadísticas
+// ---------------------------------------------------------------------------
+
+/** Casillas con dueño `jugador` en todos los mundos. */
+function territorio(estado: Estado, jugador: IdJugador): number {
+  let n = 0;
+  for (const mundoId of Object.keys(estado.mundos)) {
+    for (const c of estado.mundos[mundoId]!.casillas) if (c.dueno === jugador) n++;
+  }
+  return n;
+}
+
+export function puntos(datos: Datos, estado: Estado, jugador: IdJugador): number {
+  if (!tiene(estado.jugadores, jugador)) return 0;
+  const p = datos.reglas.puntos;
+  let poblacion = 0;
+  let etapas = 0;
+  for (const id of idsOrdenados(estado.ciudades)) {
+    const c = estado.ciudades[id]!;
+    if (c.dueno !== jugador) continue;
+    poblacion += c.poblacion;
+    etapas += c.etapasHorizonte;
+  }
+  const tecnologias = estado.jugadores[jugador]!.tecnologiasConocidas.length;
+  const victorias = estado.victorias.filter((v) => v.jugador === jugador).length;
+  return Math.floor(
+    poblacion * p.porPoblacion +
+      tecnologias * p.porTecnologia +
+      territorio(estado, jugador) * p.porCasilla +
+      etapas * p.porEtapaHorizonte +
+      victorias * p.porVictoria,
+  );
+}
+
+function estadisticas(datos: Datos, estado: Estado, jugador: IdJugador): EstadisticasJugador {
+  const j = estado.jugadores[jugador]!;
+  let poblacion = 0;
+  let ciudades = 0;
+  for (const id of idsOrdenados(estado.ciudades)) {
+    const c = estado.ciudades[id]!;
+    if (c.dueno !== jugador) continue;
+    poblacion += c.poblacion;
+    ciudades++;
+  }
+  let fuerzaMilitar = 0;
+  for (const id of idsOrdenados(estado.unidades)) {
+    const u = estado.unidades[id]!;
+    if (u.dueno !== jugador || !tiene(datos.unidades, u.tipo)) continue;
+    const def = datos.unidades[u.tipo]!;
+    if (def.clase === 'civil' || def.clase === 'exploracion') continue;
+    fuerzaMilitar += (def.fuerza * u.vida) / datos.reglas.vidaUnidad;
+  }
+  return {
+    poblacion,
+    ciencia: j.ultimoIngreso.ciencia,
+    oro: j.ultimoIngreso.oro,
+    cultura: j.ultimoIngreso.cultura,
+    tesoro: j.oro,
+    territorio: territorio(estado, jugador),
+    fuerzaMilitar,
+    ciudades,
+    tecnologias: j.tecnologiasConocidas.length,
+    puntos: puntos(datos, estado, jugador),
+  };
+}
+
+function registrarTurno(datos: Datos, estado: EstadoJuego): void {
+  const porJugador: RegistroTurno['porJugador'] = {};
+  for (const id of estado.ordenJugadores) porJugador[id] = estadisticas(datos, estado, id);
+  estado.cronica.turnos.push({ turno: estado.turno, porJugador });
+}
+
+// ---------------------------------------------------------------------------
+// Fin de la partida
+// ---------------------------------------------------------------------------
+
+/** Cierra la partida (límite de turnos, o nadie queda en juego). */
+export function terminarPartida(datos: Datos, estado: EstadoJuego, eventos: Evento[]): void {
+  const f = estado.final;
+  if (f.estado === 'terminada') return;
+  if (f.estado === 'ganada') {
+    estado.final = { estado: 'terminada', ganador: f.ganador, via: f.via, turno: f.turno };
+  } else {
+    // Gana quien tenga más puntos; empate → el primero en ordenJugadores (por eso `>` estricto).
+    let ganador = estado.ordenJugadores[0]!;
+    let mejor = puntos(datos, estado, ganador);
+    for (const id of estado.ordenJugadores.slice(1)) {
+      const p = puntos(datos, estado, id);
+      if (p > mejor) {
+        mejor = p;
+        ganador = id;
+      }
+    }
+    const victoria = { jugador: ganador, via: 'puntuacion' as const, turno: estado.turno };
+    estado.victorias.push(victoria);
+    eventos.push(evento(estado, ganador, null, { tipo: 'victoria', victoria: { ...victoria } }));
+    estado.final = { estado: 'terminada', ganador, via: 'puntuacion', turno: estado.turno };
+  }
+  eventos.push(evento(estado, null, null, { tipo: 'partida-terminada', final: { ...estado.final } }));
+}
+
+/**
+ * Marca `eliminado` a quien se quedó sin ciudades ni unidades (evento 'jugador-eliminado').
+ * Si ya no queda nadie en juego, la partida termina como al límite.
+ */
+export function revisarEliminados(datos: Datos, estado: EstadoJuego, eventos: Evento[]): void {
+  if (estado.final.estado === 'terminada') return;
+  for (const id of estado.ordenJugadores) {
+    const j = estado.jugadores[id]!;
+    if (j.eliminado) continue;
+    const tieneAlgo =
+      Object.values(estado.ciudades).some((c) => c.dueno === id) || Object.values(estado.unidades).some((u) => u.dueno === id);
+    if (tieneAlgo) continue;
+    j.eliminado = true;
+    eventos.push(evento(estado, id, null, { tipo: 'jugador-eliminado', eliminado: id }));
+  }
+  if (estado.ordenJugadores.every((id) => estado.jugadores[id]!.eliminado)) {
+    registrarTurno(datos, estado);
+    terminarPartida(datos, estado, eventos);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// terminar-turno
+// ---------------------------------------------------------------------------
+
+/** Cierre del turno de `x`, en el orden exacto del contrato (pasos 1–6; el 7, niebla, lo hace aplicarAccion). */
+export function terminarTurno(datos: Datos, estado: EstadoJuego, x: IdJugador, eventos: Evento[]): void {
+  const jugador = estado.jugadores[x]!;
+  const reglas = datos.reglas;
+  const ingreso = rendimientoCero();
+
+  // 1. Ciudades de X por id numérico.
+  for (const id of idsOrdenados(estado.ciudades)) {
+    const c = estado.ciudades[id]!;
+    if (c.dueno !== x) continue;
+    const donde = { mundo: c.mundo, hex: c.posicion };
+    // (a) Lo que rinde ahora (antes de crecer).
+    const total = rendimientoCiudad(datos, estado, id).total;
+    for (const k of RECURSOS_RENDIMIENTO) ingreso[k] += total[k];
+    jugador.oro += total.oro;
+    jugador.cultura += total.cultura;
+    jugador.progresoInvestigacion += total.ciencia;
+    c.comida += total.comida;
+    // (b) Crecer, como mucho una vez por turno; lo que sobra queda.
+    const umbral = umbralCrecer(datos, c.poblacion);
+    if (c.comida >= umbral) {
+      c.poblacion++;
+      c.comida -= umbral;
+      eventos.push(evento(estado, x, donde, { tipo: 'ciudad-crecio', ciudad: id, poblacion: c.poblacion }));
+    }
+    // (c) Nivel según población.
+    const nivel = nivelDePoblacion(datos, c.poblacion);
+    if (nivel > c.nivel) {
+      c.nivel = nivel;
+      const primerNivel = reglas.nivelesEspecializacion[0];
+      const puedeEspecializar = primerNivel !== undefined && nivel >= primerNivel && c.especializacion === null;
+      eventos.push(evento(estado, x, donde, { tipo: 'ciudad-subio-nivel', ciudad: id, nivel, puedeEspecializar }));
+    } else {
+      c.nivel = nivel;
+    }
+    // (d) Curar. (e) Compras a 0.
+    c.vida = Math.min(vidaMaxCiudad(datos, c), c.vida + reglas.curacion.ciudad);
+    c.comprasEsteTurno = 0;
+  }
+
+  // 2. Ingreso del turno (aunque sea todo 0).
+  jugador.ultimoIngreso = ingreso;
+  eventos.push(evento(estado, x, null, { tipo: 'ingresos', ingreso: { ...ingreso } }));
+
+  // 3. Investigación: una por turno.
+  const actual = jugador.investigacionActual;
+  if (actual !== null && tiene(datos.tecnologias, actual)) {
+    const costo = datos.tecnologias[actual]!.costo;
+    if (jugador.progresoInvestigacion >= costo) {
+      jugador.tecnologiasConocidas.push(actual);
+      jugador.progresoInvestigacion -= costo;
+      jugador.investigacionActual = null;
+      eventos.push(evento(estado, x, null, { tipo: 'tecnologia-completada', tecnologia: actual }));
+    }
+  }
+
+  // 4. Unidades de X por id: curar si no se movió ni actuó (P-7); luego movimiento completo.
+  for (const id of idsOrdenados(estado.unidades)) {
+    const u = estado.unidades[id]!;
+    if (u.dueno !== x) continue;
+    const movimiento = tiene(datos.unidades, u.tipo) ? datos.unidades[u.tipo]!.movimiento : 0;
+    if (!u.haActuado && u.movimientosRestantes === movimiento) {
+      const cas = casillaMut(estado, u.mundo, u.posicion);
+      const cura = cas !== null && cas.dueno === x ? reglas.curacion.unidadEnTerritorio : reglas.curacion.unidad;
+      u.vida = Math.min(reglas.vidaUnidad, u.vida + cura);
+    }
+    u.movimientosRestantes = movimiento;
+    u.haActuado = false;
+  }
+
+  // 5. Siguiente jugador (salta eliminados). "Dar la vuelta" = no queda nadie después de X en la ronda.
+  const orden = estado.ordenJugadores;
+  const posX = orden.indexOf(x);
+  const vivo = (id: IdJugador): boolean => !estado.jugadores[id]!.eliminado;
+  let siguiente = orden.slice(posX + 1).find(vivo);
+  if (siguiente === undefined) {
+    // (a) Asentamientos libres se curan (mundos y casillas en orden).
+    for (const mundoId of Object.keys(estado.mundos).sort()) {
+      for (const cas of estado.mundos[mundoId]!.casillas) {
+        if (cas.asentamiento !== null) {
+          cas.asentamiento.vida = Math.min(reglas.vidaAsentamiento, cas.asentamiento.vida + reglas.curacion.asentamiento);
+        }
+      }
+    }
+    // (b) Foto del turno.
+    registrarTurno(datos, estado);
+    // (c) Fin al límite: no hay paso 6.
+    if (estado.turno >= estado.limiteTurnos) {
+      terminarPartida(datos, estado, eventos);
+      return;
+    }
+    // (d) Turno nuevo.
+    estado.turno++;
+    siguiente = orden.find(vivo) ?? x;
+  }
+
+  // 6. Le toca al siguiente.
+  estado.jugadorActivo = siguiente;
+  eventos.push(evento(estado, siguiente, null, { tipo: 'turno-iniciado' }));
+}

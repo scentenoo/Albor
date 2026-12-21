@@ -534,6 +534,8 @@ function intentarMapa(ctx: Contexto, rngInicial: EstadoAleatorio): ResultadoInte
               id: `a${posAsentamiento + 1}`,
               nombre: nombreDeLista(g.nombresAsentamientos, posAsentamiento),
               poblacion: g.poblacionAsentamiento,
+              // Formato 3: nace con la vida máxima de los asentamientos.
+              vida: datos.reglas.vidaAsentamiento,
             },
     };
   });

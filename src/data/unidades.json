@@ -1,0 +1,19 @@
+{
+  "colono": {
+    "id": "colono", "nombre": "Colono", "clase": "civil", "era": "aldeas",
+    "costoOro": 60, "fuerza": 2, "movimiento": 2, "vision": 2, "puedeFundar": true
+  },
+  "explorador": {
+    "id": "explorador", "nombre": "Explorador", "clase": "exploracion", "era": "aldeas",
+    "costoOro": 30, "fuerza": 5, "movimiento": 3, "vision": 3
+  },
+  "guerrero": {
+    "id": "guerrero", "nombre": "Guerrero", "clase": "cuerpo-a-cuerpo", "era": "aldeas",
+    "costoOro": 40, "fuerza": 12, "movimiento": 2, "vision": 2
+  },
+  "arquero": {
+    "id": "arquero", "nombre": "Arquero", "clase": "distancia", "era": "aldeas",
+    "costoOro": 55, "fuerza": 7, "fuerzaDistancia": 12, "alcance": 2, "movimiento": 2, "vision": 2,
+    "requiereTecnologia": "vigias-y-cercos"
+  }
+}

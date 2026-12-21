@@ -1,0 +1,22 @@
+{
+  "monumento": {
+    "id": "monumento", "nombre": "Piedra de los Relatos", "costoOro": 40,
+    "rendimiento": { "cultura": 2 },
+    "requiereTecnologia": "fogon-comun"
+  },
+  "granero": {
+    "id": "granero", "nombre": "Granero", "costoOro": 50,
+    "rendimiento": { "comida": 2 },
+    "requiereTecnologia": "surcos-y-semillas"
+  },
+  "biblioteca": {
+    "id": "biblioteca", "nombre": "Casa de las Tablillas", "costoOro": 60,
+    "rendimiento": { "ciencia": 2 },
+    "requiereTecnologia": "marcas-en-el-barro"
+  },
+  "muralla": {
+    "id": "muralla", "nombre": "Muralla", "costoOro": 60,
+    "efectos": [{ "tipo": "defensa-ciudad", "extra": 6 }],
+    "requiereTecnologia": "vigias-y-cercos"
+  }
+}
