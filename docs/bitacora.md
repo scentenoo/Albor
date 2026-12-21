@@ -64,3 +64,20 @@ Falla también si no encuentra archivos o falta `types.ts`. El revisor se prueba
 `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` (o usar `npm.cmd`).
 **Pedido de Samir:** acercar/alejar y moverse por el mapa. Ya está en la etapa 2, paso 2
 (arrastrar = cámara, pellizcar = zoom); se hace ahí, sobre el mapa real.
+
+## 2026-12-21 · arquitecto · Etapa 1 — contrato formato 2 (generación de mapas)
+**Hice:** con OK del integrador, `types.ts` y `contratos.md` a formato 2: `DefTerreno.generacion` (`banda` + `climas?`, uniones `BandaAltura` y `Clima`), `ReglasGenerales.generacion` (`ReglasGeneracion`: fracciones por orden, ríos, origen, distancias, vestigios, asentamientos, visión inicial, intentos), en `ReglasPorTamano` `distanciaMinimaInicios`/`vestigios`/`asentamientosLibres`/`rios`, `Jugador.inicio: Lugar`, `DatosJuego.especializaciones` como `Partial`, firmas `ApiHex`/`ApiAleatorio`/`ApiNiebla`. En `contratos.md`: pasos del generador, mínimo de datos para `crearPartida` en la etapa 1 (con reglas de tolerancia), tabla de funciones auxiliares, invariante 12 e historial. En `plan.md`, el criterio de cierre de la etapa 1 apunta a `distanciaMinimaInicios`.
+**Pruebas que corrí:** `npx tsc --noEmit` → sin errores. `npm test` → 1.ª y 2.ª corrida: 2 archivos fallan con "Cannot read properties of undefined (reading 'config')" en `describe` (sin tests corridos, sin otro node abierto); 3 corridas siguientes: 9/9 verde. Es la misma falla intermitente que anotó pruebas-balance en la etapa 0.
+**Necesito de otros:** datos-pueblos: `generacion` en cada terreno (al menos uno por banda), `reglas.generacion` y los 4 campos nuevos por tamaño, plantilla con `unidadesIniciales: []`. Motor: generador según "Generación del mapa", `Jugador.inicio`, `hex.ts`/`aleatorio.ts`/`niebla.ts` con las firmas `Api*`. Pruebas-balance: `const revisar: ApiHex = hex;` y la invariante 12. Integrador: investigar la falla intermitente de Vitest (¿caché de vite tras cambiar archivos?).
+**Propuestas de cambio de contrato:** ninguna pendiente (todo lo de arriba ya aplicado con OK).
+
+## 2026-12-21 · integrador · Etapa 1 — contrato formato 2 aprobado; falla intermitente de Vitest
+**Hice:** revisé y aprobé el contrato formato 2 del arquitecto (generación de mapas). Instalé
+`@types/node` 24.19.4 (aprobado por Samir; tipos de Node 24, el que usa Render).
+**Falla de Vitest:** "Cannot read properties of undefined (reading 'config')" en `describe`, en los
+dos archivos a la vez, apareció 4 veces en tandas de ~1 minuto tras cambios (instalación, contrato)
+y luego pasó sola. No se reprodujo a propósito (ni editando src/engine, ni borrando cachés, ni
+corriendo uno o dos archivos). Sospechosa principal: la caché en disco de módulos de Vitest 5
+(`node_modules/.vitest-cache`, activa por defecto). Quedó apagada con `test.fsModuleCache: false`.
+**Si vuelve a aparecer:** con la caché apagada, la causa es otra; anotar la hora, qué cambió antes y
+la traza completa (`npx vitest run 2>&1`), y avisar al integrador.

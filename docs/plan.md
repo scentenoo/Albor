@@ -59,7 +59,8 @@ npm run dev -- --host        # muestra "Network: http://192.168.x.x:5173"
 | 4 | A | Revisión de contratos (primer uso real de `types.ts`) |
 
 **Cierra con:** pruebas verdes; 100 semillas generan mapas válidos (cada jugador con terreno de origen,
-sin inicios a menos de N casillas).
+sin inicios a menos de `reglasPorTamano.distanciaMinimaInicios`). Contrato de formato 2: ver
+"Generación del mapa" y "Mínimo de datos para `crearPartida`" en `docs/contratos.md`.
 **Probar:** en PowerShell `npm test` y el script de consola; en el iPad todavía no hay nada nuevo que ver.
 
 ## Etapa 2 — Mapa en pantalla, versión liviana (11–24 ene 2027) [ ]

@@ -1,6 +1,6 @@
 # Contratos entre módulos
 
-Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
+**Versión de formato actual: 2** (2026-12-21). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
 corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 
 ## Flujo
@@ -45,6 +45,9 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 10. **Toda partida termina** al llegar a `limiteTurnos`.
 11. **Redundancias vigiladas:** `Casilla.dueno == ciudades[Casilla.ciudadDuena].dueno`;
     `Ciudad.nivel` es el que da su población; `Casilla.hex` coincide con su índice.
+12. **Mapa generado válido** (desde formato 2): `Casilla.rio` solo en tierra; ninguna casilla tiene a la
+    vez vestigio y asentamiento; no hay vestigio, asentamiento ni recurso en una casilla de inicio;
+    los inicios cumplen las distancias y la regla de terreno de origen de `reglas.generacion`.
 
 ## Tipos, quién los produce y quién los usa
 
@@ -69,6 +72,9 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 | `JugarTurnoIA` | Turno completo de un rival | IA | UI (tras terminar turno), simulador |
 | `DatosJuego`, `Def*`, `Efecto`, `Reglas*` | Contenido y números del juego | datos-pueblos (JSON) | motor, UI (nombres, colores) |
 | `SoloLectura<T>` | Versión de solo lectura profunda de un tipo | — | firmas de la API |
+| `BandaAltura`, `Clima`, `GeneracionTerreno` | Dónde pone cada terreno el generador | datos-pueblos (en `DefTerreno`) | motor (generador) |
+| `ReglasGeneracion` | Números del generador que no dependen del tamaño | datos-pueblos (`reglas.json`) | motor |
+| `ApiHex`, `ApiAleatorio`, `ApiNiebla`, `DimensionesMapa`, `Punto2D`, `Sorteo` | Firmas de `hex.ts`, `aleatorio.ts`, `niebla.ts` | motor | render, UI, IA, pruebas |
 
 ### Detalles que importan
 
@@ -103,6 +109,88 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
   `Mundo.clase`, `EstadoDiplomatico` y `Evento` son uniones que se amplían. Al ampliar una,
   TypeScript señala cada `switch` que falta completar.
 
+## Generación del mapa (formato 2)
+
+`crearPartida` arma el mundo `"origen"` solo con datos; **el motor no escribe ids de terreno a mano**.
+Pasos (todo el azar sale de `rng`, en este orden):
+
+1. **Altura, temperatura y humedad** por casilla (ruido suave con semilla, 0..1; la temperatura baja
+   hacia la fila 0 y la última). El método de ruido lo elige motor.
+2. **Banda de altura**, por orden (percentiles, no umbrales): la `fraccionAgua` más baja es agua; el
+   agua con alguna vecina de tierra es `'costa'`, la otra `'agua-profunda'`. De la tierra, la
+   `fraccionMontana` más alta es `'montana'`, la `fraccionColina` siguiente `'colina'`, el resto `'llano'`.
+3. **Clima** de la tierra, por orden: `fraccionFrio` más fría → `'frio'`; del resto, `fraccionSeco` más
+   seca → `'seco'` y `fraccionHumedo` más húmeda → `'humedo'`; lo demás `'templado'`.
+4. **Terreno:** entre los `DefTerreno` con `generacion.banda` igual y `climas` que incluye el clima (u
+   omitido), uno al azar con `frecuencia` como peso. Si ninguno calza con el clima, entre todos los de
+   esa banda. Terrenos sin `generacion` nunca salen. Así costa y océano se distinguen por la banda,
+   no por un id fijo.
+5. **Ríos:** `reglasPorTamano.rios` intentos; nacen en colina o montaña, bajan a la vecina más baja
+   hasta tocar agua, otro río o `largoMaximoRio`; si quedan con menos de `largoMinimoRio`, se descartan.
+   Solo marcan `rio: true` en tierra.
+6. **Inicios** (uno por jugador, en el orden de `config.jugadores`): tierra transitable, a
+   `margenBordeInicio` o más del borde, a `distanciaMinimaInicios` o más de otro inicio, y con al menos
+   `minimoCasillasOrigen` casillas (contando la propia) a distancia ≤ `radioOrigen` cuyo terreno esté
+   en `DefPueblo.terrenosOrigen` (lista vacía = cualquier tierra). Se guarda en `Jugador.inicio`.
+7. **Asentamientos libres** (`reglasPorTamano.asentamientosLibres`, ids `"a1"`, `"a2"`…, nombres de
+   `nombresAsentamientos`) y **vestigios** (`reglasPorTamano.vestigios`, tipo según `pesosVestigio`),
+   en tierra transitable, respetando `distanciaInicioAsentamiento`, `distanciaEntreAsentamientos` y
+   `distanciaInicioVestigio`.
+8. **Recursos:** cada casilla libre (sin inicio, vestigio ni asentamiento) que admite algún recurso
+   recibe uno con probabilidad `densidadRecursos`, elegido por `DefRecurso.frecuencia` entre los que
+   admiten ese terreno. `natural-unico` no se reparte en el MVP.
+9. **Niebla inicial:** `nieblaInicial(mundo, inicio, radioVisionInicial)` por jugador (más tarde, también
+   la visión de las unidades iniciales).
+
+Si algo no cabe (inicios, origen, distancias, cantidades exactas), se descarta el mapa y se repite
+desde el paso 1 **sin reiniciar `rng`**; tras `intentosGeneracion` intentos, `Error` en español.
+
+## Mínimo de datos para `crearPartida` (etapa 1)
+
+En la etapa 1 todavía no hay tecnologías, unidades, edificios ni especializaciones. `crearPartida`
+debe funcionar con:
+
+| Campo de `DatosJuego` | Mínimo en etapa 1 |
+| --- | --- |
+| `version` | `"mvp-0"` o similar |
+| `terrenos` | completos, con `generacion`; al menos uno por cada `BandaAltura` (si falta una banda → `Error`) |
+| `recursos`, `mejoras` | completos o `{}` (`DefRecurso.mejora` puede apuntar a una mejora de `mejoras.json`) |
+| `pueblos` | al menos `plantilla-pueblo.json` (id `"plantilla"`), con `terrenosOrigen` válidos y `unidadesIniciales: []` |
+| `edificios`, `unidades`, `tecnologias`, `especializaciones` | `{}` |
+| `eras` | `[]` o las 4 eras |
+| `reglas` | completo (incluye `generacion`); los ids que apunta (`premiosVestigio.unidad`, `horizonte.tecnologiaRequerida`) pueden no existir aún |
+| `reglasPorTamano` | `pequeno` y `mediano` completos |
+
+Reglas de tolerancia (para no romper nada mientras llegan los datos):
+- `DefPueblo.tecnologiaInicial` y `cumbre` pueden apuntar a tecnologías que aún no existen.
+  `crearPartida` pone `tecnologiaInicial` en `tecnologiasConocidas` **solo si existe** en
+  `datos.tecnologias`; si no, queda `[]`.
+- `DefPueblo.unidadesIniciales`: cada id **debe** existir en `datos.unidades`, si no → `Error` (por eso
+  la plantilla lleva `[]`).
+- Prueba de datos de la etapa 1: valida terrenos, recursos, mejoras y `terrenosOrigen`. Desde la
+  etapa 3 valida también unidades, edificios, especializaciones y los ids de `reglas`; desde la
+  etapa 4, tecnologías (`tecnologiaInicial`, `cumbre`, requisitos).
+
+## Funciones auxiliares públicas (formato 2)
+
+Solo firmas en `types.ts`; la lógica la escribe motor. Se importan directo del archivo:
+
+| Archivo | Interfaz | Exporta |
+| --- | --- | --- |
+| `src/engine/hex.ts` | `ApiHex` | `vecinos(h)`, `vecinosEnMapa(dim, h)`, `distancia(a, b)`, `anillo(centro, radio)`, `hexesEnRadio(centro, radio)`, `igualHex(a, b)`, `dentroDelMapa(dim, h)`, `indiceDeHex(dim, h) → number \| null`, `hexDeIndice(dim, i)`, `hexAPixel(h, tamano) → {x, y}` |
+| `src/engine/aleatorio.ts` | `ApiAleatorio` | `rngDesdeSemilla(semilla)`, `aleatorio(rng) → {valor, rng}`, `enteroAleatorio(rng, min, max) → {valor, rng}` |
+| `src/engine/niebla.ts` | `ApiNiebla` | `nieblaInicial(dim, inicio, radio)`, `nivelNiebla(estado, jugador, lugar)` |
+
+- `dim` es cualquier objeto con `ancho` y `alto` (un `Mundo` sirve).
+- Orden de `vecinos`: E, NE, NO, O, SO, SE = `(+1,0) (+1,-1) (0,-1) (-1,0) (-1,+1) (0,+1)`. La fila 0
+  está arriba (y crece hacia abajo). `anillo` empieza en `centro + radio·SO` y recorre E, NE, NO, O, SO, SE.
+- `hexAPixel`: hexágonos con punta arriba; `x = tamano·√3·(q + r/2)`, `y = tamano·1,5·r`. El render
+  usa `y` como `z` del mundo 3D.
+- Las funciones son puras: no guardan nada por dentro; `aleatorio` devuelve el rng nuevo y quien
+  llama lo guarda (en el motor, en el estado que devuelve).
+- Para comprobar el contrato, la prueba hace `import * as hex from '../src/engine/hex.ts'` y
+  `const revisar: ApiHex = hex;` (tsc avisa si falta o sobra algo en la firma).
+
 ## Viniendo de Python
 
 | TypeScript | Python más parecido |
@@ -132,3 +220,4 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 | Fecha | Versión formato | Cambio | Motivo | Módulos afectados |
 | --- | --- | --- | --- | --- |
 | 2026-12-21 | 1 | Primer borrador de todos los contratos | Inicio del proyecto (aprobado de antemano por el integrador) | todos |
+| 2026-12-21 | 2 | `DefTerreno.generacion` (`GeneracionTerreno`: `banda`, `climas?`), uniones `BandaAltura` y `Clima`; `ReglasGenerales.generacion` (`ReglasGeneracion`); en `ReglasPorTamano`: `distanciaMinimaInicios`, `vestigios`, `asentamientosLibres`, `rios`; `Jugador.inicio: Lugar`; `DatosJuego.especializaciones` pasa a `Partial`; firmas `ApiHex`, `ApiAleatorio`, `ApiNiebla` (+ `DimensionesMapa`, `Punto2D`, `Sorteo`); mínimo de datos para la etapa 1 | El generador de la etapa 1 necesita elegir terrenos solo con datos y saber cuántas cosas poner; otros módulos necesitan las firmas de hex (OK del integrador) | motor, datos-pueblos, pruebas-balance; render/UI/IA al usar hex y niebla |

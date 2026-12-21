@@ -1,6 +1,8 @@
 // =============================================================================
 // Albor — contratos entre módulos (motor, datos, IA, interfaz, pruebas).
-// Primer borrador: 2026-12-21. Explicación completa en docs/contratos.md.
+// Primer borrador: 2026-12-21. Versión de formato 2: 2026-12-21 (generación de
+// mapas, Jugador.inicio, API de hex/aleatorio/niebla). Explicación completa y
+// historial en docs/contratos.md.
 //
 // Este archivo SOLO declara tipos: no tiene lógica ni imports (sin DOM ni Three).
 // Al compilar a JavaScript desaparece entero; sirve para que TypeScript revise
@@ -112,13 +114,31 @@ export type EstadoNiebla = 0 | 1 | 2;
 /** Formas de sumar un asentamiento libre sin pelear. Futura: 'comercio'. */
 export type ViaSumarAsentamiento = 'cultura' | 'oro';
 
+/**
+ * Banda de altura que decide el generador para cada casilla (de más baja a más alta).
+ * - 'agua-profunda': agua sin ninguna casilla de tierra vecina (océano).
+ * - 'costa': agua con al menos una casilla de tierra vecina.
+ * - 'llano' | 'colina' | 'montana': tierra.
+ * Ampliable (futura: 'cumbre-helada', 'crater'…).
+ */
+export type BandaAltura = 'agua-profunda' | 'costa' | 'llano' | 'colina' | 'montana';
+
+/** Clima de una casilla de tierra, según temperatura y humedad. Ampliable. */
+export type Clima = 'frio' | 'templado' | 'seco' | 'humedo';
+
+/** Punto en el plano (píxeles o unidades de mundo 3D). Lo usa hexAPixel. */
+export interface Punto2D {
+  readonly x: number;
+  readonly y: number;
+}
+
 // -----------------------------------------------------------------------------
 // 3. Estado del juego (todo JSON puro: objetos planos, arrays, números,
 //    strings, booleanos y null. Nada de Map, Set, clases, funciones ni undefined)
 // -----------------------------------------------------------------------------
 
 export interface EstadoJuego {
-  /** Versión del formato de guardado. Sube cuando cambia este contrato. */
+  /** Versión del formato de guardado (actual: 2). Sube cuando cambia este contrato. */
   versionFormato: number;
   /** DatosJuego.version con que se creó la partida (avisar si no coincide). */
   versionDatos: string;
@@ -173,6 +193,12 @@ export interface Jugador {
   tecnologiasConocidas: IdTecnologia[];
   /** Ramas de terreno que ya aparecieron (por ver su bioma o recurso). */
   tecnologiasAparecidas: IdTecnologia[];
+  /**
+   * Casilla de inicio que eligió el generador (tierra, con terreno de origen
+   * cerca). Ahí aparecen las unidades iniciales y se centra la cámara y la
+   * niebla inicial. No cambia en toda la partida. (Nuevo en formato 2.)
+   */
+  inicio: Lugar;
   /** La capital con que empezó (cuenta para Dominio aunque cambie de dueño). */
   capitalOriginal: IdCiudad | null;
   /** Sin ciudades ni unidades: ya no juega, pero sigue en la crónica. */
@@ -605,7 +631,12 @@ export interface DatosJuego {
   unidades: Record<IdTipoUnidad, DefUnidad>;
   tecnologias: Record<IdTecnologia, DefTecnologia>;
   pueblos: Record<IdPueblo, DefPueblo>;
-  especializaciones: Record<Especializacion, DefEspecializacion>;
+  /**
+   * Partial (≈ todas las claves opcionales): en la etapa 1 todavía no hay
+   * especializaciones. Desde la etapa 3 la prueba de datos exige 'forja' y
+   * 'academia'; el motor da { ok: false } si falta la que se pide.
+   */
+  especializaciones: Partial<Record<Especializacion, DefEspecializacion>>;
   eras: DefEra[];
   reglas: ReglasGenerales;
   reglasPorTamano: Record<TamanoMapa, ReglasPorTamano>;
@@ -624,8 +655,32 @@ export interface DefTerreno {
   transitable: boolean;
   /** Ver desde aquí suma visión (Tarqa en alturas lo amplía con un Efecto). */
   vistaExtra?: number;
-  /** Probabilidad relativa en el generador de mapas. */
+  /**
+   * Peso relativo frente a los otros terrenos que compiten por la misma casilla
+   * (misma banda y clima). Ej.: llano templado con pradera 3 y bosque 2 → 60 % / 40 %.
+   */
   frecuencia: number;
+  /**
+   * Dónde lo pone el generador de mapas. Sin este campo el generador NUNCA lo
+   * pone (sirve para terrenos que solo aparecen por otras vías en el futuro).
+   */
+  generacion?: GeneracionTerreno;
+}
+
+/**
+ * Dónde puede salir un terreno. El generador calcula para cada casilla su
+ * banda de altura y (si es tierra) su clima; luego elige, con `frecuencia`
+ * como peso, entre los terrenos cuya `banda` coincide y cuyo `climas` incluye
+ * el clima de la casilla. Si ninguno calza con el clima, elige entre todos los
+ * de esa banda. Si una banda no tiene ningún terreno, crearPartida lanza Error.
+ */
+export interface GeneracionTerreno {
+  banda: BandaAltura;
+  /**
+   * Climas donde puede salir. Omitido = en cualquier clima (lo normal para
+   * colinas, montaña, costa y océano). En agua se ignora: el agua no tiene clima.
+   */
+  climas?: Clima[];
 }
 
 /** 'natural-unico' queda reservado (uno por mapa, versión futura). */
@@ -786,6 +841,78 @@ export interface ReglasPorTamano {
   rivales: number;
   /** Etapas del Proyecto Horizonte para ganar por Ciencia. */
   etapasHorizonte: number;
+  /** Distancia hex mínima entre dos casillas de inicio (ej. 6 en pequeño). */
+  distanciaMinimaInicios: number;
+  /** Cuántas ruinas pone el generador (cantidad exacta, si caben). */
+  vestigios: number;
+  /** Cuántos asentamientos libres pone el generador (cantidad exacta, si caben). */
+  asentamientosLibres: number;
+  /** Cuántos ríos intenta trazar el generador. */
+  rios: number;
+}
+
+/**
+ * Números del generador de mapas que no dependen del tamaño. Las "fracciones"
+ * van de 0 a 1 y se cumplen por ORDEN (como percentiles), no por umbral: con
+ * fraccionAgua 0.35, el 35 % de casillas más bajas es agua, sea cual sea el ruido.
+ * Empates: gana el índice de casilla menor (así es determinista).
+ */
+export interface ReglasGeneracion {
+  /** Fracción de casillas que son agua (costa + agua profunda). Ej. 0.35. */
+  fraccionAgua: number;
+  /** De las casillas de TIERRA, fracción más alta que es montaña. Ej. 0.08. */
+  fraccionMontana: number;
+  /** De las de tierra, la fracción siguiente (bajo la montaña) que es colina. Ej. 0.15. */
+  fraccionColina: number;
+  /**
+   * Clima, también por orden entre las casillas de tierra: primero la fracción
+   * más fría es 'frio' (la temperatura baja hacia el borde de arriba y el de
+   * abajo); del resto, la más seca es 'seco' y la más húmeda es 'humedo'; lo
+   * demás, 'templado'. Fracciones sobre el total de tierra; suman ≤ 1.
+   */
+  fraccionFrio: number;
+  fraccionSeco: number;
+  fraccionHumedo: number;
+  /**
+   * Fracción de casillas sin inicio, vestigio ni asentamiento, que admiten al
+   * menos un recurso (DefRecurso.terrenos), que reciben uno. Ej. 0.12.
+   * Se elige con DefRecurso.frecuencia como peso. 'natural-unico' se ignora en el MVP.
+   */
+  densidadRecursos: number;
+  /** Largo máximo de un río en casillas (nace en colina/montaña y baja hasta el agua). */
+  largoMaximoRio: number;
+  /** Un río de menos casillas se descarta (no cuenta para reglasPorTamano.rios). */
+  largoMinimoRio: number;
+  /**
+   * Terreno de origen: entre la casilla de inicio y las que están a distancia
+   * ≤ radioOrigen, al menos minimoCasillasOrigen deben tener un terreno de
+   * DefPueblo.terrenosOrigen (si esa lista está vacía, cualquier tierra sirve).
+   * La casilla de inicio siempre es tierra transitable.
+   */
+  radioOrigen: number;
+  minimoCasillasOrigen: number;
+  /** Distancia mínima del inicio al borde del mapa (en filas/columnas). Ej. 2. */
+  margenBordeInicio: number;
+  /** Distancia hex mínima de un inicio a cualquier vestigio. Ej. 3. */
+  distanciaInicioVestigio: number;
+  /** Distancia hex mínima de un inicio a cualquier asentamiento libre. Ej. 4. */
+  distanciaInicioAsentamiento: number;
+  /** Distancia hex mínima entre dos asentamientos libres. Ej. 4. */
+  distanciaEntreAsentamientos: number;
+  /** Peso relativo de cada premio de vestigio (ej. { oro: 2, ciencia: 2, unidad: 1 }). */
+  pesosVestigio: Record<Vestigio['tipo'], number>;
+  /** Población con que nace cada asentamiento libre. */
+  poblacionAsentamiento: number;
+  /** Nombres para los asentamientos; si se acaban, se repiten con " II", " III"… */
+  nombresAsentamientos: string[];
+  /** Al crear la partida, cada jugador ve (niebla 2) todo a esta distancia de su inicio. */
+  radioVisionInicial: number;
+  /**
+   * Si un mapa no cumple todo (inicios, origen, distancias), el generador
+   * vuelve a empezar SIN reiniciar rng (sigue la misma secuencia: determinista).
+   * Tras este número de intentos, crearPartida lanza Error. Ej. 50.
+   */
+  intentosGeneracion: number;
 }
 
 /** Números de reglas (los ajusta datos-pueblos; el motor no los escribe a mano). */
@@ -815,4 +942,81 @@ export interface ReglasGenerales {
     porEtapaHorizonte: number;
     porVictoria: number;
   };
+  /** Números del generador de mapas (nuevo en formato 2). */
+  generacion: ReglasGeneracion;
+}
+
+// -----------------------------------------------------------------------------
+// 10. Funciones auxiliares públicas del motor (solo firmas). Las implementa
+//     `motor`; render, UI, IA y pruebas las importan directo del archivo dicho.
+//     Cada interfaz describe lo que exporta un archivo, así una prueba puede
+//     comprobarlo con:  import * as hex from '../src/engine/hex.ts';
+//                       const revisar: ApiHex = hex;   // tsc avisa si no calza
+// -----------------------------------------------------------------------------
+
+/** Lo único que hace falta del mundo para convertir coordenadas. Un Mundo sirve. */
+export interface DimensionesMapa {
+  readonly ancho: number;
+  readonly alto: number;
+}
+
+/** Lo que exporta src/engine/hex.ts (geometría pura, sin estado ni datos). */
+export interface ApiHex {
+  /**
+   * Las 6 vecinas en orden fijo: E (+1,0), NE (+1,-1), NO (0,-1), O (-1,0),
+   * SO (-1,+1), SE (0,+1). NO filtra las que caen fuera del mapa.
+   */
+  vecinos(h: Hex): Hex[];
+  /** Vecinas que están dentro del mapa, en el mismo orden que `vecinos`. */
+  vecinosEnMapa(dim: DimensionesMapa, h: Hex): Hex[];
+  /** Pasos hex entre a y b: (|dq| + |dr| + |ds|) / 2. */
+  distancia(a: Hex, b: Hex): number;
+  /**
+   * Las casillas a distancia exacta `radio` (6 × radio casillas; radio 0 → [centro]).
+   * Orden fijo: empieza en centro + radio×SO y avanza por E, NE, NO, O, SO, SE.
+   * No filtra el mapa.
+   */
+  anillo(centro: Hex, radio: number): Hex[];
+  /** Todas las casillas a distancia ≤ radio: anillo 0, 1, …, radio, en ese orden. No filtra el mapa. */
+  hexesEnRadio(centro: Hex, radio: number): Hex[];
+  /** a y b son la misma casilla. (=== compara objetos por referencia, no sirve.) */
+  igualHex(a: Hex, b: Hex): boolean;
+  /** true si la casilla cae dentro del rectángulo odd-r del mapa. */
+  dentroDelMapa(dim: DimensionesMapa, h: Hex): boolean;
+  /** Índice en Mundo.casillas / Mundo.niebla; null si cae fuera del mapa (≈ None). */
+  indiceDeHex(dim: DimensionesMapa, h: Hex): number | null;
+  /** Lo inverso. Lanza Error si el índice no está en 0..ancho*alto-1. */
+  hexDeIndice(dim: DimensionesMapa, indice: number): Hex;
+  /**
+   * Centro de la casilla en el plano, hexágonos "con punta arriba" de radio
+   * `tamano`: x = tamano·√3·(q + r/2), y = tamano·1.5·r. En 3D el render usa y como z.
+   */
+  hexAPixel(h: Hex, tamano: number): Punto2D;
+}
+
+/** Resultado de sacar un número: el valor y el rng nuevo (≈ devolver una tupla en Python). */
+export interface Sorteo {
+  valor: number;
+  rng: EstadoAleatorio;
+}
+
+/** Lo que exporta src/engine/aleatorio.ts (mulberry32 puro: no guarda nada por dentro). */
+export interface ApiAleatorio {
+  /** Convierte la semilla de ConfigPartida en el primer EstadoAleatorio. */
+  rngDesdeSemilla(semilla: number): EstadoAleatorio;
+  /** Número en [0, 1). */
+  aleatorio(rng: EstadoAleatorio): Sorteo;
+  /** Entero en [min, max], ambos incluidos. */
+  enteroAleatorio(rng: EstadoAleatorio, min: number, max: number): Sorteo;
+}
+
+/** Lo que exporta src/engine/niebla.ts. */
+export interface ApiNiebla {
+  /**
+   * Niebla de un jugador al crear la partida: 2 en hexesEnRadio(inicio, radio)
+   * que caen dentro del mapa, 0 en el resto. Largo = ancho*alto.
+   */
+  nieblaInicial(dim: DimensionesMapa, inicio: Hex, radio: number): EstadoNiebla[];
+  /** Qué ve `jugador` en `lugar` ahora (0 si el lugar cae fuera del mapa o el jugador no existe). */
+  nivelNiebla(estado: SoloLectura<EstadoJuego>, jugador: IdJugador, lugar: Lugar): EstadoNiebla;
 }
