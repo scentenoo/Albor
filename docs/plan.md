@@ -16,7 +16,7 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 | --- | --- | --- | --- |
 | [x] | 0. Preparar la web | 22–28 dic 2026 | Proyecto Vite+TS, un hexágono 3D publicado y en la pantalla de inicio del iPad |
 | [x] | 1. Motor | 29 dic 2026 – 10 ene 2027 | Mapa hex con semilla, terrenos y recursos; consola con Node |
-| [ ] | 2. Mapa en pantalla (liviana) | 11–24 ene 2027 | Mapa 3D, cámara con los dedos, tocar casilla → tarjeta |
+| [x] | 2. Mapa en pantalla (liviana) | 11–24 ene 2027 | Mapa 3D, cámara con los dedos, tocar casilla → tarjeta |
 | [ ] | 3. Turnos y ciudades | 25 ene – 14 feb 2027 | Unidades, combate previsto, ciudades, compras, terminar turno |
 | [ ] | 4. Investigación y pueblos | 15 feb – 7 mar 2027 | Árbol completo en datos, aparición, inspiración, consejero |
 | [ ] | 5. Rivales y victorias | 8–28 mar 2027 | IA, guerra y paz, 3 victorias, simulador CSV |
@@ -63,7 +63,7 @@ sin inicios a menos de `reglasPorTamano.distanciaMinimaInicios`). Contrato de fo
 "Generación del mapa" y "Mínimo de datos para `crearPartida`" en `docs/contratos.md`.
 **Probar:** en PowerShell `npm test` y el script de consola; en el iPad todavía no hay nada nuevo que ver.
 
-## Etapa 2 — Mapa en pantalla, versión liviana (11–24 ene 2027) [ ]
+## Etapa 2 — Mapa en pantalla, versión liviana (11–24 ene 2027) [x]
 
 Choca con las semanas fuertes de la tienda (11–31 ene): se reduce el alcance (ver riesgo c).
 
@@ -156,6 +156,7 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | Hosting | **Render, Static Site** `albor` (https://albor-lkgj.onrender.com), repo privado de GitHub, auto-deploy en push a `main`, `NODE_VERSION=24` |
 | Montaña | **Transitable** (21 dic): cuesta 3 de movimiento, +50 % defensa, +2 de vista. Pantano: 3 de movimiento, −10 % defensa. Números de generación del mapa aprobados como los dejó datos-pueblos |
 | Ríos | **+1 de comida** a la casilla por donde pasa (21 dic). Entra en la etapa 3 con `rendimientoCasilla` del motor; el número va en los datos (reglas), no escrito en el código |
+| Niebla | **Azul pizarra oscuro** (`?niebla=1`, por defecto), elegida por Samir el 21 dic; las variantes 2 y 3 quedan solo para comparar. Bandera simple por ahora: se rediseña en la etapa 4 con los pueblos |
 
 ## Riesgos abiertos
 

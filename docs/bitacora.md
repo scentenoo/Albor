@@ -167,3 +167,14 @@ vestigios/asentamientos/montaña, paleta de colores para pueblos repetidos (etap
 **Cómo probarlo en el iPad:** `npm run dev -- --host` → `?semilla=42&fps=1` (automático), luego `&dpr=2`, `&dpr=1.5`, `&dpr=2&aa=1` para comparar fps; `&vista=mapa` para el peor caso. Nieblas: `?semilla=42&niebla=1`, `=2`, `=3`.
 **Necesito de otros:** Samir: elegir niebla y anotar fps de cada URL.
 **Propuestas de cambio de contrato:** si gana la niebla 2, aclarar en "Mapa en pantalla" que el color de la niebla 0 puede variar solo según la distancia a lo explorado (no delata terreno).
+
+## 2026-12-21 · integrador · Etapa 2 — cierre
+**Prueba de Samir en el iPad:** 60 fps en el mapa mediano tras los ajustes (antes 50). Eligió la
+niebla 1 (azul pizarra), que ya es la de por defecto. La bandera queda simple hasta la etapa 4.
+Empezar viendo solo radio 2 le parece bien.
+**Pruebas que corrí:** `npx tsc --noEmit` sin errores; `npm test` 149 pasan, 3 todo; `npm run build` bien.
+**Contratos:** sin cambios después de la revisión del arquitecto de esta etapa; el render cumple
+las reglas (imports, solo lectura, sin Math.random), cubiertas por `tests/reglas-render.test.ts`.
+**Pendientes:** etapa 4: bandera y aspecto por pueblo. Etapa 6: agua animada, árboles, sombras,
+mesa más trabajada; propuesta `aspecto.decoracion` ('arboles' | 'palmeras' | 'rocas') para los
+árboles sin ids de terreno en el render (decidir en la etapa 6).
