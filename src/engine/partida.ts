@@ -1,11 +1,12 @@
-// crearPartida: valida la config, genera el mapa y arma el estado del turno 1 (formato 3).
+// crearPartida: valida la config, genera el mapa y arma el estado del turno 1 (formato 4).
 // docs/contratos.md: "Generación del mapa", "Partida de 1 jugador" y "Unidades iniciales".
 import { rngDesdeSemilla } from './aleatorio.ts';
-import { agregarUnidad, experienciaInicial, sirveParaUnidadNueva } from './comun.ts';
+import { revisarAparicionEInspiracion } from './aparicion.ts';
+import { agregarUnidad, esNaval, experienciaInicial, movimientoMaximo, sirveParaBarcoNuevo, sirveParaUnidadNueva } from './comun.ts';
 import { generarMundo } from './generador.ts';
 import { hexesEnRadio } from './hex.ts';
 import { conVuelta } from './nombres.ts';
-import { MUNDO_ORIGEN, tiene, type Datos } from './util.ts';
+import { MUNDO_ORIGEN, redondear, tiene, type Datos } from './util.ts';
 import { sumarVision } from './vision.ts';
 import type {
   ConfigPartida,
@@ -21,7 +22,7 @@ import type {
 } from './types.ts';
 
 /** Versión del formato del estado que produce este motor (docs/contratos.md). */
-export const VERSION_FORMATO = 3;
+export const VERSION_FORMATO = 4;
 
 // Listas cerradas del contrato (para validar la config que llega desde la UI o el simulador).
 const DIFICULTADES: readonly Dificultad[] = ['facil', 'dificil'];
@@ -83,7 +84,7 @@ function variarColor(color: string, fraccion: number): string {
   const n = parseInt(m[1]!, 16);
   const canales = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
     const destino = fraccion > 0 ? 255 : 0;
-    return Math.round(c + (destino - c) * Math.abs(fraccion));
+    return redondear(c + (destino - c) * Math.abs(fraccion));
   });
   return '#' + canales.map((c) => c.toString(16).padStart(2, '0')).join('');
 }
@@ -107,11 +108,25 @@ function crearJugador(
   vuelta: number,
   inicio: Hex,
 ): Jugador {
+  // Pueblos repetidos (contrato, propuesta c1): la vez k ≥ 1 usa nombresAlternos[k − 1] /
+  // coloresAlternos[k − 1]; si faltan, "Tarqa II" y un color variado por el motor.
+  const nombre = vuelta === 0 ? pueblo.nombre : (pueblo.nombresAlternos?.[vuelta - 1] ?? conVuelta(pueblo.nombre, vuelta));
+  const color = vuelta === 0 ? pueblo.color : (pueblo.coloresAlternos?.[vuelta - 1] ?? colorDeVuelta(pueblo.color, vuelta));
+  // tecnologiaInicial y luego tecnologiaOrigen, cada una solo si existe en los datos. La de origen
+  // (rama de terreno) también queda aparecida, sin evento.
+  const conocidas: string[] = [];
+  const aparecidas: string[] = [];
+  if (tiene(datos.tecnologias, pueblo.tecnologiaInicial)) conocidas.push(pueblo.tecnologiaInicial);
+  const origen = pueblo.tecnologiaOrigen;
+  if (origen !== undefined && tiene(datos.tecnologias, origen) && !conocidas.includes(origen)) {
+    conocidas.push(origen);
+    if (datos.tecnologias[origen]!.capa === 'terreno') aparecidas.push(origen);
+  }
   return {
     id,
-    nombre: conVuelta(pueblo.nombre, vuelta),
+    nombre,
     pueblo: pueblo.id,
-    color: colorDeVuelta(pueblo.color, vuelta),
+    color,
     esHumano,
     dificultad: esHumano ? null : dificultad,
     personalidad: esHumano ? null : 'equilibrada',
@@ -120,9 +135,9 @@ function crearJugador(
     ultimoIngreso: { comida: 0, oro: 0, ciencia: 0, cultura: 0 },
     investigacionActual: null,
     progresoInvestigacion: 0,
-    // Tolerancia de la etapa 1: solo si la tecnología ya existe en los datos.
-    tecnologiasConocidas: tiene(datos.tecnologias, pueblo.tecnologiaInicial) ? [pueblo.tecnologiaInicial] : [],
-    tecnologiasAparecidas: [],
+    tecnologiasConocidas: conocidas,
+    tecnologiasAparecidas: aparecidas,
+    inspiraciones: [],
     inicio: { mundo: MUNDO_ORIGEN, hex: { q: inicio.q, r: inicio.r } },
     capitalOriginal: null,
     eliminado: false,
@@ -195,20 +210,25 @@ export function crearPartida(datos: Datos, config: ConfigPartida): EstadoJuego {
   };
 
   // Unidades iniciales: cada tipo, en orden, a la primera casilla de hexesEnRadio(inicio, max(ancho, alto))
-  // que cumpla la regla (tierra llano/colina, sin vestigio, asentamiento ni otra unidad).
+  // que cumpla su regla: tierra llano/colina sin vestigio, asentamiento ni otra unidad; los barcos
+  // ('naval'), agua transitable sin unidad (formato 4).
   ids.forEach((id, k) => {
     const inicio = inicios[k]!;
     for (const tipo of pueblos[k]!.unidadesIniciales) {
+      const barco = esNaval(datos, tipo);
       const h = hexesEnRadio(inicio, Math.max(mundo.ancho, mundo.alto)).find((c) =>
-        sirveParaUnidadNueva(datos, estado, mundo, c, id),
+        barco ? sirveParaBarcoNuevo(datos, estado, mundo, c) : sirveParaUnidadNueva(datos, estado, mundo, c, id),
       );
       if (h === undefined) throw new Error(`No hay lugar para la unidad inicial '${tipo}' de ${id}.`);
       const exp = experienciaInicial(datos, estado, id, null);
-      agregarUnidad(datos, estado, tipo, id, MUNDO_ORIGEN, h, datos.unidades[tipo]!.movimiento, exp);
+      // Llegan con movimiento completo (con 'movimiento-extra' si su pueblo lo tiene).
+      agregarUnidad(datos, estado, tipo, id, MUNDO_ORIGEN, h, movimientoMaximo(datos, estado, id, tipo), exp);
     }
   });
 
   // Niebla inicial (radioVisionInicial, ya puesta por el generador) + lo que ven las unidades.
   sumarVision(datos, estado);
+  // Aparición de ramas e inspiración con lo que ya se ve, sin eventos (contrato, formato 4).
+  revisarAparicionEInspiracion(datos, estado, null);
   return estado;
 }

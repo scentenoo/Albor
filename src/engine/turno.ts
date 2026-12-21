@@ -1,8 +1,9 @@
 // Cierre del turno de un jugador, puntos, crónica y fin de la partida
 // (docs/contratos.md → "Cierre del turno", "Fin de la partida al límite").
 // Las funciones que reciben `EstadoJuego` modifican esa copia (la hizo aplicarAccion).
-import { casillaMut, evento, nivelDePoblacion } from './comun.ts';
-import { RECURSOS_RENDIMIENTO, rendimientoCero, rendimientoCiudad, umbralCrecer, vidaMaxCiudad } from './rendimiento.ts';
+import { casillaMut, evento, movimientoMaximo, nivelDePoblacion } from './comun.ts';
+import { costoInvestigacion } from './investigacion.ts';
+import { efectosDeJugador, RECURSOS_RENDIMIENTO, rendimientoCero, rendimientoCiudad, umbralCrecer, vidaMaxCiudad } from './rendimiento.ts';
 import { idsOrdenados, redondear, tiene, type Datos, type Estado } from './util.ts';
 import type { EstadisticasJugador, EstadoJuego, Evento, IdJugador, RegistroTurno } from './types.ts';
 
@@ -32,12 +33,16 @@ export function puntos(datos: Datos, estado: Estado, jugador: IdJugador): number
   }
   const tecnologias = estado.jugadores[jugador]!.tecnologiasConocidas.length;
   const victorias = estado.victorias.filter((v) => v.jugador === jugador).length;
+  // Efecto 'puntos' (las cumbres, formato 4): se suma antes del Math.floor.
+  let extra = 0;
+  for (const e of efectosDeJugador(datos, estado.jugadores[jugador]!)) if (e.tipo === 'puntos') extra += e.extra;
   return Math.floor(
     poblacion * p.porPoblacion +
       tecnologias * p.porTecnologia +
       territorio(estado, jugador) * p.porCasilla +
       etapas * p.porEtapaHorizonte +
-      victorias * p.porVictoria,
+      victorias * p.porVictoria +
+      extra,
   );
 }
 
@@ -179,10 +184,10 @@ export function terminarTurno(datos: Datos, estado: EstadoJuego, x: IdJugador, e
   jugador.ultimoIngreso = ingreso;
   eventos.push(evento(estado, x, null, { tipo: 'ingresos', ingreso: { ...ingreso } }));
 
-  // 3. Investigación: una por turno.
+  // 3. Investigación: una por turno. Se compara y se resta el costo REAL (con inspiración).
   const actual = jugador.investigacionActual;
   if (actual !== null && tiene(datos.tecnologias, actual)) {
-    const costo = datos.tecnologias[actual]!.costo;
+    const costo = costoInvestigacion(datos, jugador, actual);
     if (jugador.progresoInvestigacion >= costo) {
       jugador.tecnologiasConocidas.push(actual);
       jugador.progresoInvestigacion -= costo;
@@ -192,13 +197,17 @@ export function terminarTurno(datos: Datos, estado: EstadoJuego, x: IdJugador, e
   }
 
   // 4. Unidades de X por id: curar si no se movió ni actuó (P-7); luego movimiento completo.
+  // Movimiento máximo con 'movimiento-extra'; 'curacion-extra' se suma a lo que cura (mismo tope).
+  let curaExtra = 0;
+  for (const e of efectosDeJugador(datos, jugador)) if (e.tipo === 'curacion-extra') curaExtra += e.extra;
   for (const id of idsOrdenados(estado.unidades)) {
     const u = estado.unidades[id]!;
     if (u.dueno !== x) continue;
-    const movimiento = tiene(datos.unidades, u.tipo) ? datos.unidades[u.tipo]!.movimiento : 0;
+    const movimiento = movimientoMaximo(datos, estado, x, u.tipo);
     if (!u.haActuado && u.movimientosRestantes === movimiento) {
       const cas = casillaMut(estado, u.mundo, u.posicion);
-      const cura = cas !== null && cas.dueno === x ? reglas.curacion.unidadEnTerritorio : reglas.curacion.unidad;
+      const base = cas !== null && cas.dueno === x ? reglas.curacion.unidadEnTerritorio : reglas.curacion.unidad;
+      const cura = base + curaExtra;
       u.vida = Math.min(reglas.vidaUnidad, u.vida + cura);
     }
     u.movimientosRestantes = movimiento;

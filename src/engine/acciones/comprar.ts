@@ -1,6 +1,16 @@
 // comprar-unidad, comprar-edificio, comprar-mejora (docs/contratos.md → "Comprar").
 // Límite: comprasPorCiudadPorTurno por ciudad; las mejoras solo cuentan si mejorasCuentanComoCompra (P-5).
-import { agregarUnidad, casillaEn, casillaMut, evento, experienciaInicial, terrenoDe, unidadEn } from '../comun.ts';
+import {
+  agregarUnidad,
+  casillaEn,
+  casillaMut,
+  evento,
+  experienciaInicial,
+  movimientoMaximo,
+  sirveParaBarcoNuevo,
+  terrenoDe,
+  unidadEn,
+} from '../comun.ts';
 import { hexesEnRadio, indiceDeHex } from '../hex.ts';
 import { costoCompra } from '../rendimiento.ts';
 import { esLugar, tiene, type Datos, type Estado } from '../util.ts';
@@ -41,8 +51,20 @@ function ciudadPropia(estado: Estado, jugador: IdJugador, id: unknown): SoloLect
 // Unidad
 // ---------------------------------------------------------------------------
 
-/** Dónde aparece la unidad comprada: el centro si está libre; si no, la primera casilla libre del territorio. */
-function lugarParaUnidad(datos: Datos, estado: Estado, c: SoloLectura<Ciudad>): Hex | null {
+/**
+ * Dónde aparece la unidad comprada: el centro si está libre; si no, la primera casilla libre del
+ * territorio. Un barco ('naval', formato 4): la primera casilla de agua de su territorio sin unidad,
+ * en el orden de hexesEnRadio(centro, radioTerritorio).
+ */
+function lugarParaUnidad(datos: Datos, estado: Estado, c: SoloLectura<Ciudad>, barco: boolean): Hex | null {
+  if (barco) {
+    const m = estado.mundos[c.mundo]!;
+    for (const h of hexesEnRadio(c.posicion, c.radioTerritorio)) {
+      const cas = casillaEn(estado, c.mundo, h);
+      if (cas !== null && cas.ciudadDuena === c.id && sirveParaBarcoNuevo(datos, estado, m, h)) return h;
+    }
+    return null;
+  }
   if (unidadEn(estado, c.mundo, c.posicion) === null) return c.posicion;
   for (const h of hexesEnRadio(c.posicion, c.radioTerritorio)) {
     const cas = casillaEn(estado, c.mundo, h);
@@ -60,7 +82,6 @@ export function validarComprarUnidad(datos: Datos, estado: Estado, a: AccionComp
   if (!tiene(datos.unidades, a.tipoUnidad)) return `La unidad '${String(a.tipoUnidad)}' no existe.`;
   const def = datos.unidades[a.tipoUnidad]!;
   const pueblo = estado.jugadores[a.jugador]!.pueblo;
-  if (def.clase === 'naval') return 'Los barcos llegan en la etapa 4.';
   if (!conoce(estado, a.jugador, def.requiereTecnologia)) {
     const t = def.requiereTecnologia!;
     return `Hace falta investigar ${tiene(datos.tecnologias, t) ? datos.tecnologias[t]!.nombre : t}.`;
@@ -78,7 +99,11 @@ export function validarComprarUnidad(datos: Datos, estado: Estado, a: AccionComp
   const costo = costoCompra(datos, estado, a.jugador, c.id, 'unidad', a.tipoUnidad)!;
   const r = revisarOroYLimite(datos, estado, a.jugador, c, costo, true);
   if (r !== null) return r;
-  if (lugarParaUnidad(datos, estado, c) === null) return `No hay lugar libre en ${c.nombre} para la unidad nueva.`;
+  if (def.clase === 'naval') {
+    if (lugarParaUnidad(datos, estado, c, true) === null) return 'La ciudad no tiene agua libre en su territorio.';
+  } else if (lugarParaUnidad(datos, estado, c, false) === null) {
+    return `No hay lugar libre en ${c.nombre} para la unidad nueva.`;
+  }
   return null;
 }
 
@@ -86,10 +111,11 @@ export function ejecutarComprarUnidad(datos: Datos, estado: EstadoJuego, a: Acci
   const c = estado.ciudades[a.ciudad]!;
   const def = datos.unidades[a.tipoUnidad]!;
   const costo = costoCompra(datos, estado, a.jugador, c.id, 'unidad', a.tipoUnidad)!;
-  const h = lugarParaUnidad(datos, estado, c)!;
+  const h = lugarParaUnidad(datos, estado, c, def.clase === 'naval')!;
   estado.jugadores[a.jugador]!.oro -= costo;
   c.comprasEsteTurno++;
-  const mov = datos.reglas.unidadCompradaPuedeActuar ? def.movimiento : 0; // P-4
+  // P-4; con movimiento máximo (incluye 'movimiento-extra', formato 4).
+  const mov = datos.reglas.unidadCompradaPuedeActuar ? movimientoMaximo(datos, estado, a.jugador, a.tipoUnidad) : 0;
   agregarUnidad(datos, estado, a.tipoUnidad, a.jugador, c.mundo, h, mov, experienciaInicial(datos, estado, a.jugador, c.id));
   eventos.push(evento(estado, a.jugador, { mundo: c.mundo, hex: c.posicion }, { tipo: 'compra', que: 'unidad', id: a.tipoUnidad, costo }));
 }

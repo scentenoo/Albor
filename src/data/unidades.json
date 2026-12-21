@@ -15,5 +15,48 @@
     "id": "arquero", "nombre": "Arquero", "clase": "distancia", "era": "aldeas",
     "costoOro": 55, "fuerza": 7, "fuerzaDistancia": 12, "alcance": 2, "movimiento": 2, "vision": 2,
     "requiereTecnologia": "vigias-y-cercos"
+  },
+  "jinete": {
+    "id": "jinete", "nombre": "Jinete", "clase": "montada", "era": "aldeas",
+    "costoOro": 65, "fuerza": 14, "movimiento": 4, "vision": 2,
+    "requiereTecnologia": "doma", "requiereRecurso": "caballos"
+  },
+  "barca": {
+    "id": "barca", "nombre": "Barca", "clase": "naval", "era": "aldeas",
+    "costoOro": 45, "fuerza": 8, "movimiento": 3, "vision": 2,
+    "requiereTecnologia": "pesca"
+  },
+
+  "lancero": {
+    "id": "lancero", "nombre": "Lancero", "clase": "cuerpo-a-cuerpo", "era": "caminos",
+    "costoOro": 70, "fuerza": 18, "movimiento": 2, "vision": 2,
+    "requiereTecnologia": "lanzas-de-bronce"
+  },
+  "guardia-de-hierro": {
+    "id": "guardia-de-hierro", "nombre": "Guardia de Hierro", "clase": "cuerpo-a-cuerpo", "era": "caminos",
+    "costoOro": 85, "fuerza": 22, "movimiento": 2, "vision": 2,
+    "requiereTecnologia": "fundicion", "requiereRecurso": "hierro"
+  },
+
+  "ballestero": {
+    "id": "ballestero", "nombre": "Ballestero", "clase": "distancia", "era": "velas",
+    "costoOro": 110, "fuerza": 12, "fuerzaDistancia": 22, "alcance": 2, "movimiento": 2, "vision": 2,
+    "requiereTecnologia": "arcos-tensados"
+  },
+  "velero-armado": {
+    "id": "velero-armado", "nombre": "Velero Armado", "clase": "naval", "era": "velas",
+    "costoOro": 120, "fuerza": 20, "fuerzaDistancia": 18, "alcance": 2, "movimiento": 4, "vision": 3,
+    "requiereTecnologia": "cascos-y-velas"
+  },
+
+  "tirador-de-mecha": {
+    "id": "tirador-de-mecha", "nombre": "Tirador de Mecha", "clase": "distancia", "era": "engranajes",
+    "costoOro": 170, "fuerza": 18, "fuerzaDistancia": 32, "alcance": 2, "movimiento": 2, "vision": 2,
+    "requiereTecnologia": "polvora-negra"
+  },
+  "bombarda": {
+    "id": "bombarda", "nombre": "Bombarda", "clase": "distancia", "era": "engranajes",
+    "costoOro": 200, "fuerza": 10, "fuerzaDistancia": 38, "alcance": 3, "movimiento": 1, "vision": 2,
+    "requiereTecnologia": "polvora-negra", "requiereRecurso": "salitre"
   }
 }

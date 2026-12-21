@@ -18,5 +18,34 @@
     "id": "muralla", "nombre": "Muralla", "costoOro": 60,
     "efectos": [{ "tipo": "defensa-ciudad", "extra": 6 }],
     "requiereTecnologia": "vigias-y-cercos"
+  },
+
+  "mercado": {
+    "id": "mercado", "nombre": "Mercado", "costoOro": 90,
+    "rendimiento": { "oro": 3 },
+    "requiereTecnologia": "caminos-de-piedra"
+  },
+  "templo": {
+    "id": "templo", "nombre": "Templo", "costoOro": 90,
+    "rendimiento": { "cultura": 3 },
+    "requiereTecnologia": "leyes-grabadas"
+  },
+  "cuartel": {
+    "id": "cuartel", "nombre": "Cuartel", "costoOro": 80,
+    "efectos": [{ "tipo": "experiencia-inicial", "extra": 10 }],
+    "requiereTecnologia": "lanzas-de-bronce"
+  },
+
+  "puerto": {
+    "id": "puerto", "nombre": "Puerto", "costoOro": 120,
+    "rendimiento": { "comida": 1, "oro": 2 },
+    "requiereTecnologia": "cascos-y-velas"
+  },
+
+  "observatorio": {
+    "id": "observatorio", "nombre": "Observatorio", "costoOro": 160,
+    "rendimiento": { "ciencia": 4 },
+    "requiereTecnologia": "mecanica-celeste",
+    "especializacion": "academia"
   }
 }

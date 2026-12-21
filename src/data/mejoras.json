@@ -1,9 +1,9 @@
 {
   "granja":     { "id": "granja",     "nombre": "Granja",     "costoOro": 30, "terrenos": ["pradera", "tundra"], "rendimiento": { "comida": 1 } },
-  "pastizal":   { "id": "pastizal",   "nombre": "Pastizal",   "costoOro": 30, "terrenos": ["pradera", "tundra", "desierto"], "rendimiento": { "comida": 1 } },
-  "plantacion": { "id": "plantacion", "nombre": "Plantación", "costoOro": 30, "terrenos": ["selva", "bosque", "pantano"], "rendimiento": { "oro": 1 } },
-  "pesqueria":  { "id": "pesqueria",  "nombre": "Barcas de pesca", "costoOro": 35, "terrenos": ["costa", "oceano"], "rendimiento": { "comida": 1 } },
-  "aserradero": { "id": "aserradero", "nombre": "Aserradero", "costoOro": 35, "terrenos": ["bosque", "selva"], "rendimiento": { "oro": 1 } },
-  "cantera":    { "id": "cantera",    "nombre": "Cantera",    "costoOro": 35, "terrenos": ["colinas", "desierto", "tundra"], "rendimiento": { "oro": 1 } },
-  "mina":       { "id": "mina",       "nombre": "Mina",       "costoOro": 40, "terrenos": ["colinas", "montana", "desierto", "tundra"], "rendimiento": { "oro": 1 } }
+  "pastizal":   { "id": "pastizal",   "nombre": "Pastizal",   "costoOro": 30, "terrenos": ["pradera", "tundra", "desierto"], "rendimiento": { "comida": 1 }, "requiereTecnologia": "agricultura" },
+  "plantacion": { "id": "plantacion", "nombre": "Plantación", "costoOro": 30, "terrenos": ["selva", "bosque", "pantano"], "rendimiento": { "oro": 1 }, "requiereTecnologia": "recoleccion" },
+  "pesqueria":  { "id": "pesqueria",  "nombre": "Barcas de pesca", "costoOro": 35, "terrenos": ["costa", "oceano"], "rendimiento": { "comida": 1 }, "requiereTecnologia": "pesca" },
+  "aserradero": { "id": "aserradero", "nombre": "Aserradero", "costoOro": 35, "terrenos": ["bosque", "selva"], "rendimiento": { "oro": 1 }, "requiereTecnologia": "recoleccion" },
+  "cantera":    { "id": "cantera",    "nombre": "Cantera",    "costoOro": 35, "terrenos": ["colinas", "desierto", "tundra"], "rendimiento": { "oro": 1 }, "requiereTecnologia": "mineria" },
+  "mina":       { "id": "mina",       "nombre": "Mina",       "costoOro": 40, "terrenos": ["colinas", "montana", "desierto", "tundra"], "rendimiento": { "oro": 1 }, "requiereTecnologia": "mineria" }
 }

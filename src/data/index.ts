@@ -11,6 +11,12 @@ import unidadesJson from './unidades.json' with { type: 'json' };
 import edificiosJson from './edificios.json' with { type: 'json' };
 import especializacionesJson from './especializaciones.json' with { type: 'json' };
 import tecnologiasTroncoJson from './tecnologias-tronco.json' with { type: 'json' };
+import tecnologiasTerrenoJson from './tecnologias-terreno.json' with { type: 'json' };
+// Un archivo por pueblo (ArchivoPueblo). Agregar un pueblo = crear su JSON con la forma de
+// los otros, importarlo aquí y sumarlo a ARCHIVOS_PUEBLO más abajo.
+import puebloTarqa from './pueblos/tarqa.json' with { type: 'json' };
+import puebloAveli from './pueblos/aveli.json' with { type: 'json' };
+import puebloKauri from './pueblos/kauri.json' with { type: 'json' };
 import erasJson from './eras.json' with { type: 'json' };
 import type {
   BandaAltura,
@@ -134,6 +140,7 @@ type EfectoJson = {
   clase?: string;
   que?: string;
   porcentaje?: number;
+  costo?: number;
 };
 
 function numero(valor: unknown, donde: string): number {
@@ -145,6 +152,12 @@ function numero(valor: unknown, donde: string): number {
 
 function texto(valor: string | undefined, donde: string): string {
   if (valor === undefined) throw new Error(`Dato inválido en ${donde}: falta el campo.`);
+  return valor;
+}
+
+/** Lista de textos obligatoria y no vacía (ej. `terrenos` de un efecto o de una aparición). */
+function lista(valor: string[] | undefined, donde: string): string[] {
+  if (valor === undefined || valor.length === 0) throw new Error(`Dato inválido en ${donde}: falta la lista o está vacía.`);
   return valor;
 }
 
@@ -176,8 +189,7 @@ function comprobarEfecto(e: EfectoJson, donde: string): Efecto {
         porcentaje: numero(e.porcentaje, `${d}.porcentaje`),
       };
     case 'vision-extra':
-      if (e.terrenos === undefined) throw new Error(`Dato inválido en ${d}.terrenos: falta el campo.`);
-      return { tipo: e.tipo, terrenos: e.terrenos, extra: numero(e.extra, `${d}.extra`) };
+      return { tipo: e.tipo, terrenos: lista(e.terrenos, `${d}.terrenos`), extra: numero(e.extra, `${d}.extra`) };
     case 'defensa-ciudad':
       return { tipo: e.tipo, extra: numero(e.extra, `${d}.extra`) };
     case 'fuerza-unidades': {
@@ -194,8 +206,21 @@ function comprobarEfecto(e: EfectoJson, donde: string): Efecto {
       };
     case 'experiencia-inicial':
       return { tipo: e.tipo, extra: numero(e.extra, `${d}.extra`) };
-    case 'unidad-naval-inicial':
-      return { tipo: e.tipo };
+    // --- Etapa 4 (solo de jugador; la prueba de datos revisa que no estén en edificios ni especializaciones) ---
+    case 'movimiento-terreno':
+      return { tipo: e.tipo, terrenos: lista(e.terrenos, `${d}.terrenos`), costo: numero(e.costo, `${d}.costo`) };
+    case 'defensa-terreno':
+      return { tipo: e.tipo, terrenos: lista(e.terrenos, `${d}.terrenos`), porcentaje: numero(e.porcentaje, `${d}.porcentaje`) };
+    case 'movimiento-extra': {
+      const extra = numero(e.extra, `${d}.extra`);
+      return e.clase === undefined
+        ? { tipo: e.tipo, extra }
+        : { tipo: e.tipo, clase: elegirDeLista(CLASES, e.clase, `${d}.clase`), extra };
+    }
+    case 'curacion-extra':
+      return { tipo: e.tipo, extra: numero(e.extra, `${d}.extra`) };
+    case 'puntos':
+      return { tipo: e.tipo, extra: numero(e.extra, `${d}.extra`) };
     default:
       throw new Error(`Dato inválido en ${donde}: el efecto "${e.tipo}" no existe.`);
   }
@@ -239,18 +264,20 @@ function comprobarEdificios(json: Record<string, EdificioJson>): Record<IdEdific
 type TecnologiaJson = Omit<DefTecnologia, 'era' | 'capa' | 'apareceCon' | 'empujaVictoria' | 'desbloquea'> & {
   era: string;
   capa: string;
-  apareceCon?: { tipo: string; terreno?: string; recurso?: string };
+  apareceCon?: AparicionJson;
   empujaVictoria?: string;
   desbloquea: { unidades?: string[]; edificios?: string[]; mejoras?: string[]; efectos?: EfectoJson[] };
 };
 
-function comprobarAparicion(a: { tipo: string; terreno?: string; recurso?: string }, donde: string): CondicionAparicion {
-  if (a.tipo === 'terreno-visto') return { tipo: a.tipo, terreno: texto(a.terreno, `${donde}.terreno`) };
-  if (a.tipo === 'recurso-visto') return { tipo: a.tipo, recurso: texto(a.recurso, `${donde}.recurso`) };
+type AparicionJson = { tipo: string; terrenos?: string[]; recursos?: string[] };
+
+function comprobarAparicion(a: AparicionJson, donde: string): CondicionAparicion {
+  if (a.tipo === 'terreno-visto') return { tipo: a.tipo, terrenos: lista(a.terrenos, `${donde}.terrenos`) };
+  if (a.tipo === 'recurso-visto') return { tipo: a.tipo, recursos: lista(a.recursos, `${donde}.recursos`) };
   throw new Error(`Dato inválido en ${donde}.tipo: "${a.tipo}" no es terreno-visto ni recurso-visto.`);
 }
 
-/** Junta varios archivos de tecnologías (tronco; en la etapa 4 también terreno y árboles propios). */
+/** Junta varios archivos de tecnologías (tronco, terreno y árboles propios). Id repetido → Error. */
 function comprobarTecnologias(archivos: Record<string, TecnologiaJson>[]): Record<IdTecnologia, DefTecnologia> {
   const salida: Record<IdTecnologia, DefTecnologia> = {};
   for (const json of archivos) {
@@ -321,16 +348,49 @@ const reglas = reglasJson.reglas satisfies ReglasGenerales;
 const reglasPorTamano = reglasJson.reglasPorTamano satisfies Record<TamanoMapa, ReglasPorTamano>;
 const plantilla = comprobarPueblo(plantillaPueblo);
 
+// --- Archivos de pueblo (ArchivoPueblo) --------------------------------------------------
+
+type ArchivoPuebloJson = {
+  pueblo: PuebloJson;
+  tecnologias: Record<string, TecnologiaJson>;
+  unidades: Record<string, UnidadJson>;
+  edificios: Record<string, EdificioJson>;
+};
+
+const ARCHIVOS_PUEBLO: ArchivoPuebloJson[] = [puebloTarqa, puebloAveli, puebloKauri];
+
+/**
+ * Suma `nuevos` a `base` y lanza Error si una clave ya estaba (≈ dict.update de Python, pero
+ * sin pisar nada). `que` es para el mensaje ("unidad", "edificio"…).
+ */
+function juntarSinRepetir<T>(base: Record<string, T>, nuevos: Record<string, T>, que: string, origen: string): Record<string, T> {
+  for (const [id, valor] of Object.entries(nuevos)) {
+    if (Object.hasOwn(base, id)) throw new Error(`Dato inválido en ${origen}: ${que} "${id}" está repetido.`);
+    base[id] = valor;
+  }
+  return base;
+}
+
+const pueblos: Record<string, DefPueblo> = { [plantilla.id]: plantilla };
+const unidades = comprobarUnidades(unidadesJson);
+const edificios = comprobarEdificios(edificiosJson);
+for (const archivo of ARCHIVOS_PUEBLO) {
+  const origen = `pueblos/${archivo.pueblo.id}.json`;
+  juntarSinRepetir(pueblos, { [archivo.pueblo.id]: comprobarPueblo(archivo.pueblo) }, 'el pueblo', origen);
+  juntarSinRepetir(unidades, comprobarUnidades(archivo.unidades), 'la unidad', origen);
+  juntarSinRepetir(edificios, comprobarEdificios(archivo.edificios), 'el edificio', origen);
+}
+
 export const datos: DatosJuego = {
   version: 'mvp-1',
   terrenos: comprobarTerrenos(terrenosJson),
   recursos: comprobarRecursos(recursosJson),
   mejoras,
-  edificios: comprobarEdificios(edificiosJson),
-  unidades: comprobarUnidades(unidadesJson),
-  // Etapa 4: se suman las ramas de terreno y un archivo por árbol propio de cada pueblo.
-  tecnologias: comprobarTecnologias([tecnologiasTroncoJson]),
-  pueblos: { [plantilla.id]: plantilla },
+  edificios,
+  unidades,
+  // Tronco, ramas de terreno y el árbol propio de cada pueblo (un id repetido → Error).
+  tecnologias: comprobarTecnologias([tecnologiasTroncoJson, tecnologiasTerrenoJson, ...ARCHIVOS_PUEBLO.map((a) => a.tecnologias)]),
+  pueblos,
   especializaciones: comprobarEspecializaciones(especializacionesJson),
   eras: comprobarEras(erasJson),
   reglas,

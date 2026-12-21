@@ -1,8 +1,10 @@
 // API pública del motor: `crearMotor(datos)` devuelve un objeto Motor que "recuerda" los datos
 // (una closure, como una función interna de Python que usa variables de la función de afuera).
-// Aquí solo se conectan las piezas; las reglas viven en partida.ts, acciones/, turno.ts y combate.ts.
+// Aquí solo se conectan las piezas; las reglas viven en partida.ts, acciones/, turno.ts, combate.ts,
+// investigacion.ts, aparicion.ts y consejero.ts.
 import { accionesValidas, aplicarAccion } from './acciones/index.ts';
 import { calcularCombate } from './combate.ts';
+import { sugerirInvestigacion } from './consejero.ts';
 import { crearPartida } from './partida.ts';
 import { puntos } from './turno.ts';
 import type { CrearMotor, Motor } from './types.ts';
@@ -21,7 +23,7 @@ export const crearMotor: CrearMotor = (datos) => {
     accionesValidas: (estado, jugador) => accionesValidas(datos, estado, jugador),
     // La MISMA función que usa la acción 'atacar' (combate.ts).
     preverCombate: (estado, atacante, objetivo) => calcularCombate(datos, estado, atacante, objetivo),
-    sugerirInvestigacion: () => pendiente(4),
+    sugerirInvestigacion: (estado, jugador) => sugerirInvestigacion(datos, estado, jugador),
     progresoVictorias: () => pendiente(5),
     puntos: (estado, jugador) => puntos(datos, estado, jugador),
   };

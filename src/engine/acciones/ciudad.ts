@@ -2,6 +2,7 @@
 // (docs/contratos.md → "Frontera, especialización, investigación, asentamientos").
 import { casillaEn, crearCiudad, evento, tomarTerritorio, unidadEn } from '../comun.ts';
 import { distancia } from '../hex.ts';
+import { infoTecnologia } from '../investigacion.ts';
 import { nivelNiebla } from '../niebla.ts';
 import { esLugar, idsOrdenados, tiene, type Datos, type Estado } from '../util.ts';
 import type {
@@ -66,19 +67,17 @@ export function ejecutarEspecializar(_datos: Datos, estado: EstadoJuego, a: Acci
 }
 
 // ---------------------------------------------------------------------------
-// Investigar (etapa 3: solo tronco, sin aparición ni inspiración)
+// Investigar (formato 4: los 7 pasos de "Investigación y pueblos")
 // ---------------------------------------------------------------------------
 
+/**
+ * Paso 1 aquí (existe); los pasos 2–7 los decide infoTecnologia, la MISMA función que usa la
+ * pantalla del árbol: 'investigable' ⇔ esta acción se acepta (⇔ está en accionesValidas).
+ */
 export function validarInvestigar(datos: Datos, estado: Estado, a: AccionInvestigar): string | null {
   if (!tiene(datos.tecnologias, a.tecnologia)) return `La tecnología '${String(a.tecnologia)}' no existe.`;
-  const t = datos.tecnologias[a.tecnologia]!;
-  const j = estado.jugadores[a.jugador]!;
-  if (j.tecnologiasConocidas.includes(t.id)) return `Ya conoces ${t.nombre}.`;
-  if (j.investigacionActual === t.id) return `Ya estás investigando ${t.nombre}.`;
-  if (t.capa !== 'tronco') return `${t.nombre} todavía no se puede investigar (llega en la etapa 4).`;
-  const falta = t.requisitos.find((r) => !j.tecnologiasConocidas.includes(r));
-  if (falta !== undefined) return `Antes hace falta ${tiene(datos.tecnologias, falta) ? datos.tecnologias[falta]!.nombre : falta}.`;
-  return null;
+  const info = infoTecnologia(datos, estado, a.jugador, a.tecnologia);
+  return info.estado === 'investigable' ? null : (info.motivo ?? 'No se puede investigar.');
 }
 
 export function ejecutarInvestigar(_datos: Datos, estado: EstadoJuego, a: AccionInvestigar): void {

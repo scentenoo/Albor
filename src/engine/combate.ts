@@ -50,7 +50,18 @@ function fuerzaUnidad(datos: Datos, estado: Estado, u: SoloLectura<Unidad>, atac
   const base = (atacaADistancia ? (def.fuerzaDistancia ?? 0) : def.fuerza) + extraFuerza(datos, estado, u.dueno, def.clase);
   let f = (base * (100 + datos.reglas.combate.bonoPorRango * u.rango)) / 100;
   f *= factorHeridas(datos, u.vida, datos.reglas.vidaUnidad);
-  if (defiende) f *= factorTerreno(datos, estado, u.mundo, u.posicion);
+  if (defiende) {
+    // (100 + defensa del terreno + Σ 'defensa-terreno' del dueño en ese terreno) / 100: UNA multiplicación.
+    const cas = casillaEn(estado, u.mundo, u.posicion);
+    const t = cas === null ? null : terrenoDe(datos, cas);
+    let pct = t?.defensa ?? 0;
+    if (cas !== null && tiene(estado.jugadores, u.dueno)) {
+      for (const e of efectosDeJugador(datos, estado.jugadores[u.dueno]!)) {
+        if (e.tipo === 'defensa-terreno' && e.terrenos.includes(cas.terreno)) pct += e.porcentaje;
+      }
+    }
+    f *= (100 + pct) / 100;
+  }
   return f;
 }
 
@@ -74,7 +85,7 @@ export function calcularCombate(datos: Datos, estado: Estado, atacanteId: IdUnid
   if (a.dueno !== estado.jugadorActivo) return no('Esa unidad no es del jugador que tiene el turno.');
   if (!tiene(datos.unidades, a.tipo)) return no(`El tipo de unidad '${a.tipo}' no existe en los datos.`);
   const defA = datos.unidades[a.tipo]!;
-  if (defA.clase === 'naval') return no('Los barcos llegan en la etapa 4.');
+  const barco = defA.clase === 'naval';
   if (!(defA.fuerza > 0)) return no('Esta unidad no puede atacar.');
   if (a.haActuado) return no('Esta unidad ya actuó este turno.');
   if (a.movimientosRestantes <= 0) return no('A esta unidad no le queda movimiento.');
@@ -82,13 +93,21 @@ export function calcularCombate(datos: Datos, estado: Estado, atacanteId: IdUnid
   if (casObj === null) return no('Esa casilla está fuera del mapa.');
   if (nivelNiebla(estado, a.dueno, { mundo: a.mundo, hex: objetivo }) !== 2) return no('No ves esa casilla.');
 
-  const aDistancia = defA.clase === 'distancia' && defA.fuerzaDistancia !== undefined && defA.alcance !== undefined;
+  // A distancia: clase 'distancia', o un barco con fuerzaDistancia y alcance (formato 4, "Barcos").
+  const conDisparo = defA.fuerzaDistancia !== undefined && defA.alcance !== undefined;
+  const aDistancia = (defA.clase === 'distancia' || barco) && conDisparo;
   const dist = distancia(a.posicion, objetivo);
+  const objetivoEnAgua = terrenoDe(datos, casObj)?.esAgua ?? true;
   if (aDistancia) {
     if (dist < 1 || dist > defA.alcance!) return no(`El objetivo debe estar a distancia 1 a ${defA.alcance!}.`);
   } else {
     if (dist !== 1) return no('Para atacar cuerpo a cuerpo el objetivo debe estar al lado.');
-    if (terrenoDe(datos, casObj)?.esAgua ?? true) return no('Una unidad de tierra no ataca al agua.');
+    if (barco) {
+      // Barco cuerpo a cuerpo: solo contra otro barco en el agua.
+      if (!objetivoEnAgua) return no('Un barco solo ataca cuerpo a cuerpo a otro barco en el agua.');
+    } else if (objetivoEnAgua) {
+      return no('Una unidad de tierra no ataca al agua.');
+    }
   }
 
   // ¿Qué hay en la casilla? Si hay unidad y ciudad, defiende la unidad.
@@ -104,6 +123,10 @@ export function calcularCombate(datos: Datos, estado: Estado, atacanteId: IdUnid
     if (uD.dueno === a.dueno) return no('No puedes atacar a tus propias unidades.');
     if (!enGuerra(estado, a.dueno, uD.dueno)) return no('Solo puedes atacar a jugadores con los que estás en guerra.');
     if (!tiene(datos.unidades, uD.tipo)) return no(`El tipo de unidad '${uD.tipo}' no existe en los datos.`);
+    // Resguardo: en el agua solo hay barcos, pero la regla es "barco contra barco".
+    if (barco && !aDistancia && datos.unidades[uD.tipo]!.clase !== 'naval') {
+      return no('Un barco solo ataca cuerpo a cuerpo a otro barco en el agua.');
+    }
     objetivoP = { clase: 'unidad', unidad: uD.id };
     fD = fuerzaUnidad(datos, estado, uD, false, true);
     vidaD = uD.vida;

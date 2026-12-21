@@ -143,6 +143,41 @@ export function sirveParaUnidadNueva(
   return c === null || c.dueno === dueno;
 }
 
+/**
+ * Regla de las unidades 'naval' nuevas (iniciales y compradas): casilla de agua transitable sin
+ * unidad (contrato, "Barcos"). En el agua no hay ciudades, vestigios ni asentamientos.
+ */
+export function sirveParaBarcoNuevo(datos: Datos, estado: Estado, mundo: SoloLectura<Mundo>, h: Hex): boolean {
+  const i = indiceDeHex(mundo, h);
+  if (i === null) return false;
+  const cas = mundo.casillas[i]!;
+  const t = terrenoDe(datos, cas);
+  if (t === null || !t.esAgua || !t.transitable) return false;
+  if (cas.vestigio !== null || cas.asentamiento !== null) return false;
+  return unidadEn(estado, mundo.id, h) === null;
+}
+
+/** ¿El tipo de unidad es un barco? (false si no existe en los datos) */
+export function esNaval(datos: Datos, tipo: IdTipoUnidad): boolean {
+  return tiene(datos.unidades, tipo) && datos.unidades[tipo]!.clase === 'naval';
+}
+
+/**
+ * Movimiento máximo por turno de una unidad de ese tipo para `dueno`: DefUnidad.movimiento + Σ extra
+ * de los efectos 'movimiento-extra' del jugador que calzan con su clase (o sin clase). Nunca < 0.
+ */
+export function movimientoMaximo(datos: Datos, estado: Estado, dueno: IdJugador, tipo: IdTipoUnidad): number {
+  if (!tiene(datos.unidades, tipo)) return 0;
+  const def = datos.unidades[tipo]!;
+  let extra = 0;
+  if (tiene(estado.jugadores, dueno)) {
+    for (const e of efectosDeJugador(datos, estado.jugadores[dueno]!)) {
+      if (e.tipo === 'movimiento-extra' && (e.clase === undefined || e.clase === def.clase)) extra += e.extra;
+    }
+  }
+  return Math.max(0, def.movimiento + extra);
+}
+
 /** Crea una unidad nueva en la copia (id de contadores) y la devuelve. */
 export function agregarUnidad(
   datos: Datos,

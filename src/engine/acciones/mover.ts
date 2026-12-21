@@ -1,6 +1,7 @@
 // mover-unidad y vestigios (docs/contratos.md → "Moverse" y "Vestigios").
 import { agregarUnidad, casillaMut, evento, experienciaInicial, sirveParaUnidadNueva, terrenoDe } from '../comun.ts';
 import { hexesEnRadio, igualHex, indiceDeHex, vecinos } from '../hex.ts';
+import { efectosDeJugador } from '../rendimiento.ts';
 import { copiaHex, esHex, idsOrdenados, tiene, type Datos, type Estado } from '../util.ts';
 import type { AccionMoverUnidad, EstadoJuego, Evento, Hex, IdJugador, SoloLectura, Unidad } from '../types.ts';
 
@@ -38,6 +39,17 @@ export function calcularAlcance(datos: Datos, estado: Estado, u: SoloLectura<Uni
     if (i !== null) ciudadDe[i] = c.dueno;
   }
   const naval = tiene(datos.unidades, u.tipo) && datos.unidades[u.tipo]!.clase === 'naval';
+  // 'movimiento-terreno' (formato 4, solo unidades de tierra): entrar a esos terrenos cuesta
+  // min(costoMovimiento, costo); con varios efectos, el menor. Se arma una vez por búsqueda.
+  const costoEfecto: Record<string, number> = {};
+  if (!naval && tiene(estado.jugadores, u.dueno)) {
+    for (const e of efectosDeJugador(datos, estado.jugadores[u.dueno]!)) {
+      if (e.tipo !== 'movimiento-terreno') continue;
+      for (const t of e.terrenos) costoEfecto[t] = Math.min(costoEfecto[t] ?? Infinity, e.costo);
+    }
+  }
+  const costoEntrar = (terreno: string, base: number): number =>
+    Object.hasOwn(costoEfecto, terreno) ? Math.min(base, costoEfecto[terreno]!) : base;
 
   const restante = new Array<number | null>(n).fill(null);
   const padre = new Array<number | null>(n).fill(null);
@@ -74,7 +86,7 @@ export function calcularAlcance(datos: Datos, estado: Estado, u: SoloLectura<Uni
       if (otroU !== null && otroU !== undefined && otroU !== u.dueno) continue;
       const otraC = ciudadDe[j];
       if (otraC !== null && otraC !== undefined && otraC !== u.dueno) continue;
-      const nuevo = Math.max(0, r - t.costoMovimiento);
+      const nuevo = Math.max(0, r - costoEntrar(cas.terreno, t.costoMovimiento));
       const previo = restante[j];
       if (previo === null || previo === undefined || nuevo > previo) {
         if (previo === null || previo === undefined) abiertas.push(j);

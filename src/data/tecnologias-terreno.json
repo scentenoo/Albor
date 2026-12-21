@@ -1,0 +1,91 @@
+{
+  "agricultura": {
+    "id": "agricultura", "nombre": "Agricultura", "era": "aldeas", "capa": "terreno",
+    "costo": 25, "requisitos": ["fogon-comun"],
+    "apareceCon": { "tipo": "terreno-visto", "terrenos": ["pradera"] },
+    "desbloquea": {
+      "mejoras": ["pastizal"],
+      "efectos": [{ "tipo": "rendimiento-recurso", "recurso": "trigo", "extra": { "comida": 1 } }]
+    },
+    "descripcion": "Rotar los campos de la pradera y dejar pastar al ganado. Abre el pastizal; el trigo da +1 de comida."
+  },
+  "doma": {
+    "id": "doma", "nombre": "Doma", "era": "aldeas", "capa": "terreno",
+    "costo": 35, "requisitos": ["fogon-comun"],
+    "apareceCon": { "tipo": "recurso-visto", "recursos": ["caballos"] },
+    "requiereRecurso": "caballos",
+    "desbloquea": {
+      "unidades": ["jinete"],
+      "efectos": [{ "tipo": "rendimiento-recurso", "recurso": "caballos", "extra": { "oro": 1 } }]
+    },
+    "descripcion": "Ganarse la confianza de los caballos salvajes. Hace falta controlar caballos para aprenderla."
+  },
+  "fundicion": {
+    "id": "fundicion", "nombre": "Fundición", "era": "caminos", "capa": "terreno",
+    "costo": 60, "requisitos": ["mineria"],
+    "apareceCon": { "tipo": "recurso-visto", "recursos": ["hierro"] },
+    "inspiracion": "hierro",
+    "desbloquea": {
+      "unidades": ["guardia-de-hierro"],
+      "efectos": [{ "tipo": "fuerza-unidades", "clase": "cuerpo-a-cuerpo", "extra": 2 }]
+    },
+    "descripcion": "Hornos de barro que derriten la piedra roja. Tener hierro en tu territorio la abarata."
+  },
+  "mineria": {
+    "id": "mineria", "nombre": "Minería", "era": "aldeas", "capa": "terreno",
+    "costo": 30, "requisitos": ["fogon-comun"],
+    "apareceCon": { "tipo": "terreno-visto", "terrenos": ["colinas", "montana"] },
+    "desbloquea": { "mejoras": ["mina", "cantera"] },
+    "descripcion": "Abrir galerías en la roca y cortar piedra en bloques. Abre la mina y la cantera."
+  },
+  "navegacion": {
+    "id": "navegacion", "nombre": "Navegación", "era": "caminos", "capa": "terreno",
+    "costo": 65, "requisitos": ["pesca"],
+    "apareceCon": { "tipo": "terreno-visto", "terrenos": ["oceano"] },
+    "desbloquea": {
+      "efectos": [
+        { "tipo": "movimiento-extra", "clase": "naval", "extra": 1 },
+        { "tipo": "rendimiento-terreno", "terreno": "oceano", "extra": { "comida": 1 } }
+      ]
+    },
+    "descripcion": "Leer vientos y corrientes para salir a mar abierto. Barcos con +1 de movimiento y océano con +1 de comida."
+  },
+  "pesca": {
+    "id": "pesca", "nombre": "Pesca", "era": "aldeas", "capa": "terreno",
+    "costo": 25, "requisitos": ["fogon-comun"],
+    "apareceCon": { "tipo": "terreno-visto", "terrenos": ["costa"] },
+    "desbloquea": { "unidades": ["barca"], "mejoras": ["pesqueria"] },
+    "descripcion": "Anzuelos de hueso y barcas de tronco. Abre las barcas de pesca y la barca."
+  },
+  "recoleccion": {
+    "id": "recoleccion", "nombre": "Recolección", "era": "aldeas", "capa": "terreno",
+    "costo": 25, "requisitos": ["fogon-comun"],
+    "apareceCon": { "tipo": "terreno-visto", "terrenos": ["bosque", "selva"] },
+    "desbloquea": { "mejoras": ["plantacion", "aserradero"] },
+    "descripcion": "Saber qué fruto se come, qué árbol se corta y cuál se deja. Abre la plantación y el aserradero."
+  },
+  "rituales": {
+    "id": "rituales", "nombre": "Rituales", "era": "aldeas", "capa": "terreno",
+    "costo": 30, "requisitos": ["fogon-comun"],
+    "apareceCon": { "tipo": "terreno-visto", "terrenos": ["tundra", "pantano"] },
+    "desbloquea": {
+      "efectos": [
+        { "tipo": "rendimiento-terreno", "terreno": "tundra", "extra": { "cultura": 1 } },
+        { "tipo": "rendimiento-terreno", "terreno": "pantano", "extra": { "cultura": 1 } }
+      ]
+    },
+    "descripcion": "Cantos para la escarcha y la bruma. La tundra y el pantano dan +1 de cultura."
+  },
+  "trueque": {
+    "id": "trueque", "nombre": "Trueque", "era": "aldeas", "capa": "terreno",
+    "costo": 30, "requisitos": ["fogon-comun"],
+    "apareceCon": { "tipo": "terreno-visto", "terrenos": ["desierto"] },
+    "desbloquea": {
+      "efectos": [
+        { "tipo": "rendimiento-terreno", "terreno": "desierto", "extra": { "oro": 1 } },
+        { "tipo": "rendimiento-recurso", "recurso": "sal", "extra": { "oro": 1 } }
+      ]
+    },
+    "descripcion": "Cambiar sal por grano en los cruces de la arena. El desierto da +1 de oro y la sal +1 más."
+  }
+}

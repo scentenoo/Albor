@@ -10,6 +10,7 @@
   "unidadesUnicas": [],
   "edificiosUnicos": [],
   "cumbre": "plantilla-cumbre",
+  "soloPruebas": true,
   "nombresCiudades": [
     "Primera Luz", "Alto Cauce", "Veralda", "Cerro Manso",
     "Losaria", "Puente Viejo", "Arenal Quieto", "Miraluz"

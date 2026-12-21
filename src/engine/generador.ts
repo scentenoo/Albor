@@ -434,8 +434,10 @@ function intentarMapa(ctx: Contexto, rngInicial: EstadoAleatorio): ResultadoInte
       let n = 0;
       for (const h of hexesEnRadio(hexes[i]!, g.radioOrigen)) {
         const j = indiceDeHex(dim, h);
-        if (j === null || !esTierra(j)) continue;
-        if (origen.size === 0 || origen.has(terreno[j]!.id)) n++;
+        if (j === null) continue;
+        // Lista vacía = cualquier tierra. Con lista, cuenta toda casilla con ese terreno, también de
+        // agua (formato 4: Avelí tiene terrenosOrigen ["costa"] para que su canoa tenga dónde nacer).
+        if (origen.size === 0 ? esTierra(j) : origen.has(terreno[j]!.id)) n++;
       }
       return n;
     };

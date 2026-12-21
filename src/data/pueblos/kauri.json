@@ -1,0 +1,156 @@
+{
+  "pueblo": {
+    "id": "kauri",
+    "nombre": "Kauri",
+    "terrenosOrigen": ["selva", "bosque"],
+    "color": "#ff3d9a",
+    "coloresAlternos": ["#c2187a", "#ff85c0", "#e0569b", "#8e1356"],
+    "nombresAlternos": ["Kauri del Río", "Kauri de la Fronda", "Kauri del Alba", "Kauri de las Lianas"],
+    "aspecto": { "techo": "conico", "detalleUnidad": "plumas", "emblema": "hoja" },
+    "tecnologiaInicial": "fogon-comun",
+    "tecnologiaOrigen": "recoleccion",
+    "ventaja": {
+      "descripcion": "Empiezan con Recolección; la madera con aserradero da +2 de oro.",
+      "efectos": [{ "tipo": "rendimiento-recurso", "recurso": "madera", "extra": { "oro": 2 } }]
+    },
+    "unidadesIniciales": ["colono", "guerrero"],
+    "unidadesUnicas": ["rastreador-de-fronda", "cerbatanero", "guardian-del-bosque"],
+    "edificiosUnicos": ["poste-de-los-linajes", "jardin-de-sanacion"],
+    "cumbre": "el-arbol-del-consejo",
+    "nombresCiudades": [
+      "Kauritá", "Hojarasca", "Raíz Honda", "Yaruma", "Lianara",
+      "Copa Verde", "Musgal", "Tamboral", "Ceibana", "Itzurí"
+    ]
+  },
+  "tecnologias": {
+    "herbolaria": {
+      "id": "herbolaria", "nombre": "Herbolaria", "era": "aldeas", "capa": "propia", "pueblo": "kauri",
+      "costo": 25, "requisitos": ["fogon-comun"],
+      "desbloquea": { "efectos": [{ "tipo": "curacion-extra", "extra": 5 }] },
+      "descripcion": "Hojas que cierran heridas y cortezas que bajan la fiebre: las unidades curan 5 más."
+    },
+    "senderos-ocultos": {
+      "id": "senderos-ocultos", "nombre": "Senderos Ocultos", "era": "aldeas", "capa": "propia", "pueblo": "kauri",
+      "costo": 30, "requisitos": ["fogon-comun"],
+      "desbloquea": {
+        "unidades": ["rastreador-de-fronda"],
+        "efectos": [{ "tipo": "movimiento-terreno", "terrenos": ["bosque", "selva"], "costo": 1 }]
+      },
+      "descripcion": "Caminos bajo las hojas que solo conocen los de casa: bosque y selva cuestan 1 de movimiento."
+    },
+    "tallado": {
+      "id": "tallado", "nombre": "Tallado", "era": "aldeas", "capa": "propia", "pueblo": "kauri",
+      "costo": 30, "requisitos": ["fogon-comun"],
+      "desbloquea": { "edificios": ["poste-de-los-linajes"] },
+      "descripcion": "Figuras de abuelos y animales talladas en madera dura. Abre el poste de los linajes."
+    },
+    "remedios": {
+      "id": "remedios", "nombre": "Remedios", "era": "caminos", "capa": "propia", "pueblo": "kauri",
+      "costo": 65, "requisitos": ["herbolaria"],
+      "desbloquea": {
+        "efectos": [
+          { "tipo": "curacion-extra", "extra": 5 },
+          { "tipo": "rendimiento-ciudad", "extra": { "comida": 1 } }
+        ]
+      },
+      "descripcion": "Mezclas medidas y guardadas en calabazas: las unidades curan 5 más y cada ciudad da +1 de comida."
+    },
+    "cerbatanas": {
+      "id": "cerbatanas", "nombre": "Cerbatanas", "era": "caminos", "capa": "propia", "pueblo": "kauri",
+      "costo": 70, "requisitos": ["senderos-ocultos"],
+      "desbloquea": { "unidades": ["cerbatanero"] },
+      "descripcion": "Cañas huecas y dardos silenciosos. Abre el cerbatanero."
+    },
+    "aldeas-en-los-arboles": {
+      "id": "aldeas-en-los-arboles", "nombre": "Aldeas en los Árboles", "era": "caminos", "capa": "propia", "pueblo": "kauri",
+      "costo": 75, "requisitos": ["tallado"],
+      "desbloquea": {
+        "efectos": [
+          { "tipo": "rendimiento-terreno", "terreno": "selva", "extra": { "cultura": 1 } },
+          { "tipo": "rendimiento-terreno", "terreno": "bosque", "extra": { "cultura": 1 } }
+        ]
+      },
+      "descripcion": "Casas colgadas de las ramas, unidas por puentes de liana: selva y bosque dan +1 de cultura."
+    },
+    "jardines-medicinales": {
+      "id": "jardines-medicinales", "nombre": "Jardines Medicinales", "era": "velas", "capa": "propia", "pueblo": "kauri",
+      "costo": 120, "requisitos": ["remedios"],
+      "desbloquea": { "edificios": ["jardin-de-sanacion"] },
+      "descripcion": "Plantas de toda la selva cultivadas juntas para estudiarlas. Abre el jardín de sanación."
+    },
+    "guardianes-del-bosque": {
+      "id": "guardianes-del-bosque", "nombre": "Guardianes del Bosque", "era": "velas", "capa": "propia", "pueblo": "kauri",
+      "costo": 140, "requisitos": ["cerbatanas"],
+      "desbloquea": {
+        "unidades": ["guardian-del-bosque"],
+        "efectos": [{ "tipo": "defensa-terreno", "terrenos": ["bosque", "selva"], "porcentaje": 20 }]
+      },
+      "descripcion": "Quien entra sin permiso no sale: +20 % al defender en bosque y selva, y el guardián del bosque."
+    },
+    "tintes-de-la-selva": {
+      "id": "tintes-de-la-selva", "nombre": "Tintes", "era": "velas", "capa": "propia", "pueblo": "kauri",
+      "costo": 130, "requisitos": ["aldeas-en-los-arboles"],
+      "desbloquea": {
+        "efectos": [
+          { "tipo": "rendimiento-recurso", "recurso": "tintes", "extra": { "cultura": 2 } },
+          { "tipo": "porcentaje-rendimiento", "recurso": "cultura", "porcentaje": 10 }
+        ]
+      },
+      "descripcion": "Rojos de semilla y azules de hoja para telas y pinturas: +10 % de cultura y los tintes dan +2 más."
+    },
+    "farmacopea": {
+      "id": "farmacopea", "nombre": "Farmacopea", "era": "engranajes", "capa": "propia", "pueblo": "kauri",
+      "costo": 190, "requisitos": ["jardines-medicinales"],
+      "desbloquea": { "efectos": [{ "tipo": "porcentaje-rendimiento", "recurso": "ciencia", "porcentaje": 15 }] },
+      "descripcion": "El saber de cada planta, escrito y ordenado: +15 % de ciencia."
+    },
+    "biblioteca-viva": {
+      "id": "biblioteca-viva", "nombre": "Biblioteca Viva", "era": "engranajes", "capa": "propia", "pueblo": "kauri",
+      "costo": 210, "requisitos": ["tintes-de-la-selva", "jardines-medicinales"],
+      "desbloquea": { "efectos": [{ "tipo": "rendimiento-ciudad", "extra": { "cultura": 2, "ciencia": 1 } }] },
+      "descripcion": "Ancianos que recitan, cada uno, un libro entero de memoria: +2 de cultura y +1 de ciencia por ciudad."
+    },
+    "el-arbol-del-consejo": {
+      "id": "el-arbol-del-consejo", "nombre": "El Árbol del Consejo", "era": "engranajes", "capa": "propia", "pueblo": "kauri",
+      "costo": 360, "requisitos": ["farmacopea", "biblioteca-viva"],
+      "esCumbre": true, "empujaVictoria": "cultura",
+      "desbloquea": {
+        "efectos": [
+          { "tipo": "porcentaje-rendimiento", "recurso": "cultura", "porcentaje": 30 },
+          { "tipo": "rendimiento-ciudad", "extra": { "cultura": 3 } },
+          { "tipo": "puntos", "extra": 50 }
+        ]
+      },
+      "descripcion": "Cumbre de los Kauri: bajo el árbol más viejo de la selva se reúnen todos los linajes. +30 % de cultura, +3 de cultura por ciudad y 50 puntos."
+    }
+  },
+  "unidades": {
+    "rastreador-de-fronda": {
+      "id": "rastreador-de-fronda", "nombre": "Rastreador de Fronda", "clase": "exploracion", "era": "aldeas",
+      "costoOro": 30, "fuerza": 6, "movimiento": 3, "vision": 4,
+      "requiereTecnologia": "senderos-ocultos", "pueblo": "kauri", "reemplaza": "explorador"
+    },
+    "cerbatanero": {
+      "id": "cerbatanero", "nombre": "Cerbatanero", "clase": "distancia", "era": "caminos",
+      "costoOro": 70, "fuerza": 9, "fuerzaDistancia": 16, "alcance": 2, "movimiento": 2, "vision": 2,
+      "requiereTecnologia": "cerbatanas", "pueblo": "kauri"
+    },
+    "guardian-del-bosque": {
+      "id": "guardian-del-bosque", "nombre": "Guardián del Bosque", "clase": "cuerpo-a-cuerpo", "era": "velas",
+      "costoOro": 110, "fuerza": 26, "movimiento": 2, "vision": 2,
+      "requiereTecnologia": "guardianes-del-bosque", "pueblo": "kauri"
+    }
+  },
+  "edificios": {
+    "poste-de-los-linajes": {
+      "id": "poste-de-los-linajes", "nombre": "Poste de los Linajes", "costoOro": 50,
+      "rendimiento": { "cultura": 3 },
+      "requiereTecnologia": "tallado", "pueblo": "kauri"
+    },
+    "jardin-de-sanacion": {
+      "id": "jardin-de-sanacion", "nombre": "Jardín de Sanación", "costoOro": 120,
+      "rendimiento": { "comida": 2, "ciencia": 2 },
+      "requiereTecnologia": "jardines-medicinales", "pueblo": "kauri"
+    }
+  }
+}

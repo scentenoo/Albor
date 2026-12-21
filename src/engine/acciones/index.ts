@@ -4,6 +4,7 @@
 // español, o null si se puede) y `ejecutar` (aplica la acción sobre una COPIA del estado).
 // accionesValidas arma candidatas y las pasa por el mismo `validar` (más la regla de combate),
 // así la lista coincide exactamente con lo que aplicarAccion acepta.
+import { revisarAparicionEInspiracion } from '../aparicion.ts';
 import { calcularCombate, ejecutarAtaque } from '../combate.ts';
 import { hexDeIndice, hexesEnRadio, indiceDeHex } from '../hex.ts';
 import { terminarTurno, revisarEliminados } from '../turno.ts';
@@ -150,6 +151,8 @@ export function aplicarAccion(datos: Datos, estado: Estado, accion: Accion): Res
   ejecutar(datos, e, accion, eventos);
   revisarEliminados(datos, e, eventos);
   recalcularNiebla(datos, e);
+  // Formato 4: justo después de la niebla, aparición de ramas e inspiración (sus eventos van al final).
+  revisarAparicionEInspiracion(datos, e, eventos);
   for (const ev of eventos) if (HITOS.includes(ev.tipo)) e.cronica.hitos.push(structuredClone(ev));
   return { ok: true, estado: e, eventos };
 }
