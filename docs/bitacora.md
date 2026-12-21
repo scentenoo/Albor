@@ -27,3 +27,8 @@ de Node). Sin `tsc`: todavía no hay `package.json`.
 **Necesito de otros:** datos-pueblos (etapa 1): `etapasHorizonte` 3 en mediano y 2 en pequeño en
 `reglas.json`. Integrador: crear el sitio en Render cuando Samir confirme.
 **Propuestas de cambio de contrato:** ninguna.
+
+## 2026-12-21 · integrador · Etapa 0 — punto de partida para la próxima sesión
+**Hice:** repo movido a `C:\dev\albor` (remote y commits intactos), `.gitattributes` LF, plan y CLAUDE.md ajustados. Node v26.15.1 (LTS) y npm 11.21.3 instalados en Windows.
+**Versiones vistas hoy (npm view):** vite 8.4.5, typescript 7.1.2, three 0.188.0, @types/three 0.187.0, vitest 5.1.2. Varias salieron esta semana: fijar versiones exactas y preferir la última que tenga al menos 2 semanas; revisar con Context7 la config de Vite 8 y Vitest 5 antes de escribirla.
+**Siguiente:** etapa 0, paso 2 (integrador): package.json, tsconfig estricto, vite.config.ts con `base: './'`, compilar `types.ts` con tsc. Luego interfaz-arte ‖ pruebas-balance. Push y sitio en Render solo con confirmación de Samir.
