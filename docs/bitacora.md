@@ -234,3 +234,5 @@ tenía capital (cuenta como sumado). Falta anotarlo en contratos.md al cierre.
 `npm run build` bien.
 **Pendiente para cerrar la etapa:** Samir juega 40 turnos en el iPad. Ajustes de UI vistos en
 capturas: la tarjeta de ciudad tapa "Siguiente unidad"; los avisos se montan sobre la tarjeta.
+
+**Ajuste (integrador):** color del pueblo de prueba "plantilla" #8a8a8a → #9b4fd1 (violeta), a pedido de Samir; los pueblos reales llegan en la etapa 4.

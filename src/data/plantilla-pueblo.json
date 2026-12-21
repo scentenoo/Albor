@@ -2,7 +2,7 @@
   "id": "plantilla",
   "nombre": "Pueblo de prueba",
   "terrenosOrigen": ["pradera", "bosque", "colinas"],
-  "color": "#8a8a8a",
+  "color": "#9b4fd1",
   "aspecto": { "techo": "plano", "detalleUnidad": "ninguno" },
   "tecnologiaInicial": "fogon-comun",
   "ventaja": { "descripcion": "Sin ventaja: pueblo para probar el motor.", "efectos": [] },
