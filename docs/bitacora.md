@@ -236,3 +236,12 @@ tenía capital (cuenta como sumado). Falta anotarlo en contratos.md al cierre.
 capturas: la tarjeta de ciudad tapa "Siguiente unidad"; los avisos se montan sobre la tarjeta.
 
 **Ajuste (integrador):** color del pueblo de prueba "plantilla" #8a8a8a → #9b4fd1 (violeta), a pedido de Samir; los pueblos reales llegan en la etapa 4.
+
+## 2026-12-21 · integrador · Etapa 3 — cierre
+**Prueba de Samir en el iPad:** partida de 1 jugador jugada; "funciona bien".
+**Pruebas que corrí:** `npx tsc --noEmit` sin errores; `npm test` 11 archivos, 284 pasan, 2 todo;
+`npm run build` bien.
+**Pendientes que pasan a la etapa 4:** arquitecto anota en contratos.md la regla de capitalOriginal
+(ciudad capturada nunca; asentamiento vencido sí si no había capital). UI: la tarjeta de ciudad
+tapa "Siguiente unidad" y los avisos se montan sobre la tarjeta (ajuste chico). Las 4 tecnologías
+se acaban antes del turno 40 (se resuelve con el árbol completo de la etapa 4).

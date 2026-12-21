@@ -17,7 +17,7 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 | [x] | 0. Preparar la web | 22–28 dic 2026 | Proyecto Vite+TS, un hexágono 3D publicado y en la pantalla de inicio del iPad |
 | [x] | 1. Motor | 29 dic 2026 – 10 ene 2027 | Mapa hex con semilla, terrenos y recursos; consola con Node |
 | [x] | 2. Mapa en pantalla (liviana) | 11–24 ene 2027 | Mapa 3D, cámara con los dedos, tocar casilla → tarjeta |
-| [ ] | 3. Turnos y ciudades | 25 ene – 14 feb 2027 | Unidades, combate previsto, ciudades, compras, terminar turno |
+| [x] | 3. Turnos y ciudades | 25 ene – 14 feb 2027 | Unidades, combate previsto, ciudades, compras, terminar turno |
 | [ ] | 4. Investigación y pueblos | 15 feb – 7 mar 2027 | Árbol completo en datos, aparición, inspiración, consejero |
 | [ ] | 5. Rivales y victorias | 8–28 mar 2027 | IA, guerra y paz, 3 victorias, simulador CSV |
 | [ ] | 6. Pulir y crónica | 29 mar – 11 abr 2027 | Crónica con gráficas, guardado, partida completa en el iPad |
@@ -81,7 +81,7 @@ Contrato (21 dic, formato sigue en 2): `DefTerreno.aspecto`, `ApiHex.pixelAHex` 
 **Cierra con:** mapa mediano (24×24) a ~60 fps en el iPad; build estático funciona.
 **Probar:** `npm run dev -- --host` → Safari; arrastrar, pellizcar, tocar casillas; agregar `?semilla=42` a la dirección debe dar siempre el mismo mapa. Push a `main` → revisar en la URL de Render.
 
-## Etapa 3 — Turnos y ciudades (25 ene – 14 feb 2027) [ ]
+## Etapa 3 — Turnos y ciudades (25 ene – 14 feb 2027) [x]
 
 Contrato **formato 3** (21 dic): sección "Turnos y ciudades" de `docs/contratos.md` y `ApiRendimiento`
 en `types.ts`. Las reglas marcadas **(P-1…P-15)** las decidió Samir el 21 dic (ver "Decisiones tomadas").
