@@ -2,8 +2,8 @@
 
 Juego **original**: no copiar nombres, pueblos, unidades, íconos ni el aspecto de ningún juego existente.
 Usuario: Samir. Estudia Estadística, programa en Python, TypeScript es nuevo para él → explicar en español
-y dejar comentarios cortos donde algo no sea obvio viniendo de Python. Usa Windows + WSL (Ubuntu): dar
-comandos para la terminal de WSL. Juega en iPad (Safari): todo debe verse y manejarse bien con los dedos.
+y dejar comentarios cortos donde algo no sea obvio viniendo de Python. Usa Windows con Node LTS:
+dar comandos de **PowerShell** (WSL solo en la etapa 7, app nativa). Repo en `C:\dev\albor`. Juega en iPad (Safari): todo debe verse y manejarse bien con los dedos.
 
 ## Al empezar cada sesión
 1. Leer `docs/plan.md` (etapa actual y pendientes) y lo último de `docs/bitacora.md`.
@@ -46,6 +46,7 @@ carpeta estática con rutas relativas que funciona sin servidor propio y sin ser
 
 ## Comandos
 - `npm run dev -- --host` → abrir la dirección de red en Safari del iPad (misma Wi-Fi)
+- Publicado: Render (sitio estático, repo privado, se despliega solo con cada push a `main`)
 - `npm test` (Vitest) · `npx tsc --noEmit` · `npm run build`
 - `npm run sim -- --partidas 500 --mapa mediano` → CSV en `docs/balance/`
 

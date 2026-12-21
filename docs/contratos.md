@@ -120,8 +120,8 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 2. Los datos entran por **`crearMotor(datos)`** (objeto `Motor`), no como parámetro en cada función.
 3. **Turnos secuenciales** con `jugadorActivo`; la IA juega cuando el humano termina.
 4. Proyecto Horizonte como **acción propia**, no como edificio.
-5. **Pueblos repetibles** (color y nombre en `Jugador`), para tener 4 rivales en mediano.
-6. Estabilidad **fuera** del contrato del MVP.
+5. **Pueblos repetibles** (color y nombre en `Jugador`), para tener 4 rivales en mediano. *Confirmada por Samir (21 dic).*
+6. Estabilidad **fuera** del contrato del MVP. *Confirmada por Samir (21 dic).*
 7. Asentamientos libres se suman por `cultura` u `oro`, o se conquistan atacando.
 8. Río como **sí/no por casilla**, no por bordes entre casillas.
 9. Personalidad única `equilibrada`; dificultades `facil` / `dificil`.

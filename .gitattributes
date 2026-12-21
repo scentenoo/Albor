@@ -1,0 +1,8 @@
+# Finales de línea LF en todo el repo (Windows, WSL y la app los leen igual)
+* text=auto eol=lf
+
+# Binarios: no tocar
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

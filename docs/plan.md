@@ -26,29 +26,27 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 
 ## Etapa 0 — Preparar la web (22–28 dic 2026) [ ]
 
-Hecho hoy (21 dic): primer borrador de contratos (`src/engine/types.ts`, `docs/contratos.md`) y este plan.
+Hecho (21 dic): primer borrador de contratos, este plan, repo en `C:\dev\albor` con `.gitattributes` (`eol=lf`).
 
 | Orden | Quién | Qué |
 | --- | --- | --- |
-| 1 | Samir | Instalar WSL (en esta PC **no está instalado**) y Node; elegir dónde vive el repo (ver riesgos f, g) |
+| 1 | Samir | Instalar Node LTS en Windows: `winget install OpenJS.NodeJS.LTS` (o el instalador de nodejs.org); cerrar y abrir PowerShell, `node -v` |
 | 2 | I | `package.json` con Vite, TypeScript, Three.js, Vitest; `tsconfig` estricto; `vite.config.ts` con `base: './'`; scripts `dev`, `build`, `test`, `sim` |
 | 3 | UI ‖ P | UI: `index.html` + un prisma hexagonal low-poly que gira, `manifest.webmanifest`, ícono hecho con código. P: prueba de humo de Vitest y prueba "el motor no importa DOM/Three ni usa Math.random" |
-| 4 | I | Publicación estática en GitHub Pages (Actions oficiales, sin dependencias nuevas) |
+| 4 | I | Crear en Render un **Static Site** conectado al repo privado de GitHub (con confirmación de Samir): build `npm ci && npm run build`, publish directory `dist`, auto-deploy al hacer push a `main` |
 
-**Cierra con:** `npx tsc --noEmit` sin errores · `npm test` verde · `npm run build` da `dist/` con rutas relativas.
+**Cierra con:** `npx tsc --noEmit` sin errores · `npm test` verde · `npm run build` da `dist/` con rutas relativas · el sitio de Render publica el último push.
 
-**Probar en el iPad** (terminal de WSL):
-```bash
-# una sola vez (PowerShell como administrador): wsl --install   → reiniciar, crear usuario Ubuntu
-curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash   # revisar versión actual
-nvm install --lts && node -v
-cd ~/albor && npm install
+**Probar en el iPad** (PowerShell):
+```powershell
+cd C:\dev\albor
+npm install
 npm run dev -- --host        # muestra "Network: http://192.168.x.x:5173"
 ```
-- Safari del iPad (misma Wi-Fi) → esa dirección. WSL2 usa una red propia: si no abre, activar en
-  `C:\Users\<usuario>\.wslconfig` `[wsl2]` `networkingMode=mirrored`, `wsl --shutdown`, y permitir el
-  puerto 5173 en el firewall de Windows; usar entonces la IP de Windows (`ipconfig`).
-- Publicado: `https://<usuario>.github.io/albor/` → Compartir → **Agregar a pantalla de inicio** → abrir
+- Safari del iPad (misma Wi-Fi) → la dirección "Network". Si no abre: permitir Node (o el puerto 5173)
+  en el Firewall de Windows para **redes privadas**, y revisar que la Wi-Fi esté marcada como privada
+  (Configuración → Red e Internet → Wi-Fi → propiedades).
+- Publicado: `https://<nombre>.onrender.com` → Compartir → **Agregar a pantalla de inicio** → abrir
   desde el ícono: debe verse a pantalla completa, sin zoom ni rebote.
 
 ## Etapa 1 — Motor (29 dic 2026 – 10 ene 2027) [ ]
@@ -62,7 +60,7 @@ npm run dev -- --host        # muestra "Network: http://192.168.x.x:5173"
 
 **Cierra con:** pruebas verdes; 100 semillas generan mapas válidos (cada jugador con terreno de origen,
 sin inicios a menos de N casillas).
-**Probar:** en WSL `npm test` y el script de consola; en el iPad todavía no hay nada nuevo que ver.
+**Probar:** en PowerShell `npm test` y el script de consola; en el iPad todavía no hay nada nuevo que ver.
 
 ## Etapa 2 — Mapa en pantalla, versión liviana (11–24 ene 2027) [ ]
 
@@ -76,7 +74,7 @@ Choca con las semanas fuertes de la tienda (11–31 ene): se reduce el alcance (
 | — | Colchón | Si falta tiempo: agua animada, árboles y borde de mesa pasan a la etapa 6 |
 
 **Cierra con:** mapa mediano (24×24) a ~60 fps en el iPad; build estático funciona.
-**Probar:** `npm run dev -- --host` → Safari; arrastrar, pellizcar, tocar casillas. Publicar a Pages.
+**Probar:** `npm run dev -- --host` → Safari; arrastrar, pellizcar, tocar casillas. Push a `main` → revisar en la URL de Render.
 
 ## Etapa 3 — Turnos y ciudades (25 ene – 14 feb 2027) [ ]
 
@@ -118,7 +116,7 @@ con acciones al azar con semilla, sin IA).
 | 4 | D | Ajustes de balance según el informe (una ronda; una segunda en la etapa 6 si hace falta) |
 
 **Cierra con:** 500 partidas sin errores, todas terminan; ningún pueblo fuera de ~1/3 ± 10 puntos.
-**Probar:** partida pequeña completa contra 2 rivales en Safari; en WSL `npm run sim -- --partidas 20 --mapa pequeno`.
+**Probar:** partida pequeña completa contra 2 rivales en Safari; en PowerShell `npm run sim -- --partidas 20 --mapa pequeno`.
 
 ## Etapa 6 — Pulir y crónica (29 mar – 11 abr 2027) [ ]
 
@@ -128,30 +126,36 @@ con acciones al azar con semilla, sin IA).
 | 2 | D ‖ P | Ajuste fino de límites y costos para que la partida mediana dure ~1 h; segunda ronda de simulaciones |
 | 3 | Samir | Partida completa de prueba en el iPad (mediano) |
 
-**Cierra con:** todas las pruebas verdes, build publicado, una partida mediana jugada de principio a
-fin en el iPad, reanudada al menos una vez desde el guardado.
+**Cierra con:** todas las pruebas verdes, build publicado en Render, una partida mediana jugada de
+principio a fin en el iPad, reanudada al menos una vez desde el guardado.
 **Probar:** abrir desde el ícono de la pantalla de inicio, jugar, cerrar Safari, volver y seguir.
 
 **Etapa 7 (nota):** 12–25 abr 2027, app del iPad con xtool desde WSL (Swift mínimo con el juego web
-adentro). Se planea en detalle al cerrar la etapa 6; si el USB desde WSL falla, generar el `.ipa` e
-instalarlo desde Windows, y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
+adentro). Es la única etapa que usa WSL; se instala recién entonces. Se planea en detalle al
+cerrar la etapa 6; si el USB desde WSL falla, generar el `.ipa` e instalarlo desde Windows,
+y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 
 ---
 
-## Riesgos y decisiones pendientes para Samir
+## Decisiones tomadas (21 dic)
+
+| Tema | Decisión |
+| --- | --- |
+| Tamaños de mapa | **Pequeño y mediano**; grande queda para después (`TamanoMapa` es ampliable) |
+| Estabilidad de ciudades | **Fuera del MVP**. El freno a expandirse es el costo de colonos y el de cultura por radio |
+| Árbol propio | 12 por pueblo (3 por era + cumbre); la prueba de forma acepta 3 o 4 por era |
+| Proyecto Horizonte | **3 etapas en mediano, 2 en pequeño** (en `reglasPorTamano`; se ajusta con simulaciones) |
+| Node | Node LTS en **Windows** (PowerShell), sin WSL. WSL solo para la etapa 7 |
+| Dónde vive el repo | `C:\dev\albor`, fuera de OneDrive, con `.gitattributes` `eol=lf` |
+| 4 rivales en mediano | **Se repiten pueblos** con nombre y color propios ("Tarqa del Norte") |
+| Hosting | **Render, Static Site**, repo privado de GitHub, auto-deploy en push a `main` |
+
+## Riesgos abiertos
 
 | # | Tema | Propuesta |
 | --- | --- | --- |
-| a | El diseño dice "el MVP llega a 32×32", pero la tabla del MVP dice pequeño y mediano | Se sigue **pequeño y mediano**; grande queda para después (`TamanoMapa` es ampliable) |
-| b | La estabilidad de ciudades no está en la lista del MVP | **Dejarla fuera**. Sin ella los lujos dan oro/cultura con su mejora, y el freno a expandirse es el costo de colonos y el de cultura por radio. Versión mínima posible después: −1 por ciudad, +1 por lujo distinto, rinde −25 % si es negativa |
 | c | La etapa 2 cae en las semanas fuertes de la tienda (11–31 ene) | Etapa 2 **liviana** (solo mapa, cámara y tarjeta); lo bonito pasa a la etapa 6. Si la semana del 25 ene sigue cargada, la etapa 3 empieza con poco |
-| d | Árbol propio: el diseño muestra 3 por era = 12 con cumbre; el diseño pide "12 a 14" y "3 o 4 por era y una cumbre" | Cumple. Se arranca con 12 por pueblo; la prueba de forma acepta 3 o 4 por era |
-| e | Proyecto Horizonte: 4 etapas en general, 2 en pequeño | **3 en mediano** (4 queda para grande). Está en `reglasPorTamano`, se ajusta con simulaciones |
-| f | Node en WSL | Instalar con **nvm** la LTS actual (`nvm install --lts`), no con `apt` (trae versiones viejas). Primero instalar WSL: en esta PC no está |
-| g | El proyecto vive en OneDrive (Windows) | `node_modules` son miles de archivos que OneDrive sincroniza, y desde WSL `/mnt/c` es lento. **Recomiendo clonar el repo en WSL** (`~/albor`) y trabajar ahí (Claude Code también desde WSL); los documentos se respaldan con GitHub. Alternativa: dejarlo en OneDrive y excluir `node_modules` de la sincronización |
-| h | Mediano pide 4 rivales pero el MVP tiene 3 pueblos | **Repetir pueblos** con otro color y nombre ("Tarqa del Norte"); el contrato ya separa `color`/`nombre` del pueblo. Alternativa: mediano con 2 rivales hasta tener más pueblos |
-| i | GitHub Pages gratis pide repo público | Repo público (no hay secretos) o publicar en otro hosting estático |
 | j | Correr TypeScript en Node (consola y `npm run sim`) | Usar Node LTS que ya quita los tipos solo (`node scripts/sim.ts`, sin dependencia nueva; exige imports con `.ts` y TS sin `enum`/`namespace`). Si da problemas, pedir permiso para `tsx` |
 | k | Personalidad única del MVP | Se llama `equilibrada`; las 6 del diseño entran después |
 
-Decisiones ya tomadas en el contrato que conviene revisar: ver `docs/contratos.md` → "Decisiones a revisar".
+Decisiones del contrato que conviene revisar: ver `docs/contratos.md` → "Decisiones a revisar".
