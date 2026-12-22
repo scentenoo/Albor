@@ -50,5 +50,5 @@ describe(`cumbre en 60 turnos, mediano, 1 jugador (${COMPLETA ? 'completa: semil
       }
       expect(e).toEqual(final);
     }
-  });
+  }, 60_000); // partida de 60 turnos: con la máquina ocupada pasa de los 5 s por defecto
 });

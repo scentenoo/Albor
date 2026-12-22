@@ -181,7 +181,7 @@ export function crearJuego(
   }
 
   function bienvenida(): void {
-    avisos.agregar(`Turno 1 de ${estado.limiteTurnos}. Toca tu colono y funda tu primera ciudad`, 'info');
+    avisos.agregar(`Turno 1 de ${estado.limiteTurnos}. Toca dos veces tu colono y funda tu primera ciudad`, 'info');
     pedirInvestigacion();
   }
 
@@ -198,9 +198,13 @@ export function crearJuego(
 
   /** Casilla donde va la tarjeta y el anillo de la selección actual. */
   let indiceTarjeta: number | null = null;
+  // Unidad propia: el primer toque solo la elige y marca a dónde puede ir (la tarjeta taparía
+  // casillas vecinas); un segundo toque sobre ella abre la tarjeta con info y acciones.
+  let tarjetaDeUnidad = false;
 
   function cerrarTarjeta(): void {
     sel = null;
+    tarjetaDeUnidad = false;
     tarjeta.cerrar();
     mapa.seleccionar(null);
     mapa.resaltar(null);
@@ -221,6 +225,14 @@ export function crearJuego(
         const i = u === undefined ? null : indiceDe(u.posicion);
         if (u === undefined || i === null || nieblaEn(i) !== 2) return cerrarTarjeta();
         const op = u.dueno === yo ? opcionesUnidad(ctx, u) : { mover: [], atacar: [] };
+        if (u.dueno === yo && !tarjetaDeUnidad) {
+          // Solo selección y resaltes, sin tarjeta.
+          indiceTarjeta = null;
+          tarjeta.cerrar();
+          mapa.seleccionar(i);
+          mapa.resaltar({ mover: op.mover, atacar: op.atacar, trabajadas: [] });
+          return;
+        }
         mostrarEn(i, contenidoUnidad(ctx, u), { mover: op.mover, atacar: op.atacar, trabajadas: [] });
         return;
       }
@@ -312,9 +324,14 @@ export function crearJuego(
     const unidad = visible ? Object.values(estado.unidades).find((u) => u.mundo === mapa.mundo && igualHex(u.posicion, casilla.hex)) : undefined;
     const ciudad = visible ? Object.values(estado.ciudades).find((c) => c.mundo === mapa.mundo && igualHex(c.posicion, casilla.hex)) : undefined;
 
-    // 2. Unidad propia (un segundo toque en la misma casilla pasa a la ciudad o a la casilla).
-    if (unidad !== undefined && unidad.dueno === yo && !(sel?.tipo === 'unidad' && sel.id === unidad.id)) {
+    // 2. Unidad propia: 1.er toque la elige (sin tarjeta), 2.º abre su tarjeta,
+    //    3.º pasa a la ciudad o a la casilla de debajo.
+    const yaElegida = unidad !== undefined && sel?.tipo === 'unidad' && sel.id === unidad.id;
+    if (unidad !== undefined && unidad.dueno === yo && !yaElegida) {
       sel = { tipo: 'unidad', id: unidad.id };
+      tarjetaDeUnidad = false;
+    } else if (unidad !== undefined && unidad.dueno === yo && yaElegida && !tarjetaDeUnidad) {
+      tarjetaDeUnidad = true;
     } else if (ciudad !== undefined && ciudad.dueno === yo && !(sel?.tipo === 'ciudad' && sel.id === ciudad.id)) {
       // 3. Ciudad propia.
       sel = { tipo: 'ciudad', id: ciudad.id };
@@ -348,6 +365,7 @@ export function crearJuego(
     const u = estado.unidades[id];
     if (u === undefined) return;
     sel = { tipo: 'unidad', id };
+    tarjetaDeUnidad = false;
     const i = indiceDe(u.posicion);
     if (i !== null) {
       const c = mapa.centroDe(i);
