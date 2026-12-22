@@ -44,6 +44,59 @@ export const IA = {
   valorCapturarCapital: 260,
   valorPerderUnidad: 40,
 
+  // --- Campaña (campana.ts): una ciudad objetivo, reunir y luego asaltar ---
+  campana: {
+    /** Desde este peso de 'atacar' la personalidad prepara guerras en paz (hoy: la guerrera, 2.0). */
+    pesoAgresiva: 1.5,
+    /** Las no agresivas preparan guerra solo si su fuerza total ≥ esto × la del vecino cerca del frente. */
+    ventajaDebil: 2.5,
+    /** En paz, solo ciudades a ≤ esto de una ciudad propia. */
+    distanciaMaxPreparar: 12,
+    /** Costo de elegir ciudad: distancia + pesoFuerzaRival × (fuerza de él / mía) + pesoVida × vida/vidaMax + … */
+    pesoFuerzaRival: 4,
+    pesoVida: 3,
+    pesoPoblacion: 0.3,
+    /** Las capitales originales "están más cerca" en esta cantidad (Dominio pide todas). */
+    bonoCapital: 3,
+    bonoLider: 3,
+    /** Resta al costo por cada 12 de fuerza propia ya reunida junto a esa ciudad (con tope). */
+    pesoReunida: 1.5,
+    topeReunida: 6,
+    /** Suma al costo por cada 12 de fuerza enemiga visible junto a esa ciudad (mismo tope). */
+    pesoDefensaLocal: 1.0,
+    /** Resta al costo si el dueño de la ciudad ya está en guerra con un tercero. */
+    bonoOcupado: 2,
+    /** Bono a comprar unidades de distancia en campaña si son menos de fraccionDistancia del ejército. */
+    bonoDistancia: 3,
+    fraccionDistancia: 0.4,
+    /** Agresiva sin ciudad ajena conocida: valor por casilla que se acerca a la niebla (× 'atacar'). */
+    valorBuscar: 1.5,
+    /** Radio en que se cuenta la fuerza reunida (propia y enemiga) alrededor del objetivo. */
+    radioReunion: 3,
+    /** Fuerza mínima reunida (Σ fuerza × vida/100) para asaltar una ciudad sana (≈ 3 guerreros). */
+    fuerzaAsalto: 36,
+    /** Asalta si lo reunido ≥ esto × (fuerza enemiga visible alrededor + fuerzaCiudad). */
+    ventajaAsalto: 1.0,
+    /** Lo que "vale" una ciudad sana como defensora (200 de vida ≈ dos unidades). */
+    fuerzaCiudad: 20,
+    /** Distancia del objetivo a la que se espera hasta estar listos (en guerra) y en paz. */
+    anilloReunion: 2,
+    anilloPreparar: 3,
+    /** En paz la marcha vale menos que en guerra (× esto). */
+    factorPreparar: 0.7,
+    /** Valor por casilla que se acerca al objetivo (× peso 'atacar'). */
+    valorMarcha: 4,
+    topeDistancia: 30,
+    /** Castigo por casilla que se mete dentro del anillo antes de estar listos. */
+    castigoAdelantarse: 8,
+    /** Bono por quedar a la distancia ideal de ataque cuando ya están listos. */
+    bonoPegado: 6,
+    /** Militares extra que quiere comprar mientras haya campaña (× peso 'comprar-militar' / 2). */
+    militaresExtra: 3,
+    /** Bono al daño hecho a la ciudad objetivo (acerca la captura). */
+    bonoDanoObjetivo: 0.5,
+  },
+
   // --- Movimiento ---
   valorAcercarseObjetivo: 4,
   valorGuarnicion: 30,

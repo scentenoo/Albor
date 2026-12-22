@@ -6,7 +6,9 @@
 import { capitalDe, ciudadesConectadas } from '../caminos.ts';
 import { distancia, indiceDeHex } from '../hex.ts';
 import { costoCompra } from '../rendimiento.ts';
+import { costoEtapaHorizonte } from '../victorias.ts';
 import { IA } from './constantes.ts';
+import { calcularCampana, marchaEnCampana, valorPosicionCampana, type Campana } from './campana.ts';
 import { aceptaPaz, quierePaz, quiereGuerra } from './guerraPaz.ts';
 import { bordeNiebla, porDescubrir, valorRendimiento, type Plan } from './plan.ts';
 import { esMilitar, fuerzaUnidad, type CiudadL, type UnidadL, type Vista } from './vista.ts';
@@ -40,6 +42,8 @@ export interface MemoriaTurno {
   movidas: Map<string, number>;
   /** Caminos construidos este turno (tope IA.caminosPorTurno). */
   caminos: number;
+  /** Pasos por tierra ya calculados este turno (campana.ts), por clave de orígenes. */
+  pasos?: Map<string, number[]>;
 }
 
 type Aporte = [FactorIA, number];
@@ -69,6 +73,10 @@ interface Paso {
   amenaza: Map<string, number>;
   /** Casillas objetivo de guerra (ciudades y unidades enemigas visibles), con su peso. */
   objetivos: { hex: Hex; peso: number; frenar: boolean }[];
+  /** Ciudad enemiga a la que marcha el ejército (campana.ts), o null. */
+  campana: Campana | null;
+  /** Ciudad propia más cercana al objetivo de la campaña (ahí conviene comprar tropas). */
+  ciudadFrente: string | null;
   militares: number;
   militaresDeseados: number;
   colonos: number;
@@ -76,6 +84,8 @@ interface Paso {
   exploradores: number;
   exploradoresDeseados: number;
   barcos: number;
+  /** Militares de distancia (arqueros…), para mezclar el ejército. */
+  aDistancia: number;
   /** Objetivo (índice de sitio) de cada colono. */
   destinoColono: Map<string, number>;
   /** Valor de cada sitio por índice. */
@@ -103,7 +113,8 @@ function calcularReserva(v: Vista): number {
   if (tieneAcademia && cerca && etapas < meta) {
     for (const a of IA.ahorroHorizonte) {
       if (v.pers.pesos.horizonte >= a.pesoMinimo) {
-        reserva = Math.max(reserva, a.fraccion * (hz.costoOroPorEtapa[etapas] ?? 0));
+        // El costo por tamaño de mapa, si los datos lo traen, manda sobre el general (contrato).
+        reserva = Math.max(reserva, a.fraccion * (costoEtapaHorizonte(datos, v.e.tamano, etapas) ?? 0));
         break;
       }
     }
@@ -130,7 +141,7 @@ function costoColono(v: Vista): number {
   return min === Infinity ? 0 : min;
 }
 
-export function prepararPaso(v: Vista, plan: Plan): Paso {
+export function prepararPaso(v: Vista, plan: Plan, mem?: MemoriaTurno): Paso {
   const datos = v.motor.datos;
   const e = v.e;
   const centros = new Map<number, CiudadL>();
@@ -143,11 +154,13 @@ export function prepararPaso(v: Vista, plan: Plan): Paso {
   let colonos = 0;
   let exploradores = 0;
   let barcos = 0;
+  let aDistancia = 0;
   for (const u of v.misUnidades) {
     const def = datos.unidades[u.tipo];
     if (def?.clase === 'naval') barcos++;
     if (esMilitar(def) && def?.clase !== 'naval') {
       militares++;
+      if (def?.clase === 'distancia') aDistancia++;
       const k = indiceDeHex(v.m, u.posicion);
       if (k !== null && centros.has(k) && !guarnicion.has(k)) guarnicion.set(k, u.id);
     } else if (def?.puedeFundar === true) colonos++;
@@ -173,12 +186,25 @@ export function prepararPaso(v: Vista, plan: Plan): Paso {
     if (!v.guerras.includes(u.dueno)) continue;
     objetivos.push({ hex: u.posicion, peso: 0.7, frenar: plan.lideres.includes(u.dueno) });
   }
+  const campana = calcularCampana(v, plan.lideres, mem?.pasos);
+  let ciudadFrente: string | null = null;
+  if (campana !== null) {
+    let mejorD = Infinity;
+    for (const c of v.misCiudades) {
+      const d = distancia(c.posicion, campana.objetivo);
+      if (d < mejorD) {
+        mejorD = d;
+        ciudadFrente = c.id;
+      }
+    }
+  }
   const tam = e.tamano;
   const limite = e.limiteTurnos;
   const ciudades = v.misCiudades.length;
   const militaresDeseados = Math.ceil(
     Math.max(1, ciudades) * IA.militaresPorCiudad * v.pers.pesos['comprar-militar'] +
       v.guerras.length * IA.militaresPorGuerra +
+      (campana !== null ? (IA.campana.militaresExtra * v.pers.pesos['comprar-militar']) / 2 : 0) +
       (plan.lideres.length > 0 ? 2 : 0) +
       (amenaza.size > 0 ? 2 : 0),
   );
@@ -223,6 +249,8 @@ export function prepararPaso(v: Vista, plan: Plan): Paso {
     guarnicion,
     amenaza,
     objetivos,
+    campana,
+    ciudadFrente,
     militares,
     militaresDeseados,
     colonos,
@@ -230,6 +258,7 @@ export function prepararPaso(v: Vista, plan: Plan): Paso {
     exploradores,
     exploradoresDeseados,
     barcos,
+    aDistancia,
     destinoColono,
     valorSitio,
     bordeTierra: null,
@@ -301,7 +330,12 @@ function aportesPosicion(v: Vista, _plan: Plan, p: Paso, u: UnidadL, h: Hex, esD
     if (n > 0 && distancia(c.posicion, h) <= 1) amenazaCerca += n;
   }
   if (amenazaCerca > 0) aportes.push(['defender', IA.valorDefenderAmenaza * Math.min(3, amenazaCerca)]);
-  if (p.objetivos.length > 0) {
+  if (p.campana !== null && marchaEnCampana(v, u)) {
+    // Campaña: todos a la misma ciudad, juntos (campana.ts). En guerra tira también hacia el líder a frenar.
+    const val = valorPosicionCampana(v, p.campana, u, h);
+    aportes.push(['atacar', val]);
+    if (p.campana.frenar && p.campana.enGuerra) aportes.push(['frenar-lider', 0.5 * val]);
+  } else if (p.objetivos.length > 0) {
     let mejor = Infinity;
     let frenar = false;
     for (const o of p.objetivos) {
@@ -318,6 +352,11 @@ function aportesPosicion(v: Vista, _plan: Plan, p: Paso, u: UnidadL, h: Hex, esD
     const d = Math.min(...v.misCiudades.map((c) => distancia(c.posicion, h)));
     aportes.push(['defender', -0.6 * Math.max(0, d - 2)]);
     if (v.e.turno < 0.3 * v.e.limiteTurnos) aportes.push(['explorar', 0.3 * IA.valorExplorarCasilla * porDescubrir(v, h, IA.radioExplorar)]);
+    // Agresiva sin ninguna ciudad ajena conocida: el ejército sale a buscar vecinos (hacia la niebla).
+    if (v.ciudadesAjenas.length === 0 && v.pers.pesos.atacar >= IA.campana.pesoAgresiva && v.e.turno >= IA.turnoMinimoGuerra / v.pers.pesos.atacar) {
+      p.bordeTierra ??= bordeNiebla(v, false);
+      aportes.push(['atacar', -IA.campana.valorBuscar * distanciaMinima(h, p.bordeTierra, v, 20)]);
+    }
   }
   // Terreno que defiende (bosque, colina, montaña) suma un poco.
   if (cas !== null) {
@@ -359,15 +398,21 @@ function puntuarMovimientos(v: Vista, plan: Plan, p: Paso, mem: MemoriaTurno, ac
 // Atacar
 // ---------------------------------------------------------------------------
 
-function puntuarAtaque(v: Vista, plan: Plan, a: AccionAtacar): Puntuada | null {
+function puntuarAtaque(v: Vista, plan: Plan, p: Paso, a: AccionAtacar): Puntuada | null {
   const prev = v.motor.preverCombate(v.e, a.unidad, a.objetivo);
   if (!prev.posible) return null;
   let valor = IA.valorDano * prev.danoHecho - (prev.aDistancia ? 0 : IA.valorDanoRecibido * prev.danoRecibido);
   let dueno: string | null = null;
   let motivo = 'Atacar';
+  let contraObjetivo = false; // ¿pega a la ciudad de la campaña ya lista para el asalto?
   if (prev.objetivo.clase === 'unidad') {
     const o = v.e.unidades[prev.objetivo.unidad];
     dueno = o?.dueno ?? null;
+    // Defensores alrededor de la ciudad del asalto: hay que abrirse paso.
+    if (o !== undefined && p.campana !== null && p.campana.listo && distancia(o.posicion, p.campana.objetivo) <= IA.campana.radioReunion) {
+      contraObjetivo = true;
+      valor += IA.campana.bonoDanoObjetivo * prev.danoHecho;
+    }
     if (prev.muereDefensor && o !== undefined) {
       valor += IA.valorMatar * (0.5 + fuerzaUnidad(v, o) / 20);
       motivo = 'Atacar y destruir una unidad';
@@ -375,6 +420,10 @@ function puntuarAtaque(v: Vista, plan: Plan, a: AccionAtacar): Puntuada | null {
   } else {
     const c = v.e.ciudades[prev.objetivo.ciudad];
     dueno = c?.dueno ?? null;
+    if (p.campana !== null && p.campana.listo && p.campana.ciudad === prev.objetivo.ciudad) {
+      contraObjetivo = true;
+      valor += IA.campana.bonoDanoObjetivo * prev.danoHecho;
+    }
     if (prev.muereDefensor && prev.atacanteAvanza) {
       valor += c?.esCapitalOriginal === true ? IA.valorCapturarCapital : IA.valorCapturarCiudad;
       motivo = 'Tomar una ciudad';
@@ -384,7 +433,8 @@ function puntuarAtaque(v: Vista, plan: Plan, a: AccionAtacar): Puntuada | null {
   }
   if (prev.muereAtacante) valor -= IA.valorPerderUnidad;
   // Un ataque que deja al atacante casi muerto sin matar no conviene.
-  if (!prev.muereDefensor && !prev.aDistancia && prev.vidaFinalAtacante < 30) valor -= 15;
+  // (En el asalto de la ciudad objetivo se castiga menos: cada golpe acerca la captura.)
+  if (!prev.muereDefensor && !prev.aDistancia && prev.vidaFinalAtacante < 30) valor -= contraObjetivo ? 5 : 15;
   if (valor <= 0) return null;
   const aportes: Aporte[] = [['atacar', valor]];
   if (dueno !== null && plan.lideres.includes(dueno)) aportes.push(['frenar-lider', valor * 0.5]);
@@ -443,7 +493,14 @@ function puntuarCompraUnidad(v: Vista, plan: Plan, p: Paso, a: AccionComprarUnid
   const calidad = mejorFuerza > 0 ? fuerzaCompra(datos, a.tipoUnidad) / mejorFuerza : 1;
   // En guerra conviene cuerpo a cuerpo (solo ese captura ciudades).
   const tipoGuerra = v.guerras.length > 0 && def.clase === 'cuerpo-a-cuerpo' ? 1.1 : 1;
-  const aportes: Aporte[] = [['comprar-militar', IA.valorMilitar * calidad * calidad * tipoGuerra * (1 + 0.15 * Math.min(4, Math.max(0, falta)))]];
+  // Con campaña: comprar en la ciudad más cercana al objetivo (menos marcha) y sumar algo de
+  // distancia (ablandan la ciudad sin recibir daño) si hay pocas.
+  let frente = 1;
+  if (p.campana !== null) {
+    if (a.ciudad === p.ciudadFrente) frente *= 1.1;
+    if (def.clase === 'distancia' && p.aDistancia < IA.campana.fraccionDistancia * Math.max(1, p.militares)) frente *= IA.campana.bonoDistancia;
+  }
+  const aportes: Aporte[] = [['comprar-militar', IA.valorMilitar * calidad * calidad * tipoGuerra * frente * (1 + 0.15 * Math.min(4, Math.max(0, falta)))]];
   if (amenazada) aportes.push(['defender', IA.valorMilitar * 0.6]);
   if (plan.lideres.length > 0) aportes.push(['frenar-lider', IA.valorMilitar * 0.3]);
   return { accion: a, puntaje: sumar(v, aportes), motivo: `Comprar ${def.nombre}` };
@@ -595,7 +652,7 @@ function especializacionDeseada(v: Vista): Especializacion {
 
 export function puntuarTodas(v: Vista, plan: Plan, mem: MemoriaTurno, acciones: readonly Accion[]): Puntuada[] {
   const datos = v.motor.datos;
-  const p = prepararPaso(v, plan);
+  const p = prepararPaso(v, plan, mem);
   const salida: Puntuada[] = [];
   const movs: AccionMoverUnidad[] = [];
   // La mejor fuerza militar que puede comprar cada ciudad (para la calidad de la compra).
@@ -615,7 +672,7 @@ export function puntuarTodas(v: Vista, plan: Plan, mem: MemoriaTurno, acciones: 
         movs.push(a);
         break;
       case 'atacar':
-        r = puntuarAtaque(v, plan, a);
+        r = puntuarAtaque(v, plan, p, a);
         break;
       case 'fundar-ciudad': {
         const u = v.e.unidades[a.unidad];

@@ -80,7 +80,7 @@ function jugar(motor: Motor, estado: SoloLectura<EstadoJuego>, jugador: IdJugado
   const maxAcciones = Math.max(1, opciones?.maxAcciones ?? IA.maxAcciones);
   const conRazones = opciones?.conRazones === true;
   const azar = new AzarLocal(semillaIA(estado, jugador));
-  const mem: MemoriaTurno = { movidas: new Map(), caminos: 0 };
+  const mem: MemoriaTurno = { movidas: new Map(), caminos: 0, pasos: new Map() };
   const acciones: Accion[] = [];
   const razones: { motivo: string; puntaje: number }[] = [];
   const eventos: Evento[] = [];

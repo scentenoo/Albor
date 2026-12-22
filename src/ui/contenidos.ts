@@ -5,7 +5,7 @@
 import { capitalDe, nivelCamino, tienePuerto } from '../engine/caminos.ts';
 import { igualHex, indiceDeHex } from '../engine/hex.ts';
 import { costoCompra, rendimientoCasilla, rendimientoCiudad, vidaMaxCiudad } from '../engine/rendimiento.ts';
-import { etapasHorizonteDe } from '../engine/victorias.ts';
+import { costoEtapaHorizonte, etapasHorizonteDe } from '../engine/victorias.ts';
 import type {
   Accion,
   Casilla,
@@ -294,7 +294,8 @@ function seccionHorizonte(ctx: Contexto, c: SoloLectura<Ciudad>): Node[] {
     return salida;
   }
   const etapa = h.etapas[hechas];
-  const costo = h.costoOroPorEtapa[hechas] ?? 0;
+  // El costo depende del tamaño del mapa (el tamaño puede traer su propia lista).
+  const costo = costoEtapaHorizonte(datos, estado.tamano, hechas) ?? 0;
   const accion: Accion = { tipo: 'comprar-etapa-horizonte', jugador: yo, ciudad: c.id };
   const vale = esValida(ctx.validas, accion);
   if (etapa !== undefined) salida.push(el('div', 'tarjeta-nota', `Sigue: ${etapa.nombre}. ${etapa.descripcion}`));

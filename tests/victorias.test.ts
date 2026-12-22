@@ -5,9 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import * as victorias from '../src/engine/victorias.ts';
 import { hexesEnRadio, indiceDeHex } from '../src/engine/hex.ts';
-import type { Accion, ApiVictorias, EstadoJuego, Evento, IdJugador, ViaVictoriaMVP } from '../src/engine/types.ts';
+import type { Accion, ApiVictorias, DatosJuego, EstadoJuego, Evento, IdJugador, ViaVictoriaMVP } from '../src/engine/types.ts';
 import { aplicar, datos, eventosDe, hexCF, motor, ponerCiudad, ponerUnidad, rechazo, reglas } from './utiles/partidas.ts';
 import { hastaTurnoDe, ponerCapitales, ponerRelacion, tableroRivales } from './utiles/rivales.ts';
+import { crearMotor } from '../src/engine/motor.ts';
 
 const api: ApiVictorias = victorias; // forma de la Api comprobada por tsc
 
@@ -15,6 +16,8 @@ const h = reglas.horizonte;
 const TEC = h.tecnologiaRequerida;
 const META = { pequeno: datos.reglasPorTamano.pequeno.etapasHorizonte, mediano: datos.reglasPorTamano.mediano.etapasHorizonte };
 const tipos = (ev: readonly Evento[]) => ev.map((x) => x.tipo);
+/** Costo de la etapa k en pequeño (lista propia del tamaño si la hay; si no, la general). */
+const costoP = (k: number): number => victorias.costoEtapaHorizonte(datos, 'pequeno', k)!;
 
 /**
  * Pone, al lado de la capital c{k+1} del jugador `de`, un guerrero de `atacante` listo para tomarla
@@ -187,7 +190,7 @@ describe('Ciencia: comprar-etapa-horizonte', () => {
     motivos.push(rechazo(e, comprar())!); // 5. ya compró
     c.comprasEsteTurno = 0;
     motivos.push(rechazo(e, comprar())!); // 6. falta oro
-    j.oro = h.costoOroPorEtapa[0]!;
+    j.oro = costoP(0);
     expect(motivos).toEqual([
       'Esa ciudad no es tuya.',
       `Hace falta ${datos.tecnologias[TEC]!.nombre}.`,
@@ -195,7 +198,7 @@ describe('Ciencia: comprar-etapa-horizonte', () => {
       'Solo en una Academia.',
       'El Proyecto Horizonte ya está completo.',
       'Esta ciudad ya compró este turno.',
-      `Te falta oro: la etapa cuesta ${h.costoOroPorEtapa[0]}.`,
+      `Te falta oro: la etapa cuesta ${costoP(0)}.`,
     ]);
     expect(rechazo(e, comprar())).toBeNull(); // con el oro justo, sí
   });
@@ -205,9 +208,9 @@ describe('Ciencia: comprar-etapa-horizonte', () => {
     expect(motor.accionesValidas(e, 'j0').filter((a) => a.tipo === 'comprar-etapa-horizonte')).toEqual([comprar()]);
     const r = aplicar(e, comprar());
     expect(r.estado.ciudades['c1']).toMatchObject({ etapasHorizonte: 1, comprasEsteTurno: 1 });
-    expect(r.estado.jugadores['j0']!.oro).toBe(5000 - h.costoOroPorEtapa[0]!);
+    expect(r.estado.jugadores['j0']!.oro).toBe(5000 - costoP(0));
     expect(eventosDe(r.eventos, 'compra')).toEqual([
-      { tipo: 'compra', turno: 1, jugador: 'j0', lugar: { mundo: 'origen', hex: e.ciudades['c1']!.posicion }, que: 'etapa-horizonte', id: 'c1', costo: h.costoOroPorEtapa[0] },
+      { tipo: 'compra', turno: 1, jugador: 'j0', lugar: { mundo: 'origen', hex: e.ciudades['c1']!.posicion }, que: 'etapa-horizonte', id: 'c1', costo: costoP(0) },
     ]);
     // Contrato (I): cerca = le falta a lo sumo una etapa → 1 de 2 en pequeño ya está cerca.
     expect(motor.progresoVictorias(r.estado)['j0']!.ciencia).toEqual({ fraccion: 1 / META.pequeno, detalle: `1 de ${META.pequeno} etapas`, cerca: true });
@@ -218,7 +221,7 @@ describe('Ciencia: comprar-etapa-horizonte', () => {
     e.ciudades['c1']!.etapasHorizonte = 1;
     ponerCiudad(e, 'c5', 'j0', hexCF(e, 5, 10), { especializacion: 'academia' });
     const r = aplicar(e, comprar('c5'));
-    expect(eventosDe(r.eventos, 'compra')[0]!.costo).toBe(h.costoOroPorEtapa[1]);
+    expect(eventosDe(r.eventos, 'compra')[0]!.costo).toBe(costoP(1));
   });
 
   it(`pequeño: cerca-de-ganar con 1 de ${META.pequeno} (una vez); completar la meta gana por Ciencia`, () => {
@@ -431,5 +434,62 @@ describe('cerca de ganar: una vez por vía y jugador', () => {
     const r2 = aplicar(r.estado, { tipo: 'comprar-etapa-horizonte', jugador: 'j0', ciudad: 'c1' });
     expect(r2.estado.jugadores['j0']!.cercaDeGanar).toEqual(['dominio', 'ciencia']);
     expect(eventosDe(r2.eventos, 'cerca-de-ganar').map((x) => x.via)).toEqual(['ciencia']);
+  });
+});
+
+describe('Costos del Horizonte por tamaño (contrato I): costoEtapaHorizonte', () => {
+  // Datos de prueba: pequeño con lista propia (números raros para que no coincidan con la general),
+  // mediano sin lista (usa reglas.horizonte.costoOroPorEtapa). structuredClone = copia profunda.
+  const propia = [7, 11];
+  const d: DatosJuego = structuredClone(datos) as DatosJuego;
+  d.reglasPorTamano.pequeno.costoOroPorEtapaHorizonte = propia;
+  delete d.reglasPorTamano.mediano.costoOroPorEtapaHorizonte;
+  const m = crearMotor(d);
+  const general = d.reglas.horizonte.costoOroPorEtapa;
+
+  function academia(tamano: 'pequeno' | 'mediano'): EstadoJuego {
+    const e = tableroRivales({ jugadores: 2, tamano });
+    ponerCapitales(e);
+    e.ciudades['c1']!.especializacion = 'academia';
+    e.jugadores['j0']!.tecnologiasConocidas.push(TEC);
+    e.jugadores['j0']!.oro = 5000;
+    return e;
+  }
+  const comprar: Accion = { tipo: 'comprar-etapa-horizonte', jugador: 'j0', ciudad: 'c1' };
+  function aplicarCon(e: EstadoJuego) {
+    const r = m.aplicarAccion(e, comprar);
+    if (!r.ok) throw new Error(r.motivo);
+    return r;
+  }
+
+  it('la lista del tamaño reemplaza entera a la general; sin lista propia, la general', () => {
+    expect([0, 1, 2].map((k) => victorias.costoEtapaHorizonte(d, 'pequeno', k))).toEqual([7, 11, undefined]);
+    expect(general.map((_, k) => victorias.costoEtapaHorizonte(d, 'mediano', k))).toEqual(general);
+  });
+
+  it('pequeño cobra su lista: 1.ª etapa 7, 2.ª 11 (oro y evento compra); con 6 de oro no alcanza', () => {
+    const e = academia('pequeno');
+    const r = aplicarCon(e);
+    expect(r.estado.jugadores['j0']!.oro).toBe(5000 - 7);
+    expect(eventosDe(r.eventos, 'compra')[0]!.costo).toBe(7);
+    const s = hastaTurnoDe(r.estado, 'j0', true);
+    const oroAntes = s.jugadores['j0']!.oro;
+    const r2 = aplicarCon(s);
+    expect(eventosDe(r2.eventos, 'compra')[0]!.costo).toBe(11);
+    expect(r2.estado.jugadores['j0']!.oro).toBe(oroAntes - 11);
+    const pobre = academia('pequeno');
+    pobre.jugadores['j0']!.oro = 6;
+    const rechazo6 = m.aplicarAccion(pobre, comprar);
+    expect(rechazo6.ok ? null : rechazo6.motivo).toBe('Te falta oro: la etapa cuesta 7.');
+    pobre.jugadores['j0']!.oro = 7;
+    expect(m.aplicarAccion(pobre, comprar).ok).toBe(true);
+  });
+
+  it('mediano sin lista propia cobra la general (1.ª y 2.ª etapa)', () => {
+    const r = aplicarCon(academia('mediano'));
+    expect(eventosDe(r.eventos, 'compra')[0]!.costo).toBe(general[0]);
+    expect(r.estado.jugadores['j0']!.oro).toBe(5000 - general[0]!);
+    const r2 = aplicarCon(hastaTurnoDe(r.estado, 'j0', true));
+    expect(eventosDe(r2.eventos, 'compra')[0]!.costo).toBe(general[1]);
   });
 });

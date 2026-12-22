@@ -2,7 +2,7 @@
 // vía y por pueblo, en el orden de turno. Los pueblos que aún no conoces salen como "?" (no se
 // delata cuánto llevan). Marca "cerca" cuando el motor dice que pasaron el umbral, y "ganada" si ya
 // la lograron. Los números salen de motor.progresoVictorias; aquí solo se dibujan. Se carga aparte.
-import { etapasHorizonteDe } from '../engine/victorias.ts';
+import { costoEtapaHorizonte, etapasHorizonteDe } from '../engine/victorias.ts';
 import type { DatosJuego, EstadoJuego, IdJugador, ProgresoVictorias, SoloLectura, ViaVictoriaMVP } from '../engine/types.ts';
 import { barra, boton, el } from './dom.ts';
 import { emblemaSvg } from './emblema.ts';
@@ -95,7 +95,7 @@ export function crearPantallaProgreso(raiz: HTMLElement, f: FuenteProgreso): Pan
       const lista = el('ol', 'progreso-etapas');
       h.etapas.slice(0, meta).forEach((e, k) => {
         const li = el('li', k < mias ? 'progreso-etapa-hecha' : '');
-        li.append(el('b', '', e.nombre), document.createTextNode(` · ${h.costoOroPorEtapa[k] ?? '?'} de oro. ${e.descripcion}`));
+        li.append(el('b', '', e.nombre), document.createTextNode(` · ${costoEtapaHorizonte(datos, estado.tamano, k) ?? '?'} de oro. ${e.descripcion}`));
         lista.append(li);
       });
       nodos.push(el('h3', 'tarjeta-seccion', `${h.nombre}: tus etapas`), lista);

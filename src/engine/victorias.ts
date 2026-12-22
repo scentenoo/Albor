@@ -14,6 +14,7 @@ import type {
   IdJugador,
   ProgresoVia,
   ProgresoVictorias,
+  TamanoMapa,
   ViaVictoriaMVP,
 } from './types.ts';
 
@@ -47,6 +48,16 @@ export function etapasHorizonteDe(estado: Estado, jugador: IdJugador): number {
 /** Umbral "cerca de ganar" en enteros: u = redondear(umbralCerca × 100) (0.75 → 75). */
 function umbralEntero(datos: Datos): number {
   return redondear(datos.reglas.victorias.umbralCerca * 100);
+}
+
+/**
+ * Contrato (I): costo de oro de la etapa `etapa` (0 = la primera) del Horizonte en ese tamaño. Si el
+ * tamaño trae su propia lista (costoOroPorEtapaHorizonte), esa manda entera; si no, la general.
+ * `??` es como `x if x is not None else y` de Python. undefined = esa etapa no tiene costo en los datos.
+ */
+export function costoEtapaHorizonte(datos: Datos, tamano: TamanoMapa, etapa: number): number | undefined {
+  const lista = datos.reglasPorTamano[tamano].costoOroPorEtapaHorizonte ?? datos.reglas.horizonte.costoOroPorEtapa;
+  return lista[etapa];
 }
 
 function metaCiencia(datos: Datos, estado: Estado): number {
@@ -232,7 +243,7 @@ export function validarComprarEtapa(datos: Datos, estado: Estado, a: AccionCompr
   const etapas = etapasHorizonteDe(estado, a.jugador);
   if (etapas >= metaCiencia(datos, estado)) return 'El Proyecto Horizonte ya está completo.';
   if (c.comprasEsteTurno >= datos.reglas.comprasPorCiudadPorTurno) return 'Esta ciudad ya compró este turno.';
-  const costo = h.costoOroPorEtapa[etapas];
+  const costo = costoEtapaHorizonte(datos, estado.tamano, etapas);
   // Resguardo: la prueba de datos exige un costo por etapa (largo ≥ la meta mayor).
   if (costo === undefined) return 'Faltan datos: esa etapa no tiene costo.';
   if (j.oro < costo) return `Te falta oro: la etapa cuesta ${costo}.`;
@@ -243,7 +254,8 @@ export function ejecutarComprarEtapa(datos: Datos, estado: EstadoJuego, a: Accio
   const c = estado.ciudades[a.ciudad]!;
   const j = estado.jugadores[a.jugador]!;
   // Costo según las etapas que el jugador tiene ANTES de comprar (sin descuentos).
-  const costo = datos.reglas.horizonte.costoOroPorEtapa[etapasHorizonteDe(estado, a.jugador)]!;
+  // El `!` le asegura a TypeScript que no es undefined: validarComprarEtapa ya lo comprobó.
+  const costo = costoEtapaHorizonte(datos, estado.tamano, etapasHorizonteDe(estado, a.jugador))!;
   j.oro -= costo;
   c.etapasHorizonte++;
   c.comprasEsteTurno++;

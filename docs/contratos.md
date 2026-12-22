@@ -103,7 +103,8 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 - **Errores:** acción inválida → `{ ok: false, motivo }` en español, listo para mostrar. Config de
   partida inválida → `crearPartida` lanza `Error` (es un error de programación, no del jugador).
 - **Proyecto Horizonte:** acción propia `comprar-etapa-horizonte` en una ciudad Academia; costos en
-  `reglas.horizonte`; cuántas etapas hacen falta, en `reglasPorTamano`. Las etapas cuentan para quien
+  `reglas.horizonte` (o, si existe, `reglasPorTamano[tamano].costoOroPorEtapaHorizonte`, que los reemplaza en
+  ese tamaño; ver "Rivales y victorias"); cuántas etapas hacen falta, en `reglasPorTamano`. Las etapas cuentan para quien
   sea dueño de la ciudad; perder la Academia es perder sus etapas.
 - **Dominio:** controlar todas las ciudades con `esCapitalOriginal` (usa `Jugador.capitalOriginal`).
 - **Seguir jugando:** la primera victoria pasa `final` a `'ganada'`; se sigue hasta el límite sumando
@@ -1067,9 +1068,15 @@ eliminado en `ordenJugadores`, solo las vías de `victoriasActivas` que ese juga
   anotado: lo hace el motor); ciudad propia ("Esa ciudad no es tuya."); conoce
   `horizonte.tecnologiaRequerida` ("Hace falta {nombre}."); `especializacion === 'academia'` ("Solo en una Academia.");
   `etapasHorizonteDe(X) < meta` ("El Proyecto Horizonte ya está completo."); `comprasEsteTurno < comprasPorCiudadPorTurno`
-  ("Esta ciudad ya compró este turno."); `oro ≥ costoOroPorEtapa[etapasHorizonteDe(X)]` sin descuentos ("Te falta oro: la
+  ("Esta ciudad ya compró este turno."); `oro ≥ costos[etapasHorizonteDe(X)]` (ver "Costos por tamaño") sin descuentos ("Te falta oro: la
   etapa cuesta {n}."). Efecto: `etapasHorizonte + 1` en esa ciudad, oro, `comprasEsteTurno + 1`, evento `compra` (`que:
   'etapa-horizonte'`, `id` = ciudad). Perder la Academia es perder sus etapas (y su dueño nuevo las suma).
+- **Costos por tamaño (I, 22 dic):** `costos = reglasPorTamano[estado.tamano].costoOroPorEtapaHorizonte ??
+  reglas.horizonte.costoOroPorEtapa` (el `??` es "si falta, usa el otro", como `x if x is not None else y`). La lista del
+  tamaño, si está, reemplaza **entera** a la general (no se mezclan por posición). Datos válidos: enteros ≥ 1 que no
+  bajan, largo ≥ `etapasHorizonte` de ese tamaño y ≤ `reglas.horizonte.etapas.length` (los nombres de etapa siguen
+  siendo los de `reglas.horizonte.etapas`); la lista general debe alcanzar solo a los tamaños sin lista propia. Todo
+  el que muestre o use el costo (motor, IA, UI) aplica esta misma regla. Es un dato: `versionFormato` no sube.
 - **Qué es el Horizonte (datos):** `reglas.horizonte.nombre` "Proyecto Horizonte", `descripcion` y una `etapas[k]` con
   nombre y descripción por cada costo (D los escribe: un observatorio, un faro de señales y una nave al alba, con nombres
   propios). La tarjeta de la Academia muestra la etapa siguiente con su nombre y costo.
@@ -1196,7 +1203,8 @@ sorteados, en orden sorteado. `victoriasActivas` las tres, `seguirTrasVictoria: 
     quien ya te avisó ("{nombre} ya te avisó."); quien avisa o propone la paz ve su propio aviso; si cae el último
     humano con una captura que da Dominio, gana el que capturó; "cerca de ganar" por Ciencia = te falta a lo sumo una
     etapa (`etapas ≥ max(1, meta − 1)`); si una acción de la IA termina la partida, su turno no lleva `terminar-turno`; el
-    simulador agrega `-{dificultad}` al nombre de sus archivos si no es `dificil`.
+    simulador agrega `-{dificultad}` al nombre de sus archivos si no es `dificil`; el costo de oro del Horizonte puede
+    ir por tamaño (`reglasPorTamano.*.costoOroPorEtapaHorizonte`, propuesta de datos-pueblos).
 
 ## Cuándo sube `versionFormato`
 
@@ -1227,3 +1235,4 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-22 | 6 | `Dificultad` + `'normal'`; `Personalidad` = guerrera/constructora/exploradora (− `equilibrada`); `FactorIA`; `ConfigJugador.personalidad`; `RelacionDiplomatica.avisoGuerraPor/avisoDesdeTurno`; `Jugador.conocidos/cercaDeGanar`; acción `avisar-guerra`; eventos `guerra-avisada`, `tregua-terminada`, `jugador-conocido`, `cerca-de-ganar`, `paz-rechazada.automatica`; `ProgresoVia.cerca`; `JugarTurnoIA` → `ApiIA` (`decidirTurno`, `jugarTurno`, `OpcionesIA`, `TurnoIA`); `ApiDiplomacia`, `ApiVictorias`, `ApiEventos`; datos: `DatosJuego.personalidades`, `DefPersonalidad`, `FrasesPersonalidad`, `DefDificultadIA`, `DefPueblo.lider?`, `ReglasPorTamano.rivalesMinimo`, `reglas.diplomacia/victorias/ia`, `reglas.horizonte.nombre/descripcion/etapas`. Sección "Rivales y victorias" (rivales y dificultad, diplomacia con tregua y aviso, victorias y cerca de ganar, etapa del Horizonte, eventos visibles, IA, simulador con CSV e IC de Wilson) | Etapa 5 con P5-1…P5-13 aceptadas por Samir (21 dic); detalles (A) del arquitecto en piloto automático, OK del integrador | motor (diplomacia, victorias, eventos, partida, cierre, combate, `VERSION_FORMATO`), datos-pueblos, ia-rivales, interfaz-arte, pruebas-balance, `scripts/mapa.ts` |
 | 2026-12-22 | 6 (sin cambio) | Huecos de la etapa 5: `avisar-guerra` rechaza con "{nombre} ya te avisó." si `avisoGuerraPor === contra` (último rechazo de la acción); `eventoVisiblePara` paso 2 suma `por === yo` en `guerra-avisada`/`paz-propuesta`; `jugador`/`lugar` de los eventos de diplomacia; orden de eventos con eliminados y fin por humanos tras victorias y cerca; `cerca-de-ganar` también en la acción que termina la partida. Anotados: `personalidad` ausente = `null`; "Esa ciudad no existe." antes de los 6 rechazos de la etapa; `responder-paz` con `acepta` no booleano → "Hay que decir si se acepta o no." (tras los comunes). `types.ts` sin cambio | Revisión de pruebas-balance (7 huecos + 1); decisión del integrador en piloto automático | motor (rechazo nuevo en `validarAvisarGuerra`, `por === yo` en `eventos.ts`), pruebas-balance (quitar el `it.todo` del hueco 3, probar el rechazo nuevo), ia-rivales (no avisar a quien ya avisó), interfaz-arte (mostrar al humano su propio aviso/propuesta) |
 | 2026-12-22 | 6 (sin cambio) | Propuestas de ia-rivales: "cerca de ganar" por Ciencia = `etapas ≥ max(1, meta − 1)` (sin `umbralCerca`, que queda solo para Dominio y Puntuación); `TurnoIA`/`decidirTurno`: si una acción termina la partida, la lista acaba ahí sin `terminar-turno`; simulador: archivos `sim-{mapa}-{N}[-{dificultad}]` (sufijo si no es `dificil`) y `--hilos`. Parámetros de la dirección `?rivales`, `?dificultad`, `?panel` documentados. `types.ts`: solo comentarios (`TurnoIA.acciones`, `ProgresoVia.cerca`, `reglas.victorias.umbralCerca`) | Con 0.75 y metas de 2–3 etapas, "cerca" en Ciencia solo salía al ganar; el motor rechaza `terminar-turno` en una partida terminada; no pisar corridas de otra dificultad (OK del integrador) | motor (`progresoCiencia` en `victorias.ts`), ia-rivales (`calcularLideres` en `ai/plan.ts` puede quitar `faltaUna`), pruebas-balance (prueba de "cerca" en Ciencia y de un turno de IA que gana), interfaz-arte (nada: ya lo hace) |
+| 2026-12-22 | 6 (sin cambio) | `ReglasPorTamano.costoOroPorEtapaHorizonte?: number[]` (opcional): si está, reemplaza entera a `reglas.horizonte.costoOroPorEtapa` en ese tamaño; validación (enteros ≥ 1 que no bajan, largo entre `etapasHorizonte` y `horizonte.etapas.length`); la lista general solo debe alcanzar a los tamaños sin lista propia. Solo datos: no cambia el estado | Propuesta de datos-pueblos: con una sola lista, la única palanca por tamaño era la 3.ª etapa (120/200/1400 rompe la subida ordenada) (OK del integrador, (I)) | motor (`validarComprarEtapa`/`ejecutarComprarEtapa` en `victorias.ts`), datos-pueblos (`reglas.json` y validación en `src/data/index.ts`), ia-rivales (`calcularReserva` en `ai/puntaje.ts`), interfaz-arte (`ui/contenidos.ts`, `ui/progreso.ts`), pruebas-balance (`tests/datos.test.ts`, `tests/victorias.test.ts`) |

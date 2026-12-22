@@ -541,24 +541,34 @@ for (const [i, n] of datos.reglas.caminos.niveles.entries()) {
   }
 }
 
-// Formato 6: el Horizonte tiene una etapa con nombre por cada costo, y alcanzan para el tamaño
-// que más etapas pide; diplomacia y "cerca de ganar" con números válidos; mínimo ≤ máximo de rivales.
+// Formato 6: el Horizonte tiene una etapa con nombre por cada costo; cada tamaño cobra su propia
+// lista (costoOroPorEtapaHorizonte) o, si no la trae, la general, y esa lista alcanza para sus etapas;
+// diplomacia y "cerca de ganar" con números válidos; mínimo ≤ máximo de rivales.
 {
   const h = datos.reglas.horizonte;
-  if (h.etapas.length !== h.costoOroPorEtapa.length) {
-    throw new Error(`Dato inválido en reglas.horizonte.etapas: hay ${h.etapas.length} y costos ${h.costoOroPorEtapa.length}.`);
-  }
-  for (const [i, c] of h.costoOroPorEtapa.entries()) {
-    if (!Number.isInteger(c) || c < 1 || (i > 0 && c < (h.costoOroPorEtapa[i - 1] ?? 0))) {
-      throw new Error(`Dato inválido en reglas.horizonte.costoOroPorEtapa[${i}]: ${c} (enteros ≥ 1 y que no bajen).`);
+  // Lista de costos válida: enteros ≥ 1 que no bajan y no más costos que etapas con nombre.
+  const validarCostos = (lista: number[], donde: string): void => {
+    if (lista.length > h.etapas.length) {
+      throw new Error(`Dato inválido en ${donde}: hay ${lista.length} costos y solo ${h.etapas.length} etapas con nombre.`);
     }
-  }
+    for (const [i, c] of lista.entries()) {
+      if (!Number.isInteger(c) || c < 1 || (i > 0 && c < (lista[i - 1] ?? 0))) {
+        throw new Error(`Dato inválido en ${donde}[${i}]: ${c} (enteros ≥ 1 y que no bajen).`);
+      }
+    }
+  };
+  validarCostos(h.costoOroPorEtapa, 'reglas.horizonte.costoOroPorEtapa');
   if (!Object.hasOwn(datos.tecnologias, h.tecnologiaRequerida)) {
     throw new Error(`Dato inválido en reglas.horizonte.tecnologiaRequerida: "${h.tecnologiaRequerida}" no existe.`);
   }
   for (const [tam, r] of Object.entries(datos.reglasPorTamano)) {
-    if (r.etapasHorizonte > h.costoOroPorEtapa.length) {
-      throw new Error(`Dato inválido en reglasPorTamano.${tam}.etapasHorizonte: pide ${r.etapasHorizonte} y hay ${h.costoOroPorEtapa.length} costos.`);
+    // `??` = "si falta, usa la general" (como `x if x is not None else y`).
+    const propia = r.costoOroPorEtapaHorizonte;
+    if (propia !== undefined) validarCostos(propia, `reglasPorTamano.${tam}.costoOroPorEtapaHorizonte`);
+    const costos = propia ?? h.costoOroPorEtapa;
+    const donde = propia !== undefined ? `reglasPorTamano.${tam}.costoOroPorEtapaHorizonte` : 'reglas.horizonte.costoOroPorEtapa';
+    if (r.etapasHorizonte > costos.length) {
+      throw new Error(`Dato inválido en reglasPorTamano.${tam}.etapasHorizonte: pide ${r.etapasHorizonte} y ${donde} tiene ${costos.length} costos.`);
     }
     if (!Number.isInteger(r.rivalesMinimo) || r.rivalesMinimo < 0 || r.rivalesMinimo > r.rivales) {
       throw new Error(`Dato inválido en reglasPorTamano.${tam}.rivalesMinimo: ${r.rivalesMinimo} (entero entre 0 y ${r.rivales}).`);

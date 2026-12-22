@@ -1216,6 +1216,14 @@ export interface ReglasPorTamano {
   rivalesMinimo: number;
   /** Etapas del Proyecto Horizonte para ganar por Ciencia. */
   etapasHorizonte: number;
+  /**
+   * (I, 22 dic) Opcional. Costo de oro de cada etapa del Horizonte en ESTE tamaño; si está,
+   * reemplaza entero a reglas.horizonte.costoOroPorEtapa (no se mezclan). Mismas reglas:
+   * enteros ≥ 1 que no bajan; largo ≥ etapasHorizonte y ≤ reglas.horizonte.etapas.length
+   * (los nombres siguen saliendo de reglas.horizonte.etapas). Es un dato, no va en el estado.
+   * El `?` (como `Optional` en Python) significa que el campo puede faltar en el JSON.
+   */
+  costoOroPorEtapaHorizonte?: number[];
   /** Distancia hex mínima entre dos casillas de inicio (ej. 6 en pequeño). */
   distanciaMinimaInicios: number;
   /** Cuántas ruinas pone el generador (cantidad exacta, si caben). */
@@ -1354,7 +1362,8 @@ export interface ReglasGenerales {
   /**
    * Proyecto Horizonte (victoria por Ciencia). Formato 6: con nombre y una etapa con
    * nombre por cada una (ver contratos.md, "Victorias"). costoOroPorEtapa[k] = costo de la
-   * etapa k+1 del jugador (sin descuentos); largo ≥ el mayor reglasPorTamano.etapasHorizonte.
+   * etapa k+1 del jugador (sin descuentos); largo ≥ el mayor reglasPorTamano.etapasHorizonte
+   * que no traiga su propio costoOroPorEtapaHorizonte (ese, si está, manda en su tamaño).
    */
   horizonte: {
     tecnologiaRequerida: IdTecnologia;

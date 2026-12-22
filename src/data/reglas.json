@@ -45,7 +45,7 @@
     "movimiento": { "extraRio": 1 },
     "horizonte": {
       "tecnologiaRequerida": "mecanica-celeste",
-      "costoOroPorEtapa": [120, 200, 1400],
+      "costoOroPorEtapa": [120, 200, 400],
       "nombre": "Proyecto Horizonte",
       "descripcion": "Una obra de varias etapas que se compra con oro en una Academia. Quien la termina ve más allá del mar y del cielo, y gana por Ciencia.",
       "etapas": [
@@ -97,10 +97,12 @@
   "reglasPorTamano": {
     "pequeno": {
       "ancho": 16, "alto": 16, "limiteTurnos": 40, "rivales": 2, "rivalesMinimo": 1, "etapasHorizonte": 2,
+      "costoOroPorEtapaHorizonte": [120, 200],
       "distanciaMinimaInicios": 6, "vestigios": 6, "asentamientosLibres": 3, "rios": 3
     },
     "mediano": {
       "ancho": 24, "alto": 24, "limiteTurnos": 60, "rivales": 4, "rivalesMinimo": 2, "etapasHorizonte": 3,
+      "costoOroPorEtapaHorizonte": [120, 200, 1400],
       "distanciaMinimaInicios": 7, "vestigios": 10, "asentamientosLibres": 5, "rios": 5
     }
   }

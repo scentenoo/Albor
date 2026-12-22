@@ -169,7 +169,7 @@ const ESQ_ERA = { id: true, nombre: true, orden: true } satisfies Record<keyof D
 
 const ESQ_POR_TAMANO = {
   ancho: true, alto: true, limiteTurnos: true, rivales: true, etapasHorizonte: true,
-  distanciaMinimaInicios: true, vestigios: true, asentamientosLibres: true, rios: true, rivalesMinimo: true,
+  distanciaMinimaInicios: true, vestigios: true, asentamientosLibres: true, rios: true, rivalesMinimo: true, costoOroPorEtapaHorizonte: true,
 } satisfies Record<keyof ReglasPorTamano, true | Esquema>;
 
 // Formato 6: una personalidad de la IA (src/data/personalidades.json).
