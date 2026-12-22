@@ -88,12 +88,13 @@ function progresoDominio(datos: Datos, estado: Estado, jugador: IdJugador): Prog
 function progresoCiencia(datos: Datos, estado: Estado, jugador: IdJugador): ProgresoVia {
   const etapas = etapasHorizonteDe(estado, jugador);
   const meta = metaCiencia(datos, estado);
-  const u = umbralEntero(datos);
   return {
     // Math.min: con más etapas que la meta (no pasa: la compra lo impide) la fracción no pasa de 1.
     fraccion: meta > 0 ? Math.min(1, etapas / meta) : 0,
     detalle: `${etapas} de ${meta} etapas`,
-    cerca: (meta > 0 && etapas * 100 >= u * meta) || yaGano(estado, jugador, 'ciencia'),
+    // Contrato (I): cerca = le falta a lo sumo una etapa (1 de 2 en pequeño, 2 de 3 en mediano). No usa
+    // umbralCerca: con metas de 2–3 etapas ese umbral solo se cumplía al ganar.
+    cerca: (meta > 0 && etapas >= Math.max(1, meta - 1)) || yaGano(estado, jugador, 'ciencia'),
   };
 }
 

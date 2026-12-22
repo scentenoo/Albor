@@ -45,7 +45,7 @@
     "movimiento": { "extraRio": 1 },
     "horizonte": {
       "tecnologiaRequerida": "mecanica-celeste",
-      "costoOroPorEtapa": [300, 400, 500],
+      "costoOroPorEtapa": [120, 200, 1400],
       "nombre": "Proyecto Horizonte",
       "descripcion": "Una obra de varias etapas que se compra con oro en una Academia. Quien la termina ve más allá del mar y del cielo, y gana por Ciencia.",
       "etapas": [

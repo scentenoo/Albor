@@ -737,8 +737,9 @@ export interface ProgresoVia {
   /** Texto corto: "2 de 3 capitales", "1 de 2 etapas". */
   detalle: string;
   /**
-   * Nuevo en la etapa 5. Pasa el umbral reglas.victorias.umbralCerca (regla exacta por
-   * vía en contratos.md, "Victorias"). Es lo que dispara 'cerca-de-ganar'.
+   * Nuevo en la etapa 5. Dominio y Puntuación: pasa el umbral reglas.victorias.umbralCerca;
+   * Ciencia: etapas ≥ max(1, meta − 1), le falta a lo sumo una (regla exacta por vía en
+   * contratos.md, "Victorias"). Es lo que dispara 'cerca-de-ganar'.
    */
   cerca: boolean;
 }
@@ -807,7 +808,9 @@ export interface OpcionesIA {
 /** Lo que devuelve un turno de la IA. */
 export interface TurnoIA {
   /**
-   * Acciones en orden; la última SIEMPRE es 'terminar-turno'. Garantía: aplicadas una
+   * Acciones en orden; la última es 'terminar-turno', SALVO que una acción termine la
+   * partida (final.estado 'terminada'): entonces la lista acaba en esa acción, sin
+   * 'terminar-turno' (el motor lo rechazaría). Garantía: aplicadas una
    * tras otra con motor.aplicarAccion desde el mismo estado, TODAS dan ok: true.
    */
   acciones: Accion[];
@@ -1373,7 +1376,7 @@ export interface ReglasGenerales {
   };
   /** Formato 6. Victorias. */
   victorias: {
-    /** 0..1. "Cerca de ganar" (P5-11: 0.75). */
+    /** 0..1. "Cerca de ganar" en Dominio y Puntuación (P5-11: 0.75). Ciencia no lo usa (meta − 1 etapas). */
     umbralCerca: number;
   };
   /** Formato 6. Cómo juega cada dificultad (P5-2). */

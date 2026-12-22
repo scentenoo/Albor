@@ -142,7 +142,11 @@ export function calcularAlcance(datos: Datos, estado: Estado, u: SoloLectura<Uni
 
 /** Índices de casillas donde puede terminar el movimiento este turno (orden de índice). */
 export function destinosPosibles(datos: Datos, estado: Estado, u: SoloLectura<Unidad>): number[] {
-  const al = calcularAlcance(datos, estado, u);
+  return destinosDeAlcance(estado, u, calcularAlcance(datos, estado, u));
+}
+
+/** Lo mismo que destinosPosibles, pero con un alcance ya calculado (accionesValidas: una búsqueda por unidad). */
+export function destinosDeAlcance(estado: Estado, u: SoloLectura<Unidad>, al: Alcance): number[] {
   const inicio = indiceDeHex(estado.mundos[u.mundo]!, u.posicion);
   const salida: number[] = [];
   al.restante.forEach((r, i) => {
@@ -151,7 +155,12 @@ export function destinosPosibles(datos: Datos, estado: Estado, u: SoloLectura<Un
   return salida;
 }
 
-export function validarMover(datos: Datos, estado: Estado, a: AccionMoverUnidad): string | null {
+/**
+ * `alcance` (opcional): la búsqueda ya hecha para ESTA unidad en ESTE estado. accionesValidas la pasa
+ * para no repetir calcularAlcance por cada destino; el resultado es el mismo que sin ella.
+ * (El `?` es como un parámetro con valor por defecto None en Python.)
+ */
+export function validarMover(datos: Datos, estado: Estado, a: AccionMoverUnidad, alcance?: Alcance): string | null {
   if (!tiene(estado.unidades, a.unidad)) return 'Esa unidad no existe.';
   const u = estado.unidades[a.unidad]!;
   if (u.dueno !== a.jugador) return 'Esa unidad no es tuya.';
@@ -162,7 +171,7 @@ export function validarMover(datos: Datos, estado: Estado, a: AccionMoverUnidad)
   const j = indiceDeHex(m, a.destino);
   if (j === null) return 'Ese destino está fuera del mapa.';
   if (igualHex(a.destino, u.posicion)) return 'La unidad ya está en esa casilla.';
-  const al = calcularAlcance(datos, estado, u);
+  const al = alcance ?? calcularAlcance(datos, estado, u); // ?? = "si es undefined, usa lo de la derecha"
   if (al.restante[j] === null) return 'No llega a esa casilla este turno.';
   if (al.propia[j]) return 'Ya hay una unidad tuya en esa casilla (una unidad por casilla).';
   return null;

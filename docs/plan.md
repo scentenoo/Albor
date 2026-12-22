@@ -249,6 +249,17 @@ automático (marcado **(A)** en el contrato, "Decisiones a revisar" 12): **Samir
 | 5 | D (si P falla) | Una ronda de ajuste con el informe (pesos de personalidad, costos del Horizonte o de tecnologías); se repite el sim |
 | 6 | A | Revisión de contratos y cierre; I sube a Render |
 
+**Decisiones (I) del integrador en piloto automático (22 dic; Samir las revisa; `contratos.md`, decisión a revisar 13):**
+- (I) No se avisa la guerra a quien ya te avisó; quien avisa o propone ve lo suyo; si cae el último humano con una
+  captura que da Dominio, gana el que capturó.
+- (I) "Cerca de ganar" por Ciencia = te falta a lo sumo una etapa (`etapas ≥ max(1, meta − 1)`), sin el 0,75.
+  **M** ajusta `progresoCiencia` (`src/engine/victorias.ts`); **IA** puede quitar `faltaUna` de `calcularLideres`
+  (`src/engine/ai/plan.ts`); **P** lo prueba (1 de 2 en pequeño y 2 de 3 en mediano ya es "cerca").
+- (I) Si una acción de la IA termina la partida, `decidirTurno` acaba ahí, sin `terminar-turno` (ya lo hace la IA).
+- (I) El simulador nombra sus archivos `sim-{mapa}-{N}` (Difícil) o `sim-{mapa}-{N}-{dificultad}` (otra), CSV y resumen
+  (ya lo hace `scripts/sim.ts`).
+- Parámetros `?rivales`, `?dificultad`, `?panel` documentados en "Parámetros de la dirección".
+
 **Pendientes que vienen de las etapas 4, 4b y 4d:**
 - P (tras IA): cumbre **con rivales** (P6 arriba); si se sale de 40–60, D ajusta costos.
 - P: rendimiento con **60+ unidades** (P7 arriba). UI corrige si se pasa.
@@ -303,6 +314,7 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | Etapa 4 (P4-1…P4-8) | Samir aceptó todas las propuestas (21 dic): inspiración por tener el recurso en territorio, permanente; recurso estratégico solo en unidades y ramas de terreno; cumbre = efecto fuerte + 50 puntos; barcos solo por agua, Avelí con canoa; eras sin bloqueo; ramas ocultas no se muestran ("Quedan N"); elegir pueblo con 3 tarjetas; doctrinas después del MVP |
 | Etapa 5 (P5-1…P5-13) | Samir aceptó todas las propuestas de `docs/propuesta-etapa5.md` (21 dic): rivales elegibles (1–2 pequeño, 2–4 mediano); dificultad sin bonos; 3 personalidades; paz/guerra/tregua 5 turnos con aviso previo; victorias Dominio, Ciencia y Puntuación; panel de progreso; turno IA < 0,5 s por rival; balance con IC de Wilson 95 % en 500 partidas por tamaño |
 | Etapa 5, detalles (arquitecto en piloto automático, 22 dic; **Samir lo revisa**) | Lo marcado (A) en contratos.md, "Rivales y victorias": dificultad por defecto Normal; personalidad sorteada aparte si no se elige; diplomacia solo con pueblos conocidos; toda IA debe avisar antes de declarar (el humano no); propuesta de paz sin responder = rechazo; aviso vale 3 turnos; Dominio pide que todos los vivos tengan capital; "cerca de ganar" en Puntuación = ser líder con 75 % de los turnos; si caen todos los humanos termina la partida; en el sim mediano la meta es 1/5 por aparición; "Ver final" simple hasta la crónica |
+| Etapa 5, (I) (integrador en piloto automático, 22 dic; **Samir lo revisa**) | No avisar a quien ya te avisó; quien avisa/propone ve lo suyo; Dominio antes del fin por humanos caídos; "cerca" en Ciencia = falta a lo sumo una etapa; turno de IA sin `terminar-turno` si la partida terminó; archivos del sim con `-{dificultad}` si no es Difícil |
 | Caminos por niveles (pedido de Samir, 21 dic) | Se aplica al cerrar la 4c: los caminos suben de nivel solos al investigar (tierra con Caminos de Piedra → piedra con una tecnología de Velas → tren con una de Engranajes; arquitecto elige cuáles). Tierra: mitad de costo (como hoy); piedra: un tercio; tren: entre casillas con vía hasta 8 casillas por turno. Sin acción nueva de mejorar; el oro por conexión no cambia. Detalle (integrador, 21 dic): piedra = Gremios de Oficio, tren = Ruedas Dentadas, tren = un cuarto de punto fijo; ver la etapa 4d |
 | Tocar una unidad propia | **Un toque solo la selecciona** y marca sus movimientos; el **segundo toque** abre la tarjeta (pedido de Samir, 21 dic: la tarjeta tapaba casillas vecinas) |
 | Fauna de Quaternius | Modelos bajo **QAL v1.0** aceptados por Samir (21 dic), además de los CC0 (KayKit, Quaternius) |

@@ -97,7 +97,7 @@
   },
   "mecanica-celeste": {
     "id": "mecanica-celeste", "nombre": "Mecánica Celeste", "era": "engranajes", "capa": "tronco",
-    "costo": 110, "requisitos": ["mapas-del-cielo", "ruedas-dentadas"],
+    "costo": 80, "requisitos": ["mapas-del-cielo", "ruedas-dentadas"],
     "desbloquea": { "edificios": ["observatorio"] },
     "descripcion": "Engranajes que imitan el giro del cielo. Abre el observatorio y el Proyecto Horizonte."
   }

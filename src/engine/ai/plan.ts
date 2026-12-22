@@ -178,9 +178,8 @@ export function calcularCaminos(v: Vista): number[] {
 }
 
 /**
- * A quién frenar: otros conocidos con "cerca" en dominio o ciencia (datos públicos). Además, en
- * ciencia, al que le falta UNA etapa del Horizonte: con umbralCerca 0.75 y metas de 2 o 3 etapas, la
- * cuenta entera del contrato solo marca "cerca" cuando ya ganó, y entonces es tarde para frenarlo.
+ * A quién frenar: otros conocidos con "cerca" en dominio o ciencia (datos públicos). En ciencia,
+ * "cerca" ya significa que le falta a lo sumo una etapa del Horizonte (contrato, victorias.ts).
  */
 export function calcularLideres(v: Vista): IdJugador[] {
   if (!v.dif.frenaLider) return [];
@@ -190,9 +189,7 @@ export function calcularLideres(v: Vista): IdJugador[] {
     if (o === v.yo || v.e.jugadores[o]!.eliminado || !v.j.conocidos.includes(o)) continue;
     const p = prog[o];
     if (p === undefined) continue;
-    const meta = v.motor.datos.reglasPorTamano[v.e.tamano].etapasHorizonte;
-    const faltaUna = meta >= 2 && (p.ciencia?.fraccion ?? 0) * meta >= meta - 1 - 1e-9;
-    if (p.dominio?.cerca === true || p.ciencia?.cerca === true || faltaUna) salida.push(o);
+    if (p.dominio?.cerca === true || p.ciencia?.cerca === true) salida.push(o);
   }
   return salida;
 }

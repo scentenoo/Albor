@@ -102,14 +102,14 @@
     "farmacopea": {
       "id": "farmacopea", "nombre": "Farmacopea", "era": "engranajes", "capa": "propia", "pueblo": "kauri",
       "costo": 85, "requisitos": ["jardines-medicinales"],
-      "desbloquea": { "efectos": [{ "tipo": "porcentaje-rendimiento", "recurso": "ciencia", "porcentaje": 10 }] },
-      "descripcion": "El saber de cada planta, escrito y ordenado: +10 % de ciencia."
+      "desbloquea": { "efectos": [{ "tipo": "porcentaje-rendimiento", "recurso": "ciencia", "porcentaje": 10 }, { "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 10 }] },
+      "descripcion": "El saber de cada planta, escrito y ordenado: +10 % de ciencia y +10 % de oro (los remedios se venden lejos)."
     },
     "biblioteca-viva": {
       "id": "biblioteca-viva", "nombre": "Biblioteca Viva", "era": "engranajes", "capa": "propia", "pueblo": "kauri",
       "costo": 95, "requisitos": ["tintes-de-la-selva", "jardines-medicinales"],
-      "desbloquea": { "efectos": [{ "tipo": "rendimiento-ciudad", "extra": { "cultura": 2, "ciencia": 1 } }] },
-      "descripcion": "Ancianos que recitan, cada uno, un libro entero de memoria: +2 de cultura y +1 de ciencia por ciudad."
+      "desbloquea": { "efectos": [{ "tipo": "rendimiento-ciudad", "extra": { "cultura": 2, "ciencia": 1, "oro": 1 } }] },
+      "descripcion": "Ancianos que recitan, cada uno, un libro entero de memoria: +2 de cultura, +1 de ciencia y +1 de oro por ciudad."
     },
     "el-arbol-del-consejo": {
       "id": "el-arbol-del-consejo", "nombre": "El Árbol del Consejo", "era": "engranajes", "capa": "propia", "pueblo": "kauri",
@@ -118,11 +118,11 @@
       "desbloquea": {
         "efectos": [
           { "tipo": "porcentaje-rendimiento", "recurso": "cultura", "porcentaje": 30 },
-          { "tipo": "rendimiento-ciudad", "extra": { "cultura": 3 } },
+          { "tipo": "rendimiento-ciudad", "extra": { "cultura": 3, "oro": 4 } },
           { "tipo": "puntos", "extra": 50 }
         ]
       },
-      "descripcion": "Cumbre de los Kauri: bajo el árbol más viejo de la selva se reúnen todos los linajes. +30 % de cultura, +3 de cultura por ciudad y 50 puntos."
+      "descripcion": "Cumbre de los Kauri: bajo el árbol más viejo de la selva se reúnen todos los linajes. +30 % de cultura, +3 de cultura y +4 de oro por ciudad y 50 puntos."
     }
   },
   "unidades": {

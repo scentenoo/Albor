@@ -209,7 +209,8 @@ describe('Ciencia: comprar-etapa-horizonte', () => {
     expect(eventosDe(r.eventos, 'compra')).toEqual([
       { tipo: 'compra', turno: 1, jugador: 'j0', lugar: { mundo: 'origen', hex: e.ciudades['c1']!.posicion }, que: 'etapa-horizonte', id: 'c1', costo: h.costoOroPorEtapa[0] },
     ]);
-    expect(motor.progresoVictorias(r.estado)['j0']!.ciencia).toEqual({ fraccion: 1 / META.pequeno, detalle: `1 de ${META.pequeno} etapas`, cerca: false });
+    // Contrato (I): cerca = le falta a lo sumo una etapa → 1 de 2 en pequeño ya está cerca.
+    expect(motor.progresoVictorias(r.estado)['j0']!.ciencia).toEqual({ fraccion: 1 / META.pequeno, detalle: `1 de ${META.pequeno} etapas`, cerca: true });
   });
 
   it('el costo sigue las etapas del jugador sumando todas sus ciudades (otra Academia paga la 2.ª)', () => {
@@ -220,24 +221,27 @@ describe('Ciencia: comprar-etapa-horizonte', () => {
     expect(eventosDe(r.eventos, 'compra')[0]!.costo).toBe(h.costoOroPorEtapa[1]);
   });
 
-  it(`pequeño: completar la meta (${META.pequeno}) gana por Ciencia, con cerca-de-ganar en la misma acción`, () => {
-    let e = aplicar(academia(), comprar()).estado;
-    e = hastaTurnoDe(e, 'j0', true);
+  it(`pequeño: cerca-de-ganar con 1 de ${META.pequeno} (una vez); completar la meta gana por Ciencia`, () => {
+    const r1 = aplicar(academia(), comprar());
+    expect(eventosDe(r1.eventos, 'cerca-de-ganar').map((x) => [x.quien, x.via])).toEqual([['j0', 'ciencia']]);
+    expect(tipos(r1.eventos).indexOf('compra')).toBeLessThan(tipos(r1.eventos).indexOf('cerca-de-ganar'));
+    const e = hastaTurnoDe(r1.estado, 'j0', true);
     const r = aplicar(e, comprar());
     expect(r.estado.final).toEqual({ estado: 'ganada', ganador: 'j0', via: 'ciencia', turno: 2 });
     expect(eventosDe(r.eventos, 'victoria').map((x) => x.victoria)).toEqual([{ jugador: 'j0', via: 'ciencia', turno: 2 }]);
-    expect(eventosDe(r.eventos, 'cerca-de-ganar').map((x) => [x.quien, x.via])).toEqual([['j0', 'ciencia']]);
+    // Ya avisado en la compra anterior: no se repite.
+    expect(eventosDe(r.eventos, 'cerca-de-ganar')).toEqual([]);
     const t = tipos(r.eventos);
     expect(t.indexOf('compra')).toBeLessThan(t.indexOf('victoria'));
-    expect(t.indexOf('victoria')).toBeLessThan(t.indexOf('cerca-de-ganar'));
   });
 
-  it(`mediano (meta ${META.mediano}): con 2 etapas no está cerca (200 < 225); con 3 gana`, () => {
+  it(`mediano (meta ${META.mediano}): con 1 etapa no está cerca; con 2 sí (cerca-de-ganar); con 3 gana`, () => {
     const e = academia('mediano');
     e.ciudades['c1']!.etapasHorizonte = 1;
+    expect(motor.progresoVictorias(e)['j0']!.ciencia!.cerca).toBe(false);
     const r = aplicar(e, comprar());
-    expect(motor.progresoVictorias(r.estado)['j0']!.ciencia!.cerca).toBe(false);
-    expect(eventosDe(r.eventos, 'cerca-de-ganar')).toEqual([]);
+    expect(motor.progresoVictorias(r.estado)['j0']!.ciencia!.cerca).toBe(true);
+    expect(eventosDe(r.eventos, 'cerca-de-ganar').map((x) => [x.quien, x.via])).toEqual([['j0', 'ciencia']]);
     const r2 = aplicar(hastaTurnoDe(r.estado, 'j0', true), comprar());
     expect(r2.estado.final).toMatchObject({ estado: 'ganada', via: 'ciencia', ganador: 'j0' });
   });
@@ -416,7 +420,8 @@ describe('cerca de ganar: una vez por vía y jugador', () => {
     e.ciudades['c1']!.especializacion = 'academia';
     e.jugadores['j0']!.tecnologiasConocidas.push(TEC);
     e.jugadores['j0']!.oro = 5000;
-    e.ciudades['c1']!.etapasHorizonte = META.mediano - 1;
+    // Una etapa menos de las que ya cuentan como cerca (contrato (I): cerca = meta − 1).
+    e.ciudades['c1']!.etapasHorizonte = META.mediano - 2;
     // 3 de 4 capitales.
     let s = aplicar(e, prepararCaptura(e, 'j0', 'c2', 'u1')).estado;
     s = structuredClone(s);

@@ -720,12 +720,15 @@ anuncia a todos con el nombre del pueblo.
 
 ### Parámetros de la dirección (solo UI, desde la etapa 4b)
 Se leen en `src/main.ts` / `src/ui/partida.ts` / `src/ui/vitrina.ts`. Ninguno cambia reglas, datos ni el
-motor; solo `?semilla`, `?tamano` y `?pueblo` cambian la config de `crearPartida`, y solo `?demo=ciudad` y
-`?demo=mitad` mandan acciones (legales, por `enviar`).
+motor; solo `?semilla`, `?tamano`, `?pueblo`, `?rivales` y `?dificultad` cambian la config de `crearPartida`, y solo
+`?demo=ciudad` y `?demo=mitad` mandan acciones (legales, por `enviar`).
 
 | Parámetro | Qué hace | ¿Toca el estado? |
 | --- | --- | --- |
 | `?semilla=N`, `?tamano=mediano`, `?pueblo=tarqa\|aveli\|kauri` | Config de la partida (inválido → se ignora) | Solo la config de `crearPartida` |
+| `?rivales=N` (etapa 5) | Número de rivales (`rivalesDeUrl` en `ui/partida.ts`): entero de `rivalesMinimo` a `rivales` del tamaño; ausente o fuera de rango → el máximo. Con `?pueblo=` se usa directo; sin él, queda marcado en el segundo paso de la pantalla de inicio | Solo la config de `crearPartida` |
+| `?dificultad=facil\|normal\|dificil` (etapa 5) | Dificultad de los rivales (`dificultadDeUrl`); otro valor o ausente → `normal` (A). Igual que `?rivales`: directo con `?pueblo=`, si no queda marcada en la pantalla | Solo la config de `crearPartida` |
+| `?panel=diplomacia\|victorias` (etapa 5) | Al empezar abre una pantalla (`ui/juego.ts`): `victorias` = panel "Camino a la victoria"; `diplomacia` = la del primer rival en `conocidos` o, si aún no conoces a nadie, la del primer otro jugador en `ordenJugadores` (para capturas, como `?revelar`). Otro valor → nada | No (solo abre una pantalla; sus botones mandan acciones legales por `enviar`, como al tocar) |
 | `?demo=ciudad` | Al empezar, el primer colono del jugador activo manda `fundar-ciudad` por `enviar` (como tocar "Fundar"); si el motor la rechaza, sigue igual | Sí, por una **acción legal** del flujo normal |
 | `?demo=mitad` (etapa 4c) | Juega sola hasta el turno 25 (`src/ui/demoMitad.ts`): en cada paso elige entre las `accionesValidas` del motor con un guion fijo (sin `Math.random`; investiga Caminos de Piedra primero y hace 2 caminos por turno) y la manda por `enviar`. No es la IA rival; sirve para medir el dibujo a mitad de partida | Sí, solo por **acciones legales** del flujo normal |
 | `?revelar=1` | El render dibuja todo como niebla 2. La tarjeta y los toques siguen usando la niebla real | No (solo dibujo; es para revisar arte, deja ver a través de la niebla) |
@@ -1055,8 +1058,9 @@ eliminado en `ordenJugadores`, solo las vías de `victoriasActivas` que ese juga
   `'terminada'` + `partida-terminada` si `seguirTrasVictoria` es false). Si ya era `'ganada'`, es una **medalla**: queda
   en `victorias` y suma `porVictoria` a sus puntos, pero el ganador no cambia (P5-9).
 - **"Cerca de ganar"** (`ProgresoVia.cerca`; P5-11), con `u = redondear(umbralCerca × 100)` y cuentas enteras: dominio
-  `controla × 100 ≥ u × total` (y `total ≥ 2`); ciencia `etapas × 100 ≥ u × meta`; puntuación: es el líder (empate: el
-  primero en `ordenJugadores`) y `turno × 100 ≥ u × limiteTurnos`. Una vía ya ganada también tiene `cerca: true`. Justo
+  `controla × 100 ≥ u × total` (y `total ≥ 2`); ciencia **(I)** `etapas ≥ max(1, meta − 1)` (le falta a lo sumo una
+  etapa: 1 de 2 en pequeño, 2 de 3 en mediano; **no** usa `umbralCerca`, que con metas de 2–3 etapas solo se cumplía al
+  ganar); puntuación: es el líder (empate: el primero en `ordenJugadores`) y `turno × 100 ≥ u × limiteTurnos`. Una vía ya ganada también tiene `cerca: true`. Justo
   después de revisar victorias, si `cerca` y la vía no está en `X.cercaDeGanar` → se agrega y evento `cerca-de-ganar`
   (`jugador` = X, `quien` = X, `lugar` = null). Una sola vez por vía y partida.
 - **Comprar una etapa** (`comprar-etapa-horizonte`), en este orden: la ciudad existe ("Esa ciudad no existe.",
@@ -1095,7 +1099,9 @@ reproducción del turno rival.
 
 ### API de la IA (`src/engine/ai/`, `ApiIA`)
 - `decidirTurno(motor, estado, jugador, opciones?) → { acciones, razones }`: pura y determinista (mismo estado = mismas
-  acciones, en Node y Safari). La última acción es `terminar-turno`; aplicadas en orden desde ese estado todas dan
+  acciones, en Node y Safari). La última acción es `terminar-turno`, **salvo** **(I)** que una acción de la lista termine
+  la partida (`final.estado === 'terminada'`, p. ej. una victoria con `seguirTrasVictoria: false`): entonces la lista acaba
+  en esa acción y no lleva `terminar-turno` (el motor lo rechazaría). Aplicadas en orden desde ese estado todas dan
   `ok: true`. `jugarTurno` = decidir + aplicar (lanza `Error` si una falla). Reglas de azar, niebla y presupuesto en el
   comentario de `ApiIA` (`types.ts`). Error si el jugador no es el activo o es humano.
 - **Cómo piensa:** puntúa cada candidata de `accionesValidas` (recortadas: por unidad, a lo sumo ~12 destinos que más
@@ -1121,18 +1127,21 @@ reproducción del turno rival.
   `aceptaPaz…`/`rechazaPaz`; para elegir entre las dos de aceptar, la UI usa la misma regla de P5-7 con lo que ve).
 
 ### Simulador (`scripts/sim.ts`, P5-13)
-`npm run sim -- --partidas N --mapa pequeno|mediano [--desde S] [--dificultad dificil]` (Node quita los tipos solo, como
+`npm run sim -- --partidas N --mapa pequeno|mediano [--desde S] [--dificultad facil|normal|dificil] [--hilos H]` (Node quita los tipos solo, como
 `scripts/mapa.ts`). Partida k (k = 0…N−1): `semilla = S + k` (S = 1 por defecto); jugadores = `1 + rivales` (3 pequeño, 5
 mediano), **todos IA**, dificultad `dificil`, personalidad `null` (las sortea el motor); pueblos por asiento con un
 mulberry32 del script sembrado con la semilla: en pequeño una permutación de los 3 pueblos reales; en mediano los 3 más 2
 sorteados, en orden sorteado. `victoriasActivas` las tres, `seguirTrasVictoria: false`. Juega con `jugarTurno` hasta
 `'terminada'`. Una excepción o una acción rechazada cuenta en `errores` y corta esa partida (se sigue con la próxima).
-- **CSV** `docs/balance/sim-{mapa}-{N}.csv` (una fila por partida, `,` como separador, punto decimal, vacío si no aplica):
+- **Nombre de los archivos** **(I)**: `sim-{mapa}-{N}` con la dificultad por defecto (`dificil`) y
+  `sim-{mapa}-{N}-{dificultad}` con otra (`--dificultad facil|normal`), así no se pisan corridas de distinta dificultad.
+  Abajo, `{base}` es ese nombre.
+- **CSV** `docs/balance/{base}.csv` (una fila por partida, `,` como separador, punto decimal, vacío si no aplica):
   `semilla, mapa, jugadores, dificultad, pueblo_0…pueblo_4, personalidad_0…personalidad_4, puntos_0…puntos_4,
   ganador_asiento, ganador_pueblo, ganador_personalidad, via, turno_victoria, llego_limite (0/1), turno_final,
   guerras, pazes, cumbre_turno_0…cumbre_turno_4, errores, ms_ia_media, ms_ia_max`. Todas son deterministas salvo
   `ms_ia_*` (se miden con `performance.now()` en el script, nunca en el motor ni la IA).
-- **Resumen** `docs/balance/sim-{mapa}-{N}-resumen.md`: por pueblo, apariciones n, victorias, p̂ = victorias / n y su
+- **Resumen** `docs/balance/{base}-resumen.md`: por pueblo, apariciones n, victorias, p̂ = victorias / n y su
   **IC 95 % de Wilson** (z = 1,96: centro `(p̂ + z²/2n) / (1 + z²/n)`, medio ancho `z·√(p̂(1−p̂)/n + z²/4n²) / (1 + z²/n)`);
   lo mismo por asiento y por personalidad; proporción de cada vía; partidas decididas antes del límite; turno medio de
   la cumbre por pueblo; errores; `ms_ia` media y p95.
@@ -1185,7 +1194,9 @@ sorteados, en orden sorteado. `victoriasActivas` las tres, `seguirTrasVictoria: 
     por aparición; "Ver final" simple hasta la crónica de la etapa 6.
 13. Etapa 5, lo marcado **(I)** (integrador en piloto automático, 22 dic; Samir lo revisa): no se puede avisar la guerra a
     quien ya te avisó ("{nombre} ya te avisó."); quien avisa o propone la paz ve su propio aviso; si cae el último
-    humano con una captura que da Dominio, gana el que capturó.
+    humano con una captura que da Dominio, gana el que capturó; "cerca de ganar" por Ciencia = te falta a lo sumo una
+    etapa (`etapas ≥ max(1, meta − 1)`); si una acción de la IA termina la partida, su turno no lleva `terminar-turno`; el
+    simulador agrega `-{dificultad}` al nombre de sus archivos si no es `dificil`.
 
 ## Cuándo sube `versionFormato`
 
@@ -1215,3 +1226,4 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-22 | 5 (sin cambio) | Cierre de la 4d: `?vitrina=niveles\|mejoras` (qué cambian en la copia, incluido el `terreno` en `mejoras`); nombres de puente por nivel (madera, piedra, hierro) y centro de ciudad sin puente; caso "dueño eliminado" de `nivelCamino` (no se da por la invariante 11); orden fijo `NIVELES_CAMINO` del render; mejoras con escena solo con niebla 2 | Revisión de cierre de la etapa 4d (pedido del integrador) | interfaz-arte (corregir escena y cerca con niebla 1 en `mapa3d.ts`), pruebas-balance |
 | 2026-12-22 | 6 | `Dificultad` + `'normal'`; `Personalidad` = guerrera/constructora/exploradora (− `equilibrada`); `FactorIA`; `ConfigJugador.personalidad`; `RelacionDiplomatica.avisoGuerraPor/avisoDesdeTurno`; `Jugador.conocidos/cercaDeGanar`; acción `avisar-guerra`; eventos `guerra-avisada`, `tregua-terminada`, `jugador-conocido`, `cerca-de-ganar`, `paz-rechazada.automatica`; `ProgresoVia.cerca`; `JugarTurnoIA` → `ApiIA` (`decidirTurno`, `jugarTurno`, `OpcionesIA`, `TurnoIA`); `ApiDiplomacia`, `ApiVictorias`, `ApiEventos`; datos: `DatosJuego.personalidades`, `DefPersonalidad`, `FrasesPersonalidad`, `DefDificultadIA`, `DefPueblo.lider?`, `ReglasPorTamano.rivalesMinimo`, `reglas.diplomacia/victorias/ia`, `reglas.horizonte.nombre/descripcion/etapas`. Sección "Rivales y victorias" (rivales y dificultad, diplomacia con tregua y aviso, victorias y cerca de ganar, etapa del Horizonte, eventos visibles, IA, simulador con CSV e IC de Wilson) | Etapa 5 con P5-1…P5-13 aceptadas por Samir (21 dic); detalles (A) del arquitecto en piloto automático, OK del integrador | motor (diplomacia, victorias, eventos, partida, cierre, combate, `VERSION_FORMATO`), datos-pueblos, ia-rivales, interfaz-arte, pruebas-balance, `scripts/mapa.ts` |
 | 2026-12-22 | 6 (sin cambio) | Huecos de la etapa 5: `avisar-guerra` rechaza con "{nombre} ya te avisó." si `avisoGuerraPor === contra` (último rechazo de la acción); `eventoVisiblePara` paso 2 suma `por === yo` en `guerra-avisada`/`paz-propuesta`; `jugador`/`lugar` de los eventos de diplomacia; orden de eventos con eliminados y fin por humanos tras victorias y cerca; `cerca-de-ganar` también en la acción que termina la partida. Anotados: `personalidad` ausente = `null`; "Esa ciudad no existe." antes de los 6 rechazos de la etapa; `responder-paz` con `acepta` no booleano → "Hay que decir si se acepta o no." (tras los comunes). `types.ts` sin cambio | Revisión de pruebas-balance (7 huecos + 1); decisión del integrador en piloto automático | motor (rechazo nuevo en `validarAvisarGuerra`, `por === yo` en `eventos.ts`), pruebas-balance (quitar el `it.todo` del hueco 3, probar el rechazo nuevo), ia-rivales (no avisar a quien ya avisó), interfaz-arte (mostrar al humano su propio aviso/propuesta) |
+| 2026-12-22 | 6 (sin cambio) | Propuestas de ia-rivales: "cerca de ganar" por Ciencia = `etapas ≥ max(1, meta − 1)` (sin `umbralCerca`, que queda solo para Dominio y Puntuación); `TurnoIA`/`decidirTurno`: si una acción termina la partida, la lista acaba ahí sin `terminar-turno`; simulador: archivos `sim-{mapa}-{N}[-{dificultad}]` (sufijo si no es `dificil`) y `--hilos`. Parámetros de la dirección `?rivales`, `?dificultad`, `?panel` documentados. `types.ts`: solo comentarios (`TurnoIA.acciones`, `ProgresoVia.cerca`, `reglas.victorias.umbralCerca`) | Con 0.75 y metas de 2–3 etapas, "cerca" en Ciencia solo salía al ganar; el motor rechaza `terminar-turno` en una partida terminada; no pisar corridas de otra dificultad (OK del integrador) | motor (`progresoCiencia` en `victorias.ts`), ia-rivales (`calcularLideres` en `ai/plan.ts` puede quitar `faltaUna`), pruebas-balance (prueba de "cerca" en Ciencia y de un turno de IA que gana), interfaz-arte (nada: ya lo hace) |

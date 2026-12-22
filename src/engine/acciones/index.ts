@@ -49,8 +49,8 @@ import {
   validarInvestigar,
 } from './ciudad.ts';
 import { ejecutarFundar, validarFundar } from './fundar.ts';
-import { destinosPosibles, ejecutarMover, validarMover } from './mover.ts';
-import type { Accion, Especializacion, EstadoJuego, Evento, IdJugador, ResultadoAccion, TipoEvento } from '../types.ts';
+import { calcularAlcance, destinosDeAlcance, destinosPosibles, ejecutarMover, validarMover } from './mover.ts';
+import type { Accion, AccionMoverUnidad, Especializacion, EstadoJuego, Evento, IdJugador, ResultadoAccion, TipoEvento } from '../types.ts';
 
 /** Eventos que también van a cronica.hitos (contrato). */
 const HITOS: readonly TipoEvento[] = [
@@ -204,18 +204,57 @@ export function aplicarAccion(datos: Datos, estado: Estado, accion: Accion): Res
 // accionesValidas
 // ---------------------------------------------------------------------------
 
+/** Ids de las unidades del jugador, por id numérico. */
+function unidadesDe(estado: Estado, jugador: IdJugador): string[] {
+  return idsOrdenados(estado.unidades).filter((id) => estado.unidades[id]!.dueno === jugador);
+}
+
+/** ¿accionesValidas puede devolver algo para este jugador ahora? */
+function puedeActuar(estado: Estado, jugador: IdJugador): boolean {
+  return estado.final.estado !== 'terminada' && jugador === estado.jugadorActivo && tiene(estado.jugadores, jugador);
+}
+
 /**
  * Todas las acciones que aplicarAccion aceptaría ahora para `jugador`, en orden fijo: por tipo en el
  * orden de la unión Accion, luego unidad/ciudad por id numérico, luego casilla por índice, luego id
- * de datos en orden alfabético. Cada candidata pasa por `validarAccion`.
+ * de datos en orden alfabético. Cada candidata pasa por `validarAccion` (las de mover, por el mismo
+ * validarMover, pero con la búsqueda de su unidad ya hecha).
+ *
+ * Etapa 5 (rendimiento): antes se llamaba calcularAlcance una vez por unidad para listar destinos y
+ * OTRA vez por cada destino al validarlo (80–150 ms con 17 unidades). Ahora es UNA búsqueda por
+ * unidad, reutilizada para todos sus destinos. La lista y su orden son exactamente los de
+ * `accionesValidasReferencia` (la versión anterior, que queda para la prueba de equivalencia).
  */
 export function accionesValidas(datos: Datos, estado: Estado, jugador: IdJugador): Accion[] {
-  if (estado.final.estado === 'terminada' || jugador !== estado.jugadorActivo || !tiene(estado.jugadores, jugador)) return [];
-  const candidatas: Accion[] = [];
-  const unidades = idsOrdenados(estado.unidades).filter((id) => estado.unidades[id]!.dueno === jugador);
-  const ciudades = idsOrdenados(estado.ciudades).filter((id) => estado.ciudades[id]!.dueno === jugador);
+  if (!puedeActuar(estado, jugador)) return [];
+  const unidades = unidadesDe(estado, jugador);
+  // mover-unidad: una búsqueda por unidad; destinos por índice de casilla.
+  const movidas: Accion[] = [];
+  for (const id of unidades) {
+    const u = estado.unidades[id]!;
+    if (u.haActuado || u.movimientosRestantes <= 0) continue;
+    const m = estado.mundos[u.mundo]!;
+    const al = calcularAlcance(datos, estado, u);
+    for (const i of destinosDeAlcance(estado, u, al)) {
+      // `satisfies`: revisa que el objeto sea una AccionMoverUnidad sin cambiar su tipo.
+      const a = { tipo: 'mover-unidad', jugador, unidad: id, destino: hexDeIndice(m, i) } satisfies AccionMoverUnidad;
+      // Las mismas revisiones que validarAccion: la común y validarMover (con el alcance ya hecho).
+      if (revisarComun(estado, a) === null && validarMover(datos, estado, a, al) === null) movidas.push(a);
+    }
+  }
+  const resto = candidatasSinMover(datos, estado, jugador, unidades).filter((a) => validarAccion(datos, estado, a) === null);
+  return [...movidas, ...resto]; // mover-unidad va primero en el orden de la unión
+}
 
-  // mover-unidad: destinos de la búsqueda, por índice de casilla.
+/**
+ * La versión anterior de accionesValidas (antes de la etapa 5): destinos con destinosPosibles y cada
+ * candidata validada desde cero con validarAccion (calcularAlcance otra vez por cada destino). Es
+ * lenta; solo la usan las pruebas para comprobar que accionesValidas da exactamente lo mismo.
+ */
+export function accionesValidasReferencia(datos: Datos, estado: Estado, jugador: IdJugador): Accion[] {
+  if (!puedeActuar(estado, jugador)) return [];
+  const unidades = unidadesDe(estado, jugador);
+  const candidatas: Accion[] = [];
   for (const id of unidades) {
     const u = estado.unidades[id]!;
     if (u.haActuado || u.movimientosRestantes <= 0) continue;
@@ -224,6 +263,14 @@ export function accionesValidas(datos: Datos, estado: Estado, jugador: IdJugador
       candidatas.push({ tipo: 'mover-unidad', jugador, unidad: id, destino: hexDeIndice(m, i) });
     }
   }
+  candidatas.push(...candidatasSinMover(datos, estado, jugador, unidades));
+  return candidatas.filter((a) => validarAccion(datos, estado, a) === null);
+}
+
+/** Candidatas de todos los tipos salvo mover-unidad, en el orden de accionesValidas (sin validar). */
+function candidatasSinMover(datos: Datos, estado: Estado, jugador: IdJugador, unidades: readonly string[]): Accion[] {
+  const candidatas: Accion[] = [];
+  const ciudades = idsOrdenados(estado.ciudades).filter((id) => estado.ciudades[id]!.dueno === jugador);
   // atacar: casillas a alcance (1 cuerpo a cuerpo), por índice.
   for (const id of unidades) {
     const u = estado.unidades[id]!;
@@ -269,5 +316,5 @@ export function accionesValidas(datos: Datos, estado: Estado, jugador: IdJugador
     candidatas.push({ tipo: 'responder-paz', jugador, de: o, acepta: false });
   }
   candidatas.push({ tipo: 'terminar-turno', jugador });
-  return candidatas.filter((a) => validarAccion(datos, estado, a) === null);
+  return candidatas;
 }
