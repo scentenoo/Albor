@@ -20,7 +20,7 @@ import {
 } from '../diplomacia.ts';
 import { hexDeIndice, hexesEnRadio, indiceDeHex } from '../hex.ts';
 import { terminarTurno, revisarEliminados } from '../turno.ts';
-import { clavesAlfabeticas, clonar, esHex, idsOrdenados, lugar, tiene, type Datos, type Estado } from '../util.ts';
+import { clavesAlfabeticas, clonar, clonarParaAccion, esHex, idsOrdenados, lugar, tiene, type Datos, type Estado } from '../util.ts';
 import {
   ejecutarComprarEtapa,
   revisarCercaDeGanar,
@@ -179,9 +179,23 @@ function ejecutar(datos: Datos, e: EstadoJuego, accion: Accion, eventos: Evento[
 }
 
 export function aplicarAccion(datos: Datos, estado: Estado, accion: Accion): ResultadoAccion {
+  // Copia ligera (util.ts → clonarParaAccion): el estado que entró no se toca nunca.
+  return aplicarConCopia(datos, estado, accion, clonarParaAccion);
+}
+
+/**
+ * La versión anterior (copia profunda entera con structuredClone). Solo para la prueba de
+ * equivalencia (copia-ligera.ts): debe dar exactamente el mismo resultado que aplicarAccion.
+ */
+export function aplicarAccionReferencia(datos: Datos, estado: Estado, accion: Accion): ResultadoAccion {
+  return aplicarConCopia(datos, estado, accion, clonar);
+}
+
+/** Valida, copia con `copiar` y aplica la acción con todas las revisiones del contrato sobre la copia. */
+function aplicarConCopia(datos: Datos, estado: Estado, accion: Accion, copiar: (estado: Estado) => EstadoJuego): ResultadoAccion {
   const motivo = validarAccion(datos, estado, accion);
   if (motivo !== null) return { ok: false, motivo };
-  const e = clonar(estado); // el estado que entró no se toca nunca
+  const e = copiar(estado); // el estado que entró no se toca nunca
   const eventos: Evento[] = [];
   ejecutar(datos, e, accion, eventos);
   revisarEliminados(datos, e, eventos);

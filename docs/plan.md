@@ -265,6 +265,13 @@ automático (marcado **(A)** en el contrato, "Decisiones a revisar" 12): **Samir
   deja la general en orden; **IA** en `calcularReserva` (`ai/puntaje.ts`); **A** en `ui/contenidos.ts` y
   `ui/progreso.ts`; **P** prueba que cada tamaño cobra su lista.
 
+**Duda de diseño para Samir (no se tocó):** la victoria por **Dominio** sale 0 % en las simulaciones aun con la IA
+"campaña" (la guerrera ya captura ciudades, pero no todas las capitales antes del límite: en pequeño la guerra empieza
+hacia el turno 20–28 de 40, la ciudad se cura 20 por turno y los defensores se amontonan; en mediano hacen falta 5
+capitales). Opciones: (a) dejarlo así (Dominio = victoria rara y épica); (b) Dominio = tener todas las capitales de los
+rivales **vivos** + ≥ la mitad de las ciudades del mapa; (c) una ciudad atacada este turno no se cura; (d) b + c.
+Recomendación del integrador: **(c)**, es la más simple y no cambia qué significa ganar.
+
 **Pendientes que vienen de las etapas 4, 4b y 4d:**
 - P (tras IA): cumbre **con rivales** (P6 arriba); si se sale de 40–60, D ajusta costos.
 - P: rendimiento con **60+ unidades** (P7 arriba). UI corrige si se pasa.
