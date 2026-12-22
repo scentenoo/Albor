@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ALTO_SVG,
   ANCHO_SVG,
+  distanciaColor,
   escalaY,
+  otroTono,
+  UMBRAL_PARECIDO,
   marcasX,
   pasoRedondo,
   pueblosVisibles,
@@ -266,5 +269,116 @@ describe('seriesCronica y pueblosVisibles (estado real de IA)', () => {
       expect(svg!).not.toMatch(/NaN|Infinity|undefined/);
     }
     expect(JSON.stringify(e)).toBe(antes);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Pueblos repetidos y colores parecidos: otro tono y otro trazo (etapa 6, ronda 2)
+// -----------------------------------------------------------------------------
+
+describe('otroTono', () => {
+  /** "#rrggbb" → [r, g, b] (para comparar canal por canal). */
+  const canales = (c: string): number[] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+
+  it('vez impar aclara hacia el blanco; vez par oscurece (cuentas a mano con #336699)', () => {
+    // 0x33=51 → 51 + 204·0,45 = 142,8 → 143 (8f); 0x66=102 → 170,85 → 171 (ab); 0x99=153 → 198,9 → 199 (c7).
+    expect(otroTono('#336699', 1)).toBe('#8fabc7');
+    // 51·0,62 = 31,62 → 32 (20); 102·0,62 = 63,24 → 63 (3f); 153·0,62 = 94,86 → 95 (5f).
+    expect(otroTono('#336699', 2)).toBe('#203f5f');
+    expect(otroTono('#336699', 3)).toBe(otroTono('#336699', 1));
+  });
+
+  it('acepta "#rgb" y siempre devuelve "#rrggbb" distinto del original', () => {
+    expect(otroTono('#369', 1)).toBe(otroTono('#336699', 1));
+    for (const c of ['#000000', '#ffffff', '#e0b020', '#3a7bd5', '#123']) {
+      for (const vez of [1, 2]) {
+        const t = otroTono(c, vez);
+        expect(t).toMatch(/^#[0-9a-f]{6}$/);
+        const [a, b] = [canales(c.length === 4 ? `#${[...c.slice(1)].map((x) => x + x).join('')}` : c), canales(t)];
+        // Aclarar nunca baja un canal; oscurecer nunca lo sube.
+        a.forEach((x, k) => (vez === 1 ? expect(b[k]!).toBeGreaterThanOrEqual(x) : expect(b[k]!).toBeLessThanOrEqual(x)));
+      }
+    }
+    // Salvo los extremos (blanco no se aclara; negro no se oscurece), el tono cambia.
+    expect(otroTono('#e0b020', 1)).not.toBe('#e0b020');
+    expect(otroTono('#e0b020', 2)).not.toBe('#e0b020');
+  });
+});
+
+describe('seriesCronica: trazo y tono de pueblos repetidos o de color cercano', () => {
+  // Partida real (mediano: en pequeño caben 3) terminada (todos visibles) con 4 jugadores; se cambian pueblo y color a mano.
+  const real = motor.crearPartida(configIA(9, 'mediano', 4));
+  function con(pueblos: string[], colores: string[]): EstadoJuego {
+    const f = copia(real);
+    f.ordenJugadores.forEach((id, k) => {
+      f.jugadores[id]!.pueblo = pueblos[k]!;
+      f.jugadores[id]!.color = colores[k]!;
+    });
+    f.final = { estado: 'terminada', ganador: 'j0', via: 'puntuacion', turno: 1 };
+    return f;
+  }
+  const trazos = (e: EstadoJuego) => seriesCronica(e, 'j0', 'poblacion').series.map((s) => [s.id, s.trazo, s.color]);
+
+  it('la partida tiene 4 jugadores (j0 a j3)', () => {
+    expect(real.ordenJugadores).toEqual(['j0', 'j1', 'j2', 'j3']);
+  });
+
+  it('pueblos distintos y colores lejanos: todas continuas con su color', () => {
+    const e = con(['a', 'b', 'c', 'd'], ['#d03030', '#30a040', '#3050d0', '#e0e0e0']);
+    expect(trazos(e)).toEqual([
+      ['j0', 'continua', '#d03030'],
+      ['j1', 'continua', '#30a040'],
+      ['j2', 'continua', '#3050d0'],
+      ['j3', 'continua', '#e0e0e0'],
+    ]);
+  });
+
+  it('mismo pueblo 3 veces: continua, rayas (tono claro) y puntos (tono oscuro); el 4.º sigue en puntos', () => {
+    const c = '#e0b020';
+    const e = con(['x', 'x', 'x', 'x'], [c, c, c, c]);
+    expect(trazos(e)).toEqual([
+      ['j0', 'continua', c],
+      ['j1', 'rayas', otroTono(c, 1)],
+      ['j2', 'puntos', otroTono(c, 2)],
+      ['j3', 'puntos', otroTono(c, 3)],
+    ]);
+  });
+
+  it('mismo pueblo con colores distintos también cambia de trazo (cuenta la repetición del pueblo)', () => {
+    const e = con(['x', 'x', 'y', 'z'], ['#d03030', '#3050d0', '#30a040', '#e0e0e0']);
+    expect(trazos(e).map((t) => t[1])).toEqual(['continua', 'rayas', 'continua', 'continua']);
+    expect(trazos(e)[1]![2]).toBe(otroTono('#3050d0', 1));
+  });
+
+  it('otro pueblo con color cercano (distancia < UMBRAL_PARECIDO) → rayas; justo lejos → continua', () => {
+    expect(distanciaColor('#e0b020', '#e8b830')).toBeLessThan(UMBRAL_PARECIDO);
+    const cerca = con(['a', 'b', 'c', 'd'], ['#e0b020', '#e8b830', '#3050d0', '#d03030']);
+    expect(trazos(cerca).map((t) => t[1])).toEqual(['continua', 'rayas', 'continua', 'continua']);
+    expect(trazos(cerca)[1]![2]).toBe(otroTono('#e8b830', 1));
+    // Tres amarillos parecidos de pueblos distintos: el tercero se parece a dos → puntos.
+    const tres = con(['a', 'b', 'c', 'd'], ['#e0b020', '#e8b830', '#d8a818', '#3050d0']);
+    expect(trazos(tres).map((t) => t[1])).toEqual(['continua', 'rayas', 'puntos', 'continua']);
+    // 100 de diferencia en un solo canal (más que el umbral de 70): no cuenta como parecido.
+    expect(distanciaColor('#808080', '#e48080')).toBe(100);
+    const lejos = con(['a', 'b', 'c', 'd'], ['#808080', '#e48080', '#3050d0', '#30a040']);
+    expect(trazos(lejos).map((t) => t[1])).toEqual(['continua', 'continua', 'continua', 'continua']);
+  });
+
+  it('el SVG dibuja rayas con stroke-dasharray "12 7", puntos con "1 8" y la continua sin guiones', () => {
+    const c = '#e0b020';
+    // La partida recién creada tiene menos de 2 fotos: se dibujan las series con 2 turnos inventados.
+    const d = seriesCronica(con(['x', 'x', 'x', 'w'], [c, c, c, '#3050d0']), 'j0', 'poblacion');
+    const svg = svgGrafica(grafica([1, 2], d.series.map((s) => ({ ...s, valores: [1, 2] }))))!;
+    const lineas = [...svg.matchAll(/<polyline [^>]*stroke="([^"]*)"[^>]*>/g)].map((m) => ({ color: m[1]!, guiones: /stroke-dasharray="([^"]*)"/.exec(m[0])?.[1] ?? null }));
+    expect(lineas).toContainEqual({ color: c, guiones: null });
+    expect(lineas).toContainEqual({ color: otroTono(c, 1), guiones: '12 7' });
+    expect(lineas).toContainEqual({ color: otroTono(c, 2), guiones: '1 8' });
+    expect(lineas).toContainEqual({ color: '#3050d0', guiones: null });
+  });
+
+  it('una serie sin `trazo` se dibuja continua', () => {
+    const svg = svgGrafica(grafica([1, 2], [serie('a', [1, 2])]))!;
+    expect(svg).not.toContain('stroke-dasharray="12 7"');
+    expect(svg).not.toContain('stroke-dasharray="1 8"');
   });
 });

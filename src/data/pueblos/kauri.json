@@ -118,11 +118,11 @@
       "desbloquea": {
         "efectos": [
           { "tipo": "porcentaje-rendimiento", "recurso": "cultura", "porcentaje": 30 },
-          { "tipo": "rendimiento-ciudad", "extra": { "cultura": 3, "oro": 4 } },
+          { "tipo": "rendimiento-ciudad", "extra": { "cultura": 3, "oro": 6, "ciencia": 2 } },
           { "tipo": "puntos", "extra": 50 }
         ]
       },
-      "descripcion": "Cumbre de los Kauri: bajo el árbol más viejo de la selva se reúnen todos los linajes. +30 % de cultura, +3 de cultura y +4 de oro por ciudad y 50 puntos."
+      "descripcion": "Cumbre de los Kauri: bajo el árbol más viejo de la selva se reúnen todos los linajes. +30 % de cultura, +3 de cultura, +6 de oro y +2 de ciencia por ciudad y 50 puntos."
     }
   },
   "unidades": {

@@ -3,7 +3,10 @@
 // - P1 guardado: ida y vuelta en pequeño y mediano; cargar a mitad (también a media ronda) y seguir
 //   jugando da exactamente lo mismo que sin guardar; cada rechazo de cargarPartida con texto dañado,
 //   recortado o de otra versión, sobre estados reales.
-// - P4 tamaño: un mediano de 5 IA al final (turno 60) cabe holgado (< 1 000 000 caracteres).
+// - P4 tamaño: un mediano de 5 IA jugado hasta el límite (turno 60) cabe holgado (< 1 000 000
+//   caracteres), medido en el estado MÁS GRANDE de toda la partida. Para no depender del balance
+//   (quién gana y cuándo) esa partida va con seguirTrasVictoria: true: tras la victoria se sigue
+//   hasta el límite, así que siempre llega al turno 60.
 // - P2 crónica: en 20+ partidas de distintos finales, fotos sin turno repetido y con foto final,
 //   momentosClave ≤ 12 (y bien filtrados) y turnoDecisivo coherente con el ganador.
 // Las pruebas unitarias del motor (casos armados) están en tests/motor-etapa6.test.ts.
@@ -58,14 +61,26 @@ function jugarHastaFin(e: Estado, alPaso?: (k: number, s: Estado) => void): Esta
 }
 
 /** Partida de IA completa desde la semilla, guardando los estados de los turnos de jugador pedidos. */
-function partidaConCortes(semilla: number, tamano: TamanoMapa, n: number, cortes: readonly number[]) {
+// `opciones.seguir` → seguirTrasVictoria: true (la partida sigue hasta el límite tras ganar).
+// `opciones.medir` → guarda el largo de serializar() más grande visto en toda la partida.
+function partidaConCortes(
+  semilla: number, tamano: TamanoMapa, n: number, cortes: readonly number[],
+  opciones: { seguir?: boolean; medir?: boolean } = {},
+) {
   const guardados = new Map<number, Estado>();
   let pasos = 0;
-  const final = jugarHastaFin(motor.crearPartida(configIA(semilla, tamano, n)), (k, s) => {
+  let mayor = { largo: 0, k: -1, turno: 0 };
+  // `{ ...a, b }` copia el objeto a y pisa b (como dict(a, b=...) en Python).
+  const config = { ...configIA(semilla, tamano, n), seguirTrasVictoria: opciones.seguir ?? false };
+  const final = jugarHastaFin(motor.crearPartida(config), (k, s) => {
     pasos = k;
     if (cortes.includes(k)) guardados.set(k, s);
+    if (opciones.medir) {
+      const largo = serializar(s).length;
+      if (largo > mayor.largo) mayor = { largo, k, turno: s.turno };
+    }
   });
-  return { final, guardados, pasos };
+  return { final, guardados, pasos, mayor };
 }
 
 /** cargarPartida que tiene que salir bien: devuelve el estado (falla la prueba si no). */
@@ -230,11 +245,11 @@ describe('P1 guardado: partida pequeña real de 3 IA', () => {
 // -----------------------------------------------------------------------------
 
 describe('P1/P4 guardado: partida mediana real de 5 IA', () => {
-  // Semilla 1: llega al límite (turno 60) y gana por Puntuación. Cortes a mitad: 150 = inicio de la
-  // ronda 31; 152 = media ronda (le toca j2).
+  // Semilla 1 con seguirTrasVictoria: true → llega siempre al límite (turno 60), gane quien gane y
+  // cuando sea. Cortes a mitad: 150 = inicio de la ronda 31; 152 = media ronda (le toca j2).
   let ref: ReturnType<typeof partidaConCortes>;
   beforeAll(() => {
-    ref = partidaConCortes(1, 'mediano', 5, [150, 152]);
+    ref = partidaConCortes(1, 'mediano', 5, [150, 152], { seguir: true, medir: true });
   }, 300_000);
 
   it('cargar a mitad (inicio de ronda y media ronda) y seguir jugando da exactamente el mismo final', () => {
@@ -247,16 +262,17 @@ describe('P1/P4 guardado: partida mediana real de 5 IA', () => {
     }
   }, 300_000);
 
-  it('P4: el JSON del mediano al final pesa < 1 000 000 caracteres (y el número queda en la salida)', () => {
+  it('P4: el JSON del mediano (al límite y en su estado más grande) pesa < 1 000 000 caracteres', () => {
     const e = ref.final;
     const largo = serializar(e).length;
     const fotos = JSON.stringify(e.cronica.turnos).length;
     const hitos = JSON.stringify(e.cronica.hitos).length;
     // Sale en la consola de `npm test` para el informe.
-    console.log(`[P4] mediano semilla 1, turno ${e.turno}: ${largo} caracteres (fotos ${fotos}, hitos ${hitos}, ${e.cronica.hitos.length} hitos)`);
+    console.log(`[P4] mediano semilla 1 (seguir tras victoria), turno ${e.turno}, ganador ${e.final.estado === 'en-curso' ? 'ninguno' : `${e.final.ganador} por ${e.final.via} (t${e.final.turno})`}: final ${largo} caracteres (fotos ${fotos}, hitos ${hitos}, ${e.cronica.hitos.length} hitos); el más grande ${ref.mayor.largo} (turno ${ref.mayor.turno}, paso ${ref.mayor.k})`);
     expect(e.final.estado).toBe('terminada');
-    expect(e.turno).toBe(e.limiteTurnos); // llegó al turno 60
-    expect(largo).toBeLessThan(1_000_000);
+    expect(e.turno).toBe(e.limiteTurnos); // con seguirTrasVictoria siempre llega al turno 60
+    expect(ref.mayor.largo).toBeGreaterThanOrEqual(largo); // el final también se midió
+    expect(ref.mayor.largo).toBeLessThan(1_000_000);
     expect(cargarBien(serializar(e))).toEqual(e);
   });
 

@@ -97,7 +97,7 @@
   "reglasPorTamano": {
     "pequeno": {
       "ancho": 16, "alto": 16, "limiteTurnos": 40, "rivales": 2, "rivalesMinimo": 1, "etapasHorizonte": 2,
-      "costoOroPorEtapaHorizonte": [120, 200],
+      "costoOroPorEtapaHorizonte": [90, 140],
       "distanciaMinimaInicios": 6, "vestigios": 6, "asentamientosLibres": 3, "rios": 3
     },
     "mediano": {

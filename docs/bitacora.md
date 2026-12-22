@@ -630,3 +630,31 @@ Nuevo `src/ui/momentos.ts`: frases e íconos SVG propios (estrella, bandera, cru
 **Cómo probarlo en el iPad:** `npm run dev -- --host`, abrir la dirección SIN parámetros; empezar, jugar 2–3 turnos, cerrar Safari (deslizar hacia arriba) y volver → "Seguir partida" con el turno correcto. "Nueva partida" pregunta antes. Al final (o `?pueblo=tarqa&tamano=mediano&demo=final&panel=fin`): frase, línea "turno k", momentos; Avelí de las Islas y Kauri del Río en rayas.
 **Necesito de otros:** P: P3 (texto: `localStorage` solo en `src/ui/guardado.ts`) y, si quiere, pruebas de `textoMomento`/`fraseDecisiva`/`otroTono` (puras). `SerieGrafica.trazo` quedó opcional para no romper `tests/ui-cronica.test.ts`.
 **Propuestas de cambio de contrato:** ninguna (nota para A: "parámetros de prueba" = todo menos los 6 de dibujo).
+
+## 2026-12-22 · pruebas-balance · Etapa 6 — P3 localStorage, momentos, trazos y guardado de la UI
+**Hice:** `tests/reglas-render.test.ts`: P3, `localStorage` solo en `src/ui/guardado.ts` en todo `src/` (sin comentarios; las cadenas sí cuentan) + casos del revisor. Nuevo `tests/ui-momentos.test.ts`: `textoMomento` (las 9 clases, "Tú"/ajeno, captor sin `ev.jugador`, compras que no son Horizonte → null) y `fraseDecisiva` (en curso → null; 3 razones, ganador tú u otro; 'victoria' usa `final.turno`). `tests/ui-cronica.test.ts`: `otroTono` (cuentas a mano, aclara/oscurece) y `seriesCronica` con pueblo repetido (continua → rayas → puntos, tope en puntos), mismo pueblo con otro color, color cercano < 70 de otro pueblo, y `stroke-dasharray` "12 7"/"1 8" en el SVG. Nuevo `tests/ui-guardado.test.ts` con `vi.stubGlobal` (localStorage, document y window falsos): guardar/leer, terminada, ranura única, dañada no se borra, cuota llena y localStorage roto no lanzan, `guardadoPermitido`, aviso una vez por partida y guardado en `visibilitychange`/`pagehide`.
+**Pruebas que corrí:** `npx tsc --noEmit` 0 errores · `npm test` 719 pasan / 1 falla (720; 34 nuevas). Sin simulador.
+**Fallas encontradas:** `tests/guardado-cronica.test.ts:258` (P4) — la partida mediana semilla 1 con 5 IA ahora termina en el turno 57 (victoria antes del límite) y no en el 60; casi seguro por los cambios de datos aún sin commit en `src/data/reglas.json` y `src/data/pueblos/kauri.json`. No es error del motor. Le toca a pruebas-balance cuando los datos queden fijos: elegir otra semilla que llegue al 60 o pedir `seguirTrasVictoria`.
+**Necesito de otros:** integrador: avisarme cuando datos cierre el balance para ajustar P4. Error mío: lancé un `python -` con heredoc por descuido; lo detuve (solo ese proceso), sin efecto.
+
+## 2026-12-22 · datos-pueblos · Etapa 6 — ajuste fino (fila 4)
+**Hice:** (a) `reglas.json` → `reglasPorTamano.pequeno.costoOroPorEtapaHorizonte` [120, 200] → **[90, 140]** (iteración 1 con [100, 160]: Puntuación 69 %). (b) `pueblos/kauri.json`: El Árbol del Consejo da por ciudad +3 cultura, **+6 oro (antes 4) y +2 ciencia (nuevo)**; casi solo pesa en mediano (en pequeño la cumbre llega < 10 %). Mismas semillas 1–100, `--hilos 3`; CSV de 100 borrados.
+
+| | antes | después |
+| --- | --- | --- |
+| pequeño: Puntuación / Ciencia | 76 % / 24 % | **66 %** / 34 % |
+| pequeño: Avelí / Kauri / Tarqa | 32 / 45 / 23 % | 31 / 42 / 27 % |
+| mediano: Puntuación / Ciencia | 70 % / 30 % | 62 % / 38 % (turno medio Ciencia 56,7 → 56,9) |
+| mediano: Avelí / Kauri / Tarqa | 26,6 / **12,9** / 20,0 % | 23,7 / **17,8** [12,7, 24,4] / 18,1 % |
+| cumbre (llegan) pequeño · mediano | K 10, T 6, A 0 · ~98 %, turno 43–44 | K 7, T 3, A 0 · igual |
+
+**Duración** (script propio en el scratchpad con `turnoDecisivo`, antes del cambio): pequeño (30 partidas) mediana turno 26; en Puntuación el líder ya no suelta el 1.º lugar desde ~t20 de 40; Ciencia se decide en t36–39. Mediano (24): mediana **t47 de 60** (p25 42, p75 55). Mediano ≈ 1 h tiene sentido: no propongo cambiar `limiteTurnos`.
+**Pruebas que corrí:** `npx tsc --noEmit` 0 errores · `npm test` 719 pasan / **1 falla**: `tests/guardado-cronica.test.ts` P4 exige que mediano semilla 1 llegue al turno 60; ahora la gana Kauri por Ciencia antes (la semilla 2 sigue llegando a 60 por Puntuación).
+**Necesito de otros:** pruebas-balance: en P4 usar una semilla que llegue al límite (p. ej. 2) o no exigir el turno 60; correr los 500 + 500 (en 100 los IC no sirven de criterio; pequeño 1–100 favorece a Kauri: 45 % antes vs 37,4 % en 500).
+**Propuestas de cambio de contrato:** cumbre en pequeño: hoy no hay forma de abaratar tecnologías por tamaño; si se quiere verla en pequeño, un campo opcional `reglasPorTamano.*.factorCostoTecnologias` (p. ej. 0,8) que decide arquitecto. Si no, aceptar que la cumbre es cosa de mediano.
+
+## 2026-12-22 · pruebas-balance · Etapa 6 — cierre: P4 sin depender del balance y sim 500 + 500
+**Hice:** `tests/guardado-cronica.test.ts` P4: la mediana de 5 IA (semilla 1) va con `seguirTrasVictoria: true` (siempre llega al turno 60) y mide el `serializar()` más grande de todos los estados: **213 734 caracteres** (el final; Kauri gana por Ciencia en t57), < 1 000 000. Sim 500 + 500 tras el ajuste de datos (195 s y 1597 s, `--hilos 3`) e informe `docs/balance/etapa6-cierre.md`.
+**Resultados:** los 6 pueblos cumplen 1/J ± 10: pequeño Avelí 31,6 % [27,7, 35,8] · Kauri 35,4 % [31,3, 39,7] · Tarqa 33,0 % [29,0, 37,2]; mediano Avelí 24,2 % [21,4, 27,2] · Kauri 16,3 % [14,0, 18,9] · Tarqa 19,7 % [17,1, 22,6]. Puntuación en pequeño **69,2 %** (< 70, justo; IC [65,0, 73,0]), mediano 67,4 %; Dominio 0/1000. Errores 0, partidas sin terminar 0. IA: máx. 128 ms en pequeño; en mediano 1 partida con 587 ms (semilla 363) que sola da 116,5 ms y el mismo resultado (CPU cargada). Cumbre: mediano 96–100 %, pequeño 0,2–7,8 %. Turno decisivo (`turnoDecisivo`, script en el scratchpad): mediano (60 partidas) mediana **t44** (p25 41, p75 49); pequeño (90) mediana t34, pero con Puntuación el líder ya no suelta el 1.º lugar desde ~t20.
+**Pruebas que corrí:** `npx tsc --noEmit` 0 errores · `npm test` 28 archivos, **720 pasan / 0 fallan**.
+**Fallas encontradas:** ninguna. **Necesito de otros:** nada. Error mío: lancé un `python -` por descuido; detuve solo ese proceso (PID 261), sin efecto en archivos.

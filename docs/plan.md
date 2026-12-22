@@ -355,6 +355,13 @@ variable `SoloLectura<EstadoJuego>`, o copiar con `structuredClone(...) as Estad
 | 5 | A | [ ] Revisión de contratos y cierre; I sube a Render |
 | 6 | Samir | Partida completa de prueba en el iPad (mediano), reanudada al menos una vez |
 
+**Decisiones (I) del integrador en la fila 4 (Samir las revisa):**
+- UI2 sin tareas: lo "bonito" de la etapa 2 (agua animada, árboles, borde de mesa) ya se hizo en la 4b.
+- Ajuste fino de datos: Horizonte pequeño [90, 140]; El Árbol del Consejo (Kauri) +6 oro y +2 ciencia por ciudad.
+  Duración medida: la partida mediana se decide hacia el turno 47 de 60 (p25 42, p75 55): no se cambia `limiteTurnos`.
+- **No** se agrega `factorCostoTecnologias` por tamaño (propuesta de datos): la cumbre queda como algo del mapa mediano
+  (en pequeño llega < 10 % de las veces). Si Samir quiere verla en pequeño, se retoma como cambio de contrato.
+
 **Cierra con:** `npx tsc --noEmit`, `npm test` y `npm run build` en verde; build publicado en Render; una partida mediana
 jugada de principio a fin en el iPad, reanudada al menos una vez desde el guardado; la crónica final con sus gráficas.
 **Probar en el iPad:** abrir desde el ícono de la pantalla de inicio, empezar una partida, jugar 2–3 turnos, cerrar

@@ -175,6 +175,32 @@ describe('render y UI solo leen el estado', () => {
 });
 
 // -----------------------------------------------------------------------------
+// Etapa 6 (P3): localStorage solo en src/ui/guardado.ts, en TODO src/ (motor, datos, render, UI, main).
+// Se quitan los comentarios (types.ts y engine/guardado.ts lo nombran ahí) pero NO las cadenas:
+// así también cuenta globalThis['localStorage'].
+// -----------------------------------------------------------------------------
+
+const fuentesSrc = import.meta.glob<string>('../src/**/*.{ts,js,mjs}', { query: '?raw', import: 'default', eager: true });
+const usaLocalStorage = (codigo: string): boolean => /localStorage/.test(limpiarCodigo(codigo, false));
+
+describe('localStorage solo en src/ui/guardado.ts', () => {
+  it('lee los archivos de todo src/ (no pasa en vacío)', () => {
+    expect(Object.keys(fuentesSrc)).toContain('../src/ui/guardado.ts');
+    expect(Object.keys(fuentesSrc).some((a) => a.startsWith('../src/engine/'))).toBe(true);
+  });
+
+  it('ningún otro archivo de src/ usa localStorage', () => {
+    expect(Object.keys(fuentesSrc).filter((a) => usaLocalStorage(fuentesSrc[a]!))).toEqual(['../src/ui/guardado.ts']);
+  });
+
+  it('el revisor ve el uso en código y en cadenas, pero no en comentarios', () => {
+    expect(usaLocalStorage('localStorage.setItem("a", "b");')).toBe(true);
+    expect(usaLocalStorage(`const s = globalThis['localStorage'];`)).toBe(true);
+    expect(usaLocalStorage('// localStorage vive en src/ui\n/* localStorage */ const x = 1;')).toBe(false);
+  });
+});
+
+// -----------------------------------------------------------------------------
 // Pruebas del propio revisor con código de ejemplo (sin crear archivos falsos en src/)
 // -----------------------------------------------------------------------------
 
