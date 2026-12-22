@@ -1,6 +1,21 @@
 # Plan de la versión web de Albor (MVP)
 
-Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-22 (contrato de la etapa 6: crónica, guardado y `SoloLectura` en los resultados).
+Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-22 (cierre técnico de la etapa 6: revisión de contratos sin violaciones; lista "Para Samir").
+
+## Para Samir (dudas y pruebas pendientes de las etapas 4c–6)
+1. **Probar en el iPad** las etapas 4c, 4d, 5 y 6 (cada una tiene su "Probar en el iPad" abajo). La 6 cierra con una
+   **partida mediana completa, reanudada al menos una vez** desde "Seguir partida", y mirar la crónica final.
+2. **Dominio sale 0 de 1000** en las simulaciones (etapa 5, duda 1): (a) dejarlo raro, (b) capitales de los vivos + mitad
+   de las ciudades, (c) ciudad atacada este turno no se cura, (d) b + c. El integrador recomienda (c).
+3. **fps con ejército** (etapa 5, duda 2): abrir `?pueblo=aveli&tamano=mediano&semilla=7&vitrina=ejercito&fps=max`,
+   arrastrar y pellizcar, anotar los fps (si baja de ~50 se rehornean personajes).
+4. **Pequeño se decide pronto:** cuando gana Puntuación, el líder ya no suelta el 1.º lugar desde ~t20 de 40, y
+   Puntuación gana el 69,2 % (justo bajo la meta de 70 %). ¿Se acepta o se cambia algo del diseño?
+5. **Cumbre en pequeño** llega < 10 % de las veces: se dejó así (sin `factorCostoTecnologias` por tamaño). ¿La quieres ver en pequeño?
+6. **Nombre** de "Caminos de Piedra" (da caminos de tierra): ¿se cambia, p. ej. "Senderos Apisonados"? (4d)
+7. **Era del aspecto** (`eraDeJugador`): hoy basta una tecnología de la era; ¿pedir más (p. ej. 2)? (4c/4d)
+8. **Revisar lo decidido en piloto automático:** `docs/contratos.md` → "Decisiones a revisar" 11–14 (caminos por
+   niveles; (A) e (I) de las etapas 5 y 6) y las decisiones (I) de la fila 4 de la etapa 6 (abajo).
 
 **Ritmo:** ~7 h por semana (1 a 1,5 h al día, 5 días). **Libres:** 24, 25 y 31 dic, 1 ene.
 **Hito:** versión web jugable el **11 abr 2027**. Si el semestre empieza antes, se estiran las
@@ -23,7 +38,7 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 | [ ] | 4c. Caminos, puertos y árbol de figuras | (adelantada, 22 dic – 4 ene) | Caminos con oro, puertos, asentamientos tomados al entrar, árbol radial y compra con figuras. **Lista, pendiente de prueba de Samir en el iPad** |
 | [ ] | 4d. Mapa vivo | (adelantada, 22 dic) | Mejoras que transforman la casilla, caminos por niveles (tierra, piedra, tren), modelos KayKit Forest y Resource Bits. **Lista, pendiente de prueba de Samir en el iPad** |
 | [ ] | 5. Rivales y victorias | (adelantada, 22 dic) | IA, guerra y paz, 3 victorias, simulador CSV. **Lista, pendiente de prueba de Samir en el iPad** |
-| [ ] | 6. Pulir y crónica | 29 mar – 11 abr 2027 | Crónica con gráficas, guardado, partida completa en el iPad |
+| [ ] | 6. Pulir y crónica | (adelantada, 22 dic) | Crónica con gráficas, guardado, partida completa en el iPad. **Lista, pendiente de prueba de Samir en el iPad (partida mediana completa reanudada)** |
 
 ---
 
@@ -308,7 +323,7 @@ sobre arreglos propios; `tests/copia-ligera.test.ts` la corre con estados congel
 máximo del sim con `reduce` (ya no revienta la pila). **Falta:** que Samir la pruebe en el iPad (y las dudas 1 y 2);
 entonces se marca [x].
 
-## Etapa 6 — Pulir y crónica (29 mar – 11 abr 2027) [ ]
+## Etapa 6 — Pulir y crónica (adelantada, 22 dic; planeada 29 mar – 11 abr 2027) [ ] lista, pendiente de prueba de Samir en el iPad (partida mediana completa reanudada)
 
 Contrato: `docs/contratos.md` → "Pulir y crónica" y `types.ts` sección 12 (`ApiGuardado`, `ResultadoCarga`, `ApiCronica`,
 `RazonDecisiva`). **Formato sigue en 6** (no cambia la forma del estado; no hay guardados viejos). Lo marcado **(A)** lo
@@ -346,14 +361,14 @@ variable `SoloLectura<EstadoJuego>`, o copiar con `structuredClone(...) as Estad
 
 | Orden | Quién | Qué |
 | --- | --- | --- |
-| 1 | IA ‖ M ‖ UI ‖ P | [ ] **tsc a 0** con la tabla de arriba (archivos distintos: van en paralelo; son cambios de tipo, sin cambiar lo que hace el código). `npm test` sigue en 595 |
-| 2 | M (tras 1) | [ ] **M1** hitos nuevos en `acciones/index.ts` (`guerra-declarada`, `paz-firmada`, `cerca-de-ganar`, `compra` solo con `que === 'etapa-horizonte'`). **M2** `terminarPartida` toma la última foto si falta la del turno en curso (nunca dos con el mismo `turno`). **M3** `src/engine/guardado.ts` (`ApiGuardado`): `serializar`, `cargarPartida` con los 6 pasos y los mensajes exactos del contrato, nunca lanza; lista de claves de `EstadoJuego` con `satisfies Record<keyof EstadoJuego, true>`. **M4** `src/engine/cronica.ts` (`ApiCronica`): `momentosClave` y `turnoDecisivo` |
-| 2 | UI ‖ M (lo que no espera a M) | [ ] **UI1** `src/ui/cronica.ts`: función pura que arma el SVG de una gráfica (series por pueblo, escala 0–máx, marcas, línea del turno decisivo) + selector de 5 variables y leyenda que resalta al tocar. **UI2** pendientes de la etapa 2 ("lo bonito" que quedó de la versión liviana) que el integrador elija |
-| 3 | UI (tras M3, M4) | [ ] **UI3** `src/ui/fin.ts`: pantalla final con crónica (ganador + frase de `turnoDecisivo`, tabla, gráfica, momentos clave, semilla, botones); solo tú y tus conocidos mientras la partida sigue. **UI4** `src/ui/guardado.ts` (único archivo con `localStorage`, clave `albor:partida-auto`): guardar al empezar tu turno, al terminar, en `visibilitychange`/`pagehide` y al crear partida; `try/catch` con un aviso por partida; nada con parámetros de prueba. **UI5** "Seguir partida" en el inicio (tarjeta con pueblo y turno; motivo si no carga; "Ver la crónica de la última partida" si terminó); al seguir, juegan los rivales que faltan. `cargar(estado)` en `ui/partida.ts`. Capturas de la pantalla final (`scripts/capturas.mjs`) |
-| 4 | P (tras M; UI4 para lo de `localStorage`) | [ ] **P1** guardado: ida y vuelta (`toEqual` y seguir jugando igual que desde el original), cada rechazo y su mensaje exacto (JSON roto, no objeto, versión no entera, otra versión, claves de más/de menos, casillas o niebla de otro largo, cada tipo de id que falta), `aviso` con otra `versionDatos`, que nunca lance (textos al azar). **P2** crónica: sin `turno` repetido y en orden, foto final a media ronda (victoria por Ciencia con `seguirTrasVictoria: false`), hitos nuevos (y que `compra` normal no entra), `momentosClave` (visibilidad en curso / todo al terminar, descartes, primera ciudad, prioridad y empate, `max` 0) y `turnoDecisivo` (cada razón y `null` en curso). **P3** `reglas-render.test.ts`: `src/ui` puede importar `guardado.ts` y `cronica.ts` del motor; `localStorage` solo en `src/ui/guardado.ts` (prueba de texto). **P4** tamaño: mediano de 5 IA al límite, `serializar(e).length < 1 000 000` |
-| 4 | D ‖ P | [ ] Ajuste fino de límites y costos para que la partida mediana dure ~1 h (Puntuación < 70 % en pequeño si se puede, Kauri primero); segunda ronda de simulaciones 500 + 500 |
-| 5 | A | [ ] Revisión de contratos y cierre; I sube a Render |
-| 6 | Samir | Partida completa de prueba en el iPad (mediano), reanudada al menos una vez |
+| 1 | IA ‖ M ‖ UI ‖ P | [x] **tsc a 0** con la tabla de arriba (archivos distintos: van en paralelo; son cambios de tipo, sin cambiar lo que hace el código). `npm test` sigue en 595 |
+| 2 | M (tras 1) | [x] **M1** hitos nuevos en `acciones/index.ts` (`guerra-declarada`, `paz-firmada`, `cerca-de-ganar`, `compra` solo con `que === 'etapa-horizonte'`). **M2** `terminarPartida` toma la última foto si falta la del turno en curso (nunca dos con el mismo `turno`). **M3** `src/engine/guardado.ts` (`ApiGuardado`): `serializar`, `cargarPartida` con los 6 pasos y los mensajes exactos del contrato, nunca lanza; lista de claves de `EstadoJuego` con `satisfies Record<keyof EstadoJuego, true>`. **M4** `src/engine/cronica.ts` (`ApiCronica`): `momentosClave` y `turnoDecisivo` |
+| 2 | UI ‖ M (lo que no espera a M) | [x] **UI1** `src/ui/cronica.ts`: función pura que arma el SVG de una gráfica (series por pueblo, escala 0–máx, marcas, línea del turno decisivo) + selector de 5 variables y leyenda que resalta al tocar. **UI2** pendientes de la etapa 2 ("lo bonito" que quedó de la versión liviana) que el integrador elija |
+| 3 | UI (tras M3, M4) | [x] **UI3** `src/ui/fin.ts`: pantalla final con crónica (ganador + frase de `turnoDecisivo`, tabla, gráfica, momentos clave, semilla, botones); solo tú y tus conocidos mientras la partida sigue. **UI4** `src/ui/guardado.ts` (único archivo con `localStorage`, clave `albor:partida-auto`): guardar al empezar tu turno, al terminar, en `visibilitychange`/`pagehide` y al crear partida; `try/catch` con un aviso por partida; nada con parámetros de prueba. **UI5** "Seguir partida" en el inicio (tarjeta con pueblo y turno; motivo si no carga; "Ver la crónica de la última partida" si terminó); al seguir, juegan los rivales que faltan. `cargar(estado)` en `ui/partida.ts`. Capturas de la pantalla final (`scripts/capturas.mjs`) |
+| 4 | P (tras M; UI4 para lo de `localStorage`) | [x] **P1** guardado: ida y vuelta (`toEqual` y seguir jugando igual que desde el original), cada rechazo y su mensaje exacto (JSON roto, no objeto, versión no entera, otra versión, claves de más/de menos, casillas o niebla de otro largo, cada tipo de id que falta), `aviso` con otra `versionDatos`, que nunca lance (textos al azar). **P2** crónica: sin `turno` repetido y en orden, foto final a media ronda (victoria por Ciencia con `seguirTrasVictoria: false`), hitos nuevos (y que `compra` normal no entra), `momentosClave` (visibilidad en curso / todo al terminar, descartes, primera ciudad, prioridad y empate, `max` 0) y `turnoDecisivo` (cada razón y `null` en curso). **P3** `reglas-render.test.ts`: `src/ui` puede importar `guardado.ts` y `cronica.ts` del motor; `localStorage` solo en `src/ui/guardado.ts` (prueba de texto). **P4** tamaño: mediano de 5 IA al límite, `serializar(e).length < 1 000 000` |
+| 4 | D ‖ P | [x] Ajuste fino de límites y costos para que la partida mediana dure ~1 h (Puntuación < 70 % en pequeño si se puede, Kauri primero); segunda ronda de simulaciones 500 + 500 |
+| 5 | A | [x] Revisión de contratos y cierre; I sube a Render |
+| 6 | Samir | [ ] Partida completa de prueba en el iPad (mediano), reanudada al menos una vez |
 
 **Decisiones (I) del integrador en la fila 4 (Samir las revisa):**
 - UI2 sin tareas: lo "bonito" de la etapa 2 (agua animada, árboles, borde de mesa) ya se hizo en la 4b.
@@ -369,9 +384,23 @@ Safari (deslizar hacia arriba), volver a abrir → "Seguir partida" con el turno
 crónica (cambiar de gráfica, tocar un pueblo de la leyenda). En PowerShell: `npm run dev -- --host` y abrir la dirección
 de red en Safari (misma Wi-Fi).
 
+**Estado (22 dic, cierre técnico):** `npx tsc --noEmit` 0 errores y `npm test` 28 archivos, 720/720 (repetidos por el
+arquitecto). Contra el "Cierra con" (`docs/balance/etapa6-cierre.md`): tsc y pruebas en verde; 500 + 500 con 0 errores y
+todas terminan; los 6 pueblos dentro de P5-13; Puntuación 69,2 % en pequeño (meta < 70 %, justo); IA < 0,5 s (un pico de
+587 ms por CPU ocupada, repetido solo da 117 ms); mediana se decide hacia el turno 44 de 60; guardado mayor 213 734
+caracteres. El informe **no cubre** `npm run build` ni Render (los confirma I al subir) ni la partida en el iPad (Samir).
+Revisión del arquitecto, **sin violaciones**: `localStorage` solo en `src/ui/guardado.ts` (fuera de `src/`, solo
+`scripts/capturas.mjs` lo escribe desde Playwright para capturas); `src/ui` importa del motor solo lo permitido (más
+`guardado.ts` en `ui/guardado.ts` y `cronica.ts` en `ui/fin.ts`); `src/render` solo `hex`, `caminos`, `investigacion` y
+tipos; `src/engine` sin `Math.random`, `Date.now`, DOM ni Three.js; `engine/guardado.ts` con los 6 pasos y mensajes
+exactos, claves con `satisfies Record<keyof EstadoJuego, true>` y nunca lanza; hitos nuevos (`compra` solo con
+`etapa-horizonte`); `cerca-de-ganar` solo `'en-curso'`; foto final si falta; `momentosClave`/`turnoDecisivo` según
+contrato; casts a `EstadoJuego` solo sobre copias. **Falta:** la partida mediana reanudada de Samir en el iPad
+(fila 6) y la lista "Para Samir" al inicio; entonces se marca [x].
+
 **Etapa 7 (nota):** 12–25 abr 2027, app del iPad con xtool desde WSL (Swift mínimo con el juego web
-adentro). Es la única etapa que usa WSL; se instala recién entonces. Se planea en detalle al
-cerrar la etapa 6; si el USB desde WSL falla, generar el `.ipa` e instalarlo desde Windows,
+adentro). Es la única etapa que usa WSL; se instala recién entonces. **Se planea en detalle cuando Samir cierre la
+etapa 6** (partida mediana completa reanudada en el iPad); si el USB desde WSL falla, generar el `.ipa` e instalarlo desde Windows,
 y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 
 ---
