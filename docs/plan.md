@@ -5,8 +5,8 @@ Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Últ
 ## Para Samir (dudas y pruebas pendientes de las etapas 4c–6)
 1. **Probar en el iPad** las etapas 4c, 4d, 5 y 6 (cada una tiene su "Probar en el iPad" abajo). La 6 cierra con una
    **partida mediana completa, reanudada al menos una vez** desde "Seguir partida", y mirar la crónica final.
-2. **Dominio sale 0 de 1000** en las simulaciones (etapa 5, duda 1): (a) dejarlo raro, (b) capitales de los vivos + mitad
-   de las ciudades, (c) ciudad atacada este turno no se cura, (d) b + c. El integrador recomienda (c).
+2. ~~Dominio sale 0 de 1000~~ **Decidido por Samir (22 dic): la ciudad sí se sigue curando** (no se aplica (c) ni (d)).
+   Dominio queda como victoria rara (a), salvo que Samir pida luego la (b).
 3. **fps con ejército** (etapa 5, duda 2): abrir `?pueblo=aveli&tamano=mediano&semilla=7&vitrina=ejercito&fps=max`,
    arrastrar y pellizcar, anotar los fps (si baja de ~50 se rehornean personajes).
 4. **Pequeño se decide pronto:** cuando gana Puntuación, el líder ya no suelta el 1.º lugar desde ~t20 de 40, y
@@ -286,6 +286,7 @@ hacia el turno 20–28 de 40, la ciudad se cura 20 por turno y los defensores se
 capitales). Opciones: (a) dejarlo así (Dominio = victoria rara y épica); (b) Dominio = tener todas las capitales de los
 rivales **vivos** + ≥ la mitad de las ciudades del mapa; (c) una ciudad atacada este turno no se cura; (d) b + c.
 Recomendación del integrador: **(c)**, es la más simple y no cambia qué significa ganar.
+**Respuesta de Samir (22 dic):** la ciudad sí se puede curar → se queda la regla actual; Dominio = victoria rara (a).
 
 **Duda para Samir 2 — P7 (rendimiento con ejército):** `?vitrina=ejercito` (76 unidades en mediano) da 93–98 llamadas (meta < 150, cumple)
 y ~90–94 mil triángulos (presupuesto de vista típica 60 mil; el terreno de esa zona ya da 52–64 mil). (I) No se toca hasta
