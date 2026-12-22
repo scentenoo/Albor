@@ -145,6 +145,10 @@ Pasos (todo el azar sale de `rng`, en este orden):
    Aclaración del 21 dic (etapa 4): `terrenosOrigen` puede incluir terrenos de **agua** (p. ej. `["costa"]`
    para Avelí); con lista no vacía cuenta **cualquier** casilla de esos terrenos, sea tierra o agua. La
    casilla de inicio en sí sigue siendo tierra `'llano'` o `'colina'`.
+   **Inicio con agua** (regla del integrador, 21 dic, etapa 4c; ya hecha por motor): si `terrenosOrigen` del pueblo
+   tiene algún terreno con `esAgua`, entre los inicios válidos se usan solo los que tienen **al menos una vecina de
+   agua** (radio 1), para que la capital pueda comprar un puerto desde el turno 1. Si ninguno la cumple, se usan
+   los válidos de antes (resguardo: la generación no falla por esto). Después sigue igual ("la mitad más lejana").
 7. **Asentamientos libres** (`reglasPorTamano.asentamientosLibres`, ids `"a1"`, `"a2"`…, nombres de
    `nombresAsentamientos`) y **vestigios** (`reglasPorTamano.vestigios`, tipo según `pesosVestigio`),
    en tierra transitable, respetando `distanciaInicioAsentamiento`, `distanciaEntreAsentamientos` y
@@ -713,18 +717,20 @@ anuncia a todos con el nombre del pueblo.
 
 ### Parámetros de la dirección (solo UI, desde la etapa 4b)
 Se leen en `src/main.ts` / `src/ui/partida.ts` / `src/ui/vitrina.ts`. Ninguno cambia reglas, datos ni el
-motor; solo `?semilla`, `?tamano` y `?pueblo` cambian la config de `crearPartida`, y solo `?demo=ciudad`
-manda una acción.
+motor; solo `?semilla`, `?tamano` y `?pueblo` cambian la config de `crearPartida`, y solo `?demo=ciudad` y
+`?demo=mitad` mandan acciones (legales, por `enviar`).
 
 | Parámetro | Qué hace | ¿Toca el estado? |
 | --- | --- | --- |
 | `?semilla=N`, `?tamano=mediano`, `?pueblo=tarqa\|aveli\|kauri` | Config de la partida (inválido → se ignora) | Solo la config de `crearPartida` |
 | `?demo=ciudad` | Al empezar, el primer colono del jugador activo manda `fundar-ciudad` por `enviar` (como tocar "Fundar"); si el motor la rechaza, sigue igual | Sí, por una **acción legal** del flujo normal |
+| `?demo=mitad` (etapa 4c) | Juega sola hasta el turno 25 (`src/ui/demoMitad.ts`): en cada paso elige entre las `accionesValidas` del motor con un guion fijo (sin `Math.random`; investiga Caminos de Piedra primero y hace 2 caminos por turno) y la manda por `enviar`. No es la IA rival; sirve para medir el dibujo a mitad de partida | Sí, solo por **acciones legales** del flujo normal |
 | `?revelar=1` | El render dibuja todo como niebla 2. La tarjeta y los toques siguen usando la niebla real | No (solo dibujo; es para revisar arte, deja ver a través de la niebla) |
-| `?vista=mapa\|cerca\|media` | Zoom inicial de la cámara | No |
+| `?vista=mapa\|cerca\|media\|lejos` | Zoom inicial de la cámara (`lejos`, etapa 4c: el doble de lejos que al empezar, como un jugador mirando su región) | No |
 | `?olas=0`, `?sombras=0` | Apagan oleaje/animación del shader y sombras del sol | No |
-| `?fps=1`, `?dpr=1\|1.5\|2`, `?aa=0\|1`, `?niebla=1\|2\|3` | Medir y comparar en el iPad | No |
-| `?vitrina=unidades\|base\|barcos\|ciudad` | Arma con `structuredClone` una **copia de muestra** del estado (unidades y ciudades de ejemplo) que solo se pasa a `crearMapa`; no se guarda en `partida.ts`, no va al motor y no se arranca el juego (`crearJuego` no se llama) | No: es la **única excepción** a "solo el motor crea estados", permitida porque esa copia nunca se juega ni se guarda |
+| `?fps=1\|max` | Contador de fps (etapa 4c: arrastre y reposo por separado). `max` además dibuja todos los cuadros aunque nada cambie (mide cuánto aguanta el iPad) | No |
+| `?dpr=1\|1.5\|2`, `?aa=0\|1`, `?niebla=1\|2\|3` | Medir y comparar en el iPad | No |
+| `?vitrina=unidades\|base\|barcos\|ciudad\|caminos` (`caminos`, etapa 4c: dos ciudades unidas por un camino recto que cruza un río con puente, una placita suelta y un guerrero; pone `camino: true` y `dueno` en casillas **de la copia**) | Arma con `structuredClone` una **copia de muestra** del estado (unidades y ciudades de ejemplo) que solo se pasa a `crearMapa`; no se guarda en `partida.ts`, no va al motor y no se arranca el juego (`crearJuego` no se llama) | No: es la **única excepción** a "solo el motor crea estados", permitida porque esa copia nunca se juega ni se guarda |
 
 ### Mínimo de datos desde la etapa 4
 | Archivo | Qué |
@@ -770,6 +776,9 @@ con mejora o con río: sí se puede. `accionesValidas`: una por casilla válida,
 después de las `comprar-mejora` (orden de la unión `Accion`).
 
 ### Movimiento con caminos y ríos (cambia "Moverse")
+> **Desde la etapa 4d** la búsqueda cuenta en **12 avos de punto** y el costo por camino depende del nivel: ver
+> "Caminos por niveles". Con solo caminos de tierra da exactamente lo mismo que lo de abajo.
+
 La búsqueda de camino ahora cuenta en **medios puntos** (todo sigue en enteros; el estado no cambia de unidad):
 - Empieza con `2 × movimientosRestantes`.
 - Paso de la casilla A a la vecina B (B ya pasó los filtros de siempre). `c` = costo de entrar a B con el efecto
@@ -810,6 +819,10 @@ La búsqueda de camino ahora cuenta en **medios puntos** (todo sigue en enteros;
   3. Se encolan las vecinas (orden de `vecinos`, dentro del mapa) no visitadas con `dueno === X` y `tieneCamino`.
   4. Repetir hasta vaciar la cola.
 - Resultado: alcanzadas sin la capital, por id numérico. Un camino en casilla que ya no es de X no une nada.
+- **Varios mundos (decidido al cerrar la 4c):** por ahora la conexión vive **solo en el mundo de la capital**. La
+  BFS y el salto por mar cuentan únicamente las casillas y las ciudades con `mundo === capital.mundo`; una ciudad de
+  X en otro mundo queda siempre `conectada = false`. Así lo hace hoy `caminos.ts`. Cuando llegue la era espacial
+  se decidirá si un puerto espacial (u otro edificio) une mundos; será un cambio de contrato.
 - **Cuándo:** después de **cada acción aceptada** (y no en `crearPartida`, donde no hay ciudades), para cada
   jugador no eliminado en `ordenJugadores`, **antes** de recalcular la niebla. Para cada ciudad suya por id: si
   `conectada` cambia, se guarda y se emite `ciudad-conectada` o `ciudad-desconectada` (`jugador` = dueño, `lugar` =
@@ -849,9 +862,14 @@ asentamientos, sin `atacar` a asentamientos, sin `sumar-asentamiento`, y sin `co
   cada vecina que también `tieneCamino` y es tierra; sin vecinas, una placita corta. **Puente** donde `camino && rio`.
 - **Tarjeta de casilla:** "Camino" o "Puente" si lo hay; botón "Construir camino ({costoOro} de oro)" si está en
   `accionesValidas`; en casilla propia de tierra sin camino que no lo está, el `motivo` de `aplicarAccion`.
-- **Tarjeta de ciudad:** "Unida a la capital: +{oroPorCiudadConectada} de oro" o "Sin camino a la capital"; "Puerto".
-- **Avisos:** `ciudad-conectada` ("Marenta ya está unida a la capital: +1 de oro"), `ciudad-desconectada`,
-  `asentamiento-sumado`. **Asentamiento:** la tarjeta dice "Entra con cualquier unidad para sumarlo" (sin botones).
+- **Tarjeta de ciudad:** fila "Capital" con "Conectada a la capital (+{oroPorCiudadConectada} oro)" o "Sin conexión";
+  "Puerto" si `tienePuerto`. (Textos reales de `src/ui/contenidos.ts`, revisados al cerrar la 4c.)
+- **Avisos** (`src/ui/textos.ts`): `ciudad-conectada` ("Marenta ya está unida a la capital: +1 de oro"),
+  `ciudad-desconectada` ("Marenta perdió su camino a la capital"), `asentamiento-sumado` ("Tomaste Ormel", y se abre
+  la tarjeta de la ciudad nueva). `camino-construido` sin aviso. **Asentamiento:** la tarjeta dice "Entra con una
+  unidad para tomarlo." (sin botones); sus casillas de destino llevan un aro dorado.
+- `src/render/miniaturas.ts` (figuras de la cuadrícula de compra) usa el **mismo renderer** del mapa con un render
+  target; solo lee `DefUnidad` y la geometría de edificios, **no** recibe ni toca el estado.
 
 ### Mínimo de datos desde la etapa 4c
 | Archivo | Qué |
@@ -861,6 +879,68 @@ asentamientos, sin `atacar` a asentamientos, sin `sumar-asentamiento`, y sin `co
 | `tecnologias-terreno.json` | `pesca.desbloquea.edificios = ["puerto"]` |
 | `tecnologias-tronco.json` | `cascos-y-velas` sin puerto, con efecto `rendimiento-terreno` costa `{ oro: 1 }`; descripciones de Caminos de Piedra y Cascos y Velas al día |
 | `pueblos/aveli.json` | descripciones que nombraban "barca desde el turno 1" mencionan el puerto |
+
+## Caminos por niveles (etapa 4d, formato 5 sin cambio)
+
+Pedido de Samir (21 dic): los caminos **suben solos al investigar** (tierra → piedra → tren) y cada nivel es **más
+rápido**. Sin acción nueva de mejorar y **sin campo nuevo en el estado**: el nivel se deriva de las tecnologías, así
+que `VERSION_FORMATO` sigue en 5. No cambian `construir-camino` (sigue siendo el de tierra, 5 de oro), puentes,
+conexión con la capital ni su +1 de oro. Barcos: sin cambio.
+
+### Los tres niveles (`reglas.caminos.niveles`, de menor a mayor)
+| Nivel | Lo da (conocida por el dueño de la casilla) | Paso por camino (12 avos) | Guerrero (2 de mov.) por pradera |
+| --- | --- | --- | --- |
+| `tierra` | nada (`tecnologia: null`): todo camino, también el centro de una ciudad. Se construye con Caminos de Piedra | `terreno` 6 → 6 × c = **la mitad** | 4 casillas |
+| `piedra` | **Gremios de Oficio** (`gremios-de-oficio`, era de las velas; pide Caminos de Piedra) | `terreno` 4 → 4 × c = **un tercio** | 6 casillas |
+| `tren` | **Ruedas Dentadas** (`ruedas-dentadas`, era de los engranajes; pide Gremios de Oficio) | `fijo` 3 = **un cuarto de punto**, sin importar el terreno | **8 casillas** |
+
+- Por qué esas: Gremios de Oficio = canteros y maestros de obra que empedran; Ruedas Dentadas = máquinas y rieles.
+  Las dos son del **tronco** (todos los pueblos las tienen) y forman cadena: nadie tiene tren sin haber pasado por piedra.
+- **"Hasta 8 por turno"** se cumple para las unidades de 2 de movimiento (la mayoría: colono, guerrero, arquero…).
+  Una de 3 hace 12 y una de 4 hace 16. Se eligió **un cuarto fijo** y no "1/8 del turno de cada unidad" porque así el
+  tren nunca es más lento que la piedra (con 1/8 del turno, un jinete de 4 iría 8 por tren y 12 por piedra).
+- Nombre: la tecnología Caminos de Piedra da el camino de **tierra** (la piedra llega con Gremios). D ajusta las
+  descripciones; si Samir prefiere, se cambia el `nombre` (el id no cambia). Ver "Decisiones a revisar".
+
+### Nivel de una casilla (`nivelCamino`, `src/engine/caminos.ts`)
+1. Si la casilla no `tieneCamino` (o está fuera del mapa) → `null`.
+2. `d = casilla.dueno`. Si `d === null` o `d` no está en `jugadores` → el primer nivel (`'tierra'`).
+3. Si no: el **último** nivel de la lista cuya `tecnologia` es `null` o está en `jugadores[d].tecnologiasConocidas`.
+- Manda el **dueño de la casilla**, no el de la unidad: cualquier unidad de tierra, de cualquier dueño, usa el nivel
+  de la casilla (como hoy usa el camino). Si la casilla cambia de dueño, toma el nivel del nuevo (puede bajar); si
+  queda sin dueño, tierra. El centro de una ciudad tiene `dueno` = dueño de la ciudad.
+- **Tramo** entre dos casillas vecinas con camino: su nivel es el **menor** de los dos (por posición en la lista).
+  Así los rieles solo existen donde las dos casillas tienen tren.
+- Reglas de datos (las revisa la prueba de datos): ids `tierra`, `piedra`, `tren` sin repetir; solo el primero con
+  `tecnologia: null` y los demás con una tecnología existente; `fracciones ≥ 1`; cada nivel no más caro que el anterior
+  para `c = 1` (tierra 6 ≥ piedra 4 ≥ tren 3).
+
+### Movimiento por niveles (reemplaza a los medios puntos)
+- Unidad de cuenta: **12 fracciones = 1 punto** (constante del contrato, no dato). Todo sigue en enteros.
+- Empieza con `12 × movimientosRestantes`.
+- Paso de A a la vecina B (B ya pasó los filtros de siempre); `c` = costo de entrar a B con `movimiento-terreno`:
+  - **Por camino** (A y B tierra y las dos `tieneCamino`): `nivel = menor(nivelCamino(A), nivelCamino(B))`; cuesta
+    `fracciones × c` si su costo es `terreno`, o `fracciones` si es `fijo`. Sin extra de río (es puente, como hoy).
+  - **Si no:** `12 × (c + extra)`, con el mismo `extra` de río que en la 4c.
+  - Siempre un paso más (P-15): si quedan fracciones > 0, `nuevo = max(0, restante − costo)`. Desempates como antes.
+- Al terminar: `movimientosRestantes = floor(restante / 12)`; **lo suelto se pierde** (no se guarda en el estado).
+- Barcos: `12 × c`, igual que antes.
+- **Equivalencia con la 4c:** con solo `tierra` (6 × c), todo da igual que en medios puntos (12 avos = 6 × medios),
+  así que las pruebas de la 4c siguen valiendo multiplicando por 6.
+- Ejemplos: guerrero (2) = 24 fracciones. Piedra a colina (c = 2): 8 → 3 casillas. Tren a montaña con vía: 3 fracciones, como en pradera.
+  Tren y luego salir del camino a pradera: 21 restantes − 12 = 9 → al terminar ahí, 0 (los 9 se pierden).
+
+### Render y UI (4d)
+- `nivelCamino` para la tarjeta: "Camino de tierra", "Calzada de piedra" o "Vía de tren" (con río: "Puente de …").
+- Dibujo por tramo con el **menor** nivel de sus dos casillas: tierra = huella de tierra; piedra = adoquines; tren =
+  rieles con durmientes (la placita sola usa el nivel de su casilla). Solo niebla 2, como en la 4c.
+- Aviso opcional al completar una tecnología de `niveles` con `jugador === yo`: "Tus caminos ahora son de piedra".
+
+### Mínimo de datos desde la etapa 4d
+| Archivo | Qué |
+| --- | --- |
+| `reglas.json` | `caminos.niveles`: `[{ "nivel": "tierra", "tecnologia": null, "costo": { "tipo": "terreno", "fracciones": 6 } }, { "nivel": "piedra", "tecnologia": "gremios-de-oficio", "costo": { "tipo": "terreno", "fracciones": 4 } }, { "nivel": "tren", "tecnologia": "ruedas-dentadas", "costo": { "tipo": "fijo", "fracciones": 3 } }]`. `src/data/index.ts` lo revisa con una función (como los efectos), porque `satisfies` no sirve con uniones de texto de un JSON |
+| `tecnologias-tronco.json` | descripciones de Caminos de Piedra (caminos de tierra), Gremios de Oficio (calzadas de piedra) y Ruedas Dentadas (vías de tren) |
 
 ## Viniendo de Python
 
@@ -885,6 +965,10 @@ asentamientos, sin `atacar` a asentamientos, sin `sumar-asentamiento`, y sin `co
 8. Río como **sí/no por casilla**, no por bordes entre casillas.
 9. Personalidad única `equilibrada`; dificultades `facil` / `dificil`.
 10. Límite de compras por ciudad y turno (`comprasEsteTurno`), para que el oro no compre un ejército entero en un turno.
+11. Caminos por niveles (4d): piedra con **Gremios de Oficio** y tren con **Ruedas Dentadas**; el tren cuesta **un cuarto
+    de punto fijo** (8 casillas con 2 de movimiento, 16 con 4); el nivel lo pone el **dueño de la casilla**. La tecnología
+    "Caminos de Piedra" da caminos de tierra: ¿se le cambia el nombre (p. ej. "Senderos Apisonados")? *Decidido por el
+    integrador en piloto automático (21 dic); Samir lo revisa.*
 
 ## Cuándo sube `versionFormato`
 
@@ -909,3 +993,5 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-21 | 4 (sin cambio) | Aclaraciones: `terrenosOrigen` puede tener agua y cuenta cualquier casilla de esos terrenos (generación, paso 6); consejero: frases 4 y 5 con el `n` del recurso/terreno nombrado (los puntos siguen con el total), empates de las frases 6 y 7; decisiones mínimas de motor: `tecnologiaOrigen` conocida tras la inicial y aparecida sin evento (si no es de terreno, solo conocida), barcos iniciales en la primera agua libre de `hexesEnRadio`, nombres "X II"/color variado del motor, `movimiento-extra` de una tecnología completada en el cierre cuenta en su paso 4. Comentario de `DefPueblo.terrenosOrigen` en `types.ts` | El contrato callaba esos casos (entrada de motor, etapa 4, paso 1); sin agua Avelí con `["costa"]` no generaba mapa (OK del integrador) | motor (frase 4/5 del consejero: hoy pone el total), pruebas-balance (prueba "terrenosOrigen de tierra" y consejero), datos-pueblos (nada) |
 | 2026-12-21 | 4 (sin cambio) | Sección "Parámetros de la dirección": lista de parámetros de la UI, solo `?demo=ciudad` manda una acción (legal, por `enviar`); `?vitrina` arma una copia de muestra que solo se dibuja (única excepción a "solo el motor crea estados", nunca se juega ni se guarda) | Cierre de las etapas 4 y 4b: dejar escrito lo que agregó el arte (pedido del integrador) | interfaz-arte, pruebas-balance (nada nuevo que probar) |
 | 2026-12-21 | 5 | `Casilla.camino`, `Ciudad.conectada`; acción `construir-camino`; eventos `camino-construido`, `ciudad-conectada`, `ciudad-desconectada`; `DefEdificio.puerto?`; `ReglasGenerales.caminos` y `.movimiento.extraRio`; `ApiCaminos` (`caminos.ts`); movimiento en medios puntos (camino = mitad, río = +1 salvo puente); conexión con la capital por BFS + salto entre puertos (+1 de oro); barcos solo en ciudades con puerto y puerto con Pesca. Asentamientos libres se toman entrando: se quitan `AsentamientoLibre.vida`, `sumar-asentamiento`, `ViaSumarAsentamiento`, el combate contra asentamientos y sus reglas (`costoSumarAsentamiento`, `distanciaSumarAsentamiento`, `vidaAsentamiento`, `curacion.asentamiento`, `combate.fuerzaAsentamiento`) | Pedidos de Samir del 21 dic (caminos comprados con oro, puertos, "cualquiera se para y lo domina"); detalles con libertad dada al integrador | motor (mover, caminos.ts, conexión, compras, combate, cierre, generador, `VERSION_FORMATO`), datos-pueblos, interfaz-arte, pruebas-balance; ia-rivales en la etapa 5 |
+| 2026-12-21 | 5 (sin cambio) | Cierre de la 4c: inicio con agua en el paso 6 del generador (ya hecho por motor); conexión solo en el mundo de la capital (varios mundos, explícito); textos reales de la UI ("Conectada a la capital (+1 oro)", "Sin conexión", "Entra con una unidad para tomarlo.", avisos); parámetros `?fps=1\|max`, `?demo=mitad`, `?vista=lejos`, `?vitrina=caminos`; `miniaturas.ts` no toca el estado | Revisión de cierre de la etapa 4c (pedido del integrador) | nadie (solo documenta lo hecho); pruebas-balance puede probar la regla del agua (ya la prueba `mapa.test.ts`) |
+| 2026-12-21 | 5 (sin cambio) | Caminos por niveles: `NivelCamino`, `CostoPasoCamino`, `DefNivelCamino`, `ReglasGenerales.caminos.niveles`, `ApiCaminos.nivelCamino`; movimiento en **12 avos de punto** (tierra 6 × c, piedra 4 × c, tren 3 fijo); nivel = el más alto que conoce el dueño de la casilla, tramo = el menor de sus dos casillas. Sin campo nuevo en el estado | Pedido de Samir (21 dic: suben solos al investigar, cada vez más rápido); etapa 4d, paso 1 (OK del integrador) | motor (`caminos.ts`, `mover.ts`), datos-pueblos (`reglas.json`, `index.ts`, descripciones), interfaz-arte (tarjeta y dibujo por nivel), pruebas-balance; ia-rivales en la etapa 5 |

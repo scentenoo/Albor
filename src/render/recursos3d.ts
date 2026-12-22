@@ -1,8 +1,10 @@
 // Figuras de los 14 recursos (docs/biblia-arte.md §4.2): cada recurso es UNA geometría con color
 // por vértice (piezas de código + modelos de KayKit/Quaternius), así cada tipo de recurso es un
 // solo InstancedMesh. Todo cabe en un círculo de radio ≈ 0.2 (× ESCALA_RECURSO al dibujar) alrededor de la marca.
-// Más un aro en el suelo: fino y del color de la categoría si está SIN explotar; si ya tiene su
-// mejora, una cerca de estacas de madera.
+// Más un aro en el suelo: fino y del color de la categoría si está SIN explotar. Con su mejora, la
+// escena de la mejora (mejoras3d.ts) ya muestra el recurso y la figura suelta no se dibuja; la cerca
+// de estacas queda solo para una mejora nueva que todavía no tenga escena.
+// Etapa 4d: hierro, carbón, piedra, seda y tintes usan piezas de KayKit Resource Bits si llegaron.
 import {
   BoxGeometry,
   BufferGeometry,
@@ -15,7 +17,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CategoriaRecurso } from '../engine/types.ts';
-import { colocar, geometriaModelo, juntarColoreadas, juntarPartes, type Parte } from './modelos.ts';
+import { colocar, geometriaCargada, geometriaModelo, juntarColoreadas, juntarPartes, type Parte } from './modelos.ts';
 
 /** Cómo se mueve la figura: quieta, "respira" (animales) o nada en círculo (peces). */
 export type AnimacionRecurso = 'quieta' | 'respira' | 'nada';
@@ -83,6 +85,8 @@ const pez = (x: number, z: number, giro: number, color: string): Parte => ({
 function crearFigura(id: string, categoria: CategoriaRecurso): FiguraRecurso {
   const m = geometriaModelo;
   const quieta = (gs: BufferGeometry[]): FiguraRecurso => ({ geometria: juntarColoreadas(gs), animacion: 'quieta' });
+  // Piezas de KayKit Resource Bits (etapa 4d) si ya llegaron; si no, la figura de código de siempre.
+  const bits = (idModelo: string): BufferGeometry | null => geometriaCargada(idModelo);
   switch (id) {
     case 'trigo': {
       // Parche de espigas doradas + un saco.
@@ -118,9 +122,24 @@ function crearFigura(id: string, categoria: CategoriaRecurso): FiguraRecurso {
           { geometria: new CylinderGeometry(0.038, 0.038, 0.004, 7).translate(0.1, 0.051, 0.1), color: '#d8b07a' },
         ]),
       ]);
-    case 'piedra':
+    case 'piedra': {
+      const piedras = bits('r-piedras');
+      const bloque = bits('r-bloque');
+      if (piedras !== null && bloque !== null) return quieta([colocar(piedras, -0.02, 0, 0.3, 1.2), colocar(bloque, 0.11, 0.08, 0.6, 1), colocar(bloque, 0.1, 0.08, 0.2, 0.9, undefined, 0.035)]);
       return quieta([colocar(m('bloques'), 0, 0, 0.3, 1.1), juntarPartes([{ geometria: new BoxGeometry(0.07, 0.05, 0.06).rotateY(0.5).translate(0.11, 0.025, 0.08), color: '#b0aca2' }])]);
-    case 'hierro':
+    }
+    case 'hierro': {
+      // Roca oscura con pepitas de hierro y un par de lingotes ya fundidos.
+      const pepitas = bits('r-pepitas');
+      const lingote = bits('r-lingote');
+      if (pepitas !== null && lingote !== null) {
+        return quieta([
+          juntarPartes([roca(-0.06, -0.03, 0.06, '#5a5660', 0.8)]),
+          colocar(pepitas, 0.0, 0.0, 0.4, 1.3),
+          colocar(lingote, 0.11, 0.08, 0.3, 1),
+          colocar(lingote, 0.12, 0.08, 0.5, 1, undefined, 0.025),
+        ]);
+      }
       // Roca oscura con vetas metálicas y un pico apoyado.
       return quieta([
         juntarPartes([
@@ -131,6 +150,7 @@ function crearFigura(id: string, categoria: CategoriaRecurso): FiguraRecurso {
           { geometria: new BoxGeometry(0.07, 0.012, 0.012).rotateZ(-0.6).translate(0.16, 0.1, 0.08), color: '#8a9098' },
         ]),
       ]);
+    }
     case 'caballos':
       return { geometria: juntarColoreadas([colocar(m('caballo'), -0.07, -0.07, 0.3), colocar(m('caballo'), 0.08, 0.08, 0.9, 0.9, '#d8c0a0')]), animacion: 'respira' };
     case 'salitre':
@@ -143,11 +163,15 @@ function crearFigura(id: string, categoria: CategoriaRecurso): FiguraRecurso {
           cristal(-0.02, 0.05, 0.06, 0.016, -0.4, 3, '#ece4d0'),
         ]),
       ]);
-    case 'carbon':
+    case 'carbon': {
+      // Las pepitas de Resource Bits teñidas de negro: carbón en trozos.
+      const pepitas = bits('r-pepitas');
+      if (pepitas !== null) return quieta([colocar(m('carretilla'), 0.1, 0.06, -0.8, 0.9), colocar(pepitas, -0.04, 0.0, 0.2, 1.3, '#3a3a40')]);
       return quieta([
         colocar(m('carretilla'), 0.1, 0.06, -0.8, 0.9),
         juntarPartes([roca(-0.04, 0, 0.05, '#2b2b30'), roca(0.02, -0.04, 0.04, '#38383e'), roca(-0.06, 0.06, 0.035, '#24242a'), roca(-0.02, 0.02, 0.04, '#303036', 0.9)]),
       ]);
+    }
     case 'especias':
       return quieta([
         juntarPartes([
@@ -190,6 +214,11 @@ function crearFigura(id: string, categoria: CategoriaRecurso): FiguraRecurso {
           }),
           ...bolitas(-0.05, 0, 0.05, 7, 0.05, ['#d82a8a', '#2a4ad8', '#ffc21a', '#8a2ad8'], 0.02),
         ]),
+        // Una pieza de tela ya teñida junto a las tinajas.
+        ...((): BufferGeometry[] => {
+          const tela = bits('r-tela');
+          return tela !== null ? [colocar(tela, 0.02, 0.12, 1.4, 0.8, '#e070b8')] : [];
+        })(),
       ]);
     }
     case 'gemas':
@@ -212,8 +241,13 @@ function crearFigura(id: string, categoria: CategoriaRecurso): FiguraRecurso {
           { geometria: new CylinderGeometry(0.004, 0.004, 0.16, 4).translate(0.12, 0.08, -0.04), color: '#6e4b30' },
           { geometria: new BoxGeometry(0.06, 0.035, 0.004).translate(0.15, 0.14, -0.04), color: '#f4e9f0' },
         ]),
-        colocar(m('caja'), 0.06, 0.07, 0.3, 0.9, '#f0e0e8'),
-        colocar(m('caja'), 0.11, 0.1, 1.1, 0.7, '#f0e0e8', 0),
+        ...((): BufferGeometry[] => {
+          // Fardos de tela de Resource Bits (si llegaron) en vez de las cajas.
+          const tela = bits('r-tela');
+          return tela !== null
+            ? [colocar(tela, 0.08, 0.08, 0.4, 1.1)]
+            : [colocar(m('caja'), 0.06, 0.07, 0.3, 0.9, '#f0e0e8'), colocar(m('caja'), 0.11, 0.1, 1.1, 0.7, '#f0e0e8', 0)];
+        })(),
       ]);
     default:
       return generica(categoria);

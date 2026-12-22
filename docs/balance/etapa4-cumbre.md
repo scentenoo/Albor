@@ -81,3 +81,35 @@ n = 15 (t₀.₉₇₅,₁₄ = 2,145; mezcla pueblos, solo orientativo).
   subir un poco el costo del camino a la cumbre de Avelí y Kauri (p. ej. +10 % en sus 3–4 últimas propias) o
   `generacion.poblacionAsentamiento` de 2 a 1. Volver a medir con rivales en la etapa 5 (con rivales los
   asentamientos se reparten y la cumbre se atrasa), antes de tocar números.
+
+## 4d (caminos por niveles: tierra, piedra, tren)
+
+Fecha: 2026-12-21 · Datos: `reglas.caminos.niveles` (tierra terreno 6 · piedra Gremios de Oficio terreno 4 · tren Ruedas
+Dentadas fijo 3, en 12 avos de punto). Misma simulación, mismas semillas y misma política que en la 4c
+(`ALBOR_SIM=completa`, 15 partidas). El registro de cada partida ahora anota además el turno de Gremios y Ruedas,
+los caminos construidos y los tramos recorridos por nivel.
+
+### Resultado: 15 de 15 llegan, turno por turno igual que en la 4c
+
+| Pueblo (cumbre) | s0 | s1 | s2 | s3 | s4 | Media | Desv. est. | IC 95 % de la media | 4c |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tarqa (La Gran Forja) | 50 | 56 | 57 | 49 | 50 | 52,4 | 3,78 | [47,7 ; 57,1] | 52,4 |
+| Avelí (El Gran Faro) | 40 | 40 | 36 | 43 | 45 | 40,8 | 3,42 | [36,6 ; 45,0] | 40,8 |
+| Kauri (El Árbol del Consejo) | 42 | 47 | 41 | 38 | 40 | 41,6 | 3,36 | [37,4 ; 45,8] | 41,6 |
+| Los 15 | | | | | | 44,9 | 6,37 | [41,4 ; 48,5] | 44,9 |
+
+(Intervalo t de Student como arriba: por pueblo n = 5, t = 2,776; los 15, n = 15, t = 2,145, solo orientativo.)
+
+### Lectura
+
+- **El movimiento más rápido no cambia nada aquí**: las 15 partidas son idénticas a las de la 4c (mismos turnos,
+  ciudades y número de acciones). En ninguna se investigó Gremios de Oficio ni Ruedas Dentadas (no están en el camino
+  a ninguna cumbre y la política investiga solo ese camino), no se construyó ningún camino (Caminos de Piedra tampoco
+  está en ese camino) y no hubo ningún tramo recorrido por camino (tierra/piedra/tren = 0/0/0).
+- Es lo esperado con solo tierra: el contrato pide que 12 avos con 6 × c dé lo mismo que los medios puntos, y aquí se
+  ve en partidas largas reales (la búsqueda nueva elige los mismos caminos y deja el mismo movimiento).
+- Consecuencia: esta simulación **no mide** el efecto de piedra y tren en el balance. Lo prueban las pruebas de
+  `tests/caminos.test.ts` (tierra 4, piedra 6, tren 8 casillas; partidas al azar con las tecnologías dadas a mano),
+  pero su peso en quién gana solo se verá con rivales y una IA que investigue y construya caminos (etapa 5).
+- Siguen los avisos de la 4c: Avelí y Kauri justo sobre 40 y 2/15 partidas bajo 40 (Avelí s2 turno 36, Kauri s3
+  turno 38). Sin cambio que proponer por la 4d.

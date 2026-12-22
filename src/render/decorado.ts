@@ -21,6 +21,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { azarDecorativo } from './aspecto.ts';
+import { geometriaCargada } from './modelos.ts';
 import { LUGAR_RECURSO } from './recursos3d.ts';
 
 // --- Geometrías (base en y = 0, en radios de casilla) --------------------------------------
@@ -149,16 +150,61 @@ function sinCarasEnterradas(g: BufferGeometry): BufferGeometry {
 /** Piezas que tocan o atraviesan el suelo: se les quitan las caras enterradas. */
 const CON_PARTE_ENTERRADA: ReadonlySet<TipoDecorado> = new Set<TipoDecorado>(['roca', 'arbusto', 'charco', 'tronco-caido']);
 
+/**
+ * Piezas que usan la FORMA de un modelo de KayKit Forest Nature (etapa 4d) cuando ya llegó: la roca y
+ * el arbusto redondeados del kit se ven mejor que los poliedros de código y cuestan lo mismo
+ * (44–48 triángulos). Solo se usa la forma: el color sigue saliendo del terreno (MATERIAL_PLANO no
+ * lee el color por vértice).
+ * Los árboles (pino y de copa) también vienen del kit, pero simplificados al hornear (de 336–404 a
+ * ~65–90 triángulos) y CON su color por vértice (tronco naranja y copa verde): se dibujan con el
+ * material de los modelos y la instancia solo los tiñe un poco (ver ARBOLES_DEL_KIT).
+ */
+const MODELO_DECORADO: Partial<Record<TipoDecorado, { id: string; hundir: number; escala: [number, number, number] }>> = {
+  // Achatada y ancha como la de código (0.2 de ancho): el modelo viene casi cúbico.
+  roca: { id: 'd-roca', hundir: 0.02, escala: [1.9, 0.85, 1.7] },
+  arbusto: { id: 'd-arbusto', hundir: 0.012, escala: [1.6, 1.15, 1.6] },
+};
+
 const geometrias = new Map<TipoDecorado, BufferGeometry>();
-/** Geometría del tipo (se crea una sola vez y vive todo el juego). */
+/** Geometría del tipo (se crea una sola vez y vive todo el juego; ver olvidarDecoradoCargado). */
 export function geometriaDecorado(t: TipoDecorado): BufferGeometry {
   let g = geometrias.get(t);
   if (g === undefined) {
-    g = crearGeometria(t);
-    if (CON_PARTE_ENTERRADA.has(t)) g = sinCarasEnterradas(g);
+    const kit = ARBOLES_DEL_KIT[t];
+    const arbol = kit !== undefined ? geometriaCargada(kit) : null;
+    if (arbol !== null) {
+      geometrias.set(t, arbol);
+      return arbol;
+    }
+    const m = MODELO_DECORADO[t];
+    const cargado = m !== undefined ? geometriaCargada(m.id) : null;
+    if (cargado !== null && m !== undefined) {
+      // Un poco hundido (nunca "apoyado en un punto") y sin las caras que quedan bajo el suelo.
+      g = sinCarasEnterradas(cargado.clone().scale(...m.escala).translate(0, -m.hundir, 0));
+    } else {
+      g = crearGeometria(t);
+      if (CON_PARTE_ENTERRADA.has(t)) g = sinCarasEnterradas(g);
+    }
     geometrias.set(t, g);
   }
   return g;
+}
+
+/** Árboles del kit: tipo de copa → modelo (trae su tronco; el 'tronco' de código sobra). */
+const ARBOLES_DEL_KIT: Partial<Record<TipoDecorado, string>> = { pino: 'd-pino', copa: 'd-arbol' };
+/** Tintes suaves para variar los árboles del kit (multiplican su color propio). */
+const TINTES_KIT = ['#ffffff', '#e4efd8', '#d2e2c6'];
+const TINTES_KIT_SELVA = ['#c8e8d0', '#b8dcc4', '#d0ecd8'];
+
+/** Si el tipo se dibuja con su color por vértice (árbol del kit ya cargado): va con el material de modelos. */
+export function decoradoConColorPropio(t: TipoDecorado): boolean {
+  const id = ARBOLES_DEL_KIT[t];
+  return id !== undefined && geometriaCargada(id) !== null;
+}
+
+/** Al llegar los modelos: las piezas con modelo se rehacen con él en el próximo rearmado. */
+export function olvidarDecoradoCargado(): void {
+  for (const t of [...Object.keys(MODELO_DECORADO), ...Object.keys(ARBOLES_DEL_KIT)] as TipoDecorado[]) geometrias.delete(t);
 }
 
 // --- Siembra por terreno -------------------------------------------------------------------
@@ -276,6 +322,13 @@ export function decoradoDeCasilla(terreno: string, indice: number, semilla: numb
     if (copa === 'palma') {
       salida.push({ ...base, tipo: 'palma-tronco', color: '#8a6a44', mancha: 0.15 });
       salida.push({ ...base, tipo: 'palma-hojas', color: verde, mancha: 0 });
+      return;
+    }
+    if (decoradoConColorPropio(copa)) {
+      // Árbol del kit (trae tronco y color): un tinte suave; en la selva y la nieve, más frío.
+      const tintes = VERDES_SELVA.includes(verde) ? TINTES_KIT_SELVA : TINTES_KIT;
+      const tinte = nevado ? '#d4e4e0' : elegir(tintes, z(400 + k));
+      salida.push({ ...base, tipo: copa, color: tinte, mancha: 0.17 });
       return;
     }
     salida.push({ ...base, tipo: 'tronco', color: COLOR_TRONCO, mancha: 0.17 });

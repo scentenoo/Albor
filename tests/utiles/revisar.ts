@@ -488,14 +488,53 @@ export function conectadasEsperadas(e: Estado, j: IdJugador): string[] {
   return alcanzadas.filter((id) => id !== capital).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
 }
 
+/** 12 fracciones = 1 punto de movimiento (constante del CONTRATO, "Movimiento por niveles"; no es dato). */
+export const FRACCIONES = 12;
+
 /**
- * Búsqueda de movimiento del contrato en MEDIOS puntos (formato 5), escrita aparte. Por casilla:
- * mayor medio-restante con que se llega y de dónde. Se expande la abierta con más restante (empate:
- * menor índice); vecinas en el orden de `vecinos`; solo se reemplaza si se llega con MÁS restante.
- * Paso A→B: si A y B son tierra con camino cuesta c medios; si no, 2 × (c + extra), con
- * extra = extraRio al entrar a un río desde fuera y sin camino en B (puente). Un asentamiento libre
- * se alcanza solo como destino (no se sigue desde él). `movimientoFinal[i]` es lo que le queda a la
- * unidad al terminar en i: floor(medios / 2), o 0 si toma un asentamiento.
+ * Etapa 4d, oráculo de `nivelCamino` por índice de casilla (escrito aparte del motor): null si la
+ * casilla no tiene camino; si no, la POSICIÓN en reglas.caminos.niveles del último nivel cuya
+ * tecnología es null o la conoce Casilla.dueno; sin dueño o con un dueño que no está en
+ * `jugadores` → 0 (el primero, 'tierra'). La posición sirve para elegir "el menor" de un tramo.
+ */
+export function nivelesEsperados(e: Estado, mundo = 'origen'): (number | null)[] {
+  const m = e.mundos[mundo]!;
+  const camino = caminosEsperados(e, mundo);
+  const niveles = reglas.caminos.niveles;
+  return m.casillas.map((c, i) => {
+    if (!camino[i]) return null;
+    const j = c.dueno === null ? undefined : e.jugadores[c.dueno];
+    if (j === undefined) return 0;
+    let pos = 0;
+    for (let k = 0; k < niveles.length; k++) {
+      const t = niveles[k]!.tecnologia;
+      if (t === null || j.tecnologiasConocidas.includes(t)) pos = k;
+    }
+    return pos;
+  });
+}
+
+/** Nombre del nivel esperado de una casilla ('tierra' | 'piedra' | 'tren'), o null sin camino. */
+export function nivelEsperadoEn(e: Estado, h: Hex, mundo = 'origen'): string | null {
+  const m = e.mundos[mundo];
+  if (m === undefined) return null;
+  const i = indiceDeHex(m, h);
+  if (i === null) return null;
+  const pos = nivelesEsperados(e, mundo)[i]!;
+  return pos === null ? null : reglas.caminos.niveles[pos]!.nivel;
+}
+
+/**
+ * Búsqueda de movimiento del contrato en 12 AVOS de punto (etapa 4d), escrita aparte. Por casilla:
+ * mayor fracción restante con que se llega y de dónde. Se expande la abierta con más restante
+ * (empate: menor índice); vecinas en el orden de `vecinos`; solo se reemplaza si se llega con MÁS.
+ * Paso A→B (c = costo de entrar a B, con 'movimiento-terreno'):
+ * - A y B tierra con camino: nivel del tramo = el MENOR de los dos; 'terreno' → fracciones × c,
+ *   'fijo' → fracciones (sin extra de río: es puente).
+ * - si no: 12 × (c + extra), extra = extraRio al entrar a un río desde fuera y sin camino en B.
+ * Barcos: 12 × c. Un asentamiento libre se alcanza solo como destino (no se sigue desde él).
+ * `movimientoFinal[i]`: floor(restante / 12) (lo suelto se pierde), o 0 si toma un asentamiento.
+ * Con solo tierra (6 × c) da lo mismo que los medios puntos de la 4c multiplicados por 6.
  */
 export function alcanceEsperado(e: Estado, u: SoloLectura<Unidad>) {
   const m = e.mundos[u.mundo]!;
@@ -503,6 +542,8 @@ export function alcanceEsperado(e: Estado, u: SoloLectura<Unidad>) {
   const def = datos.unidades[u.tipo]!;
   const naval = def.clase === 'naval';
   const camino = caminosEsperados(e, u.mundo);
+  const nivel = nivelesEsperados(e, u.mundo);
+  const niveles = reglas.caminos.niveles;
   // 'movimiento-terreno' (formato 4, solo tierra): entrar cuesta min(costo del terreno, costo del efecto).
   const efecto = new Map<string, number>();
   if (!naval) {
@@ -518,7 +559,7 @@ export function alcanceEsperado(e: Estado, u: SoloLectura<Unidad>) {
     Object.values(e.ciudades).some((c) => c.dueno !== u.dueno && c.mundo === u.mundo && indiceDeHex(m, c.posicion) === i);
   const agua = (i: number) => datos.terrenos[m.casillas[i]!.terreno]!.esAgua;
   const inicio = indiceDeHex(m, u.posicion)!;
-  restante[inicio] = 2 * u.movimientosRestantes;
+  restante[inicio] = FRACCIONES * u.movimientosRestantes;
   const abiertas = [inicio];
   while (abiertas.length > 0) {
     abiertas.sort((a, b) => restante[b]! - restante[a]! || a - b);
@@ -535,8 +576,14 @@ export function alcanceEsperado(e: Estado, u: SoloLectura<Unidad>) {
       if (!t.transitable || (naval ? !t.esAgua : t.esAgua) || ajena(j)) continue;
       const c = Math.min(t.costoMovimiento, efecto.get(B.terreno) ?? Infinity);
       const porCamino = !agua(x) && !t.esAgua && camino[x]! && camino[j]!;
-      const extra = B.rio && !A.rio && !camino[j]! ? reglas.movimiento.extraRio : 0;
-      const costo = porCamino ? c : 2 * (c + extra);
+      let costo: number;
+      if (porCamino) {
+        const tramo = niveles[Math.min(nivel[x]!, nivel[j]!)]!; // el menor de los dos
+        costo = tramo.costo.tipo === 'terreno' ? tramo.costo.fracciones * c : tramo.costo.fracciones;
+      } else {
+        const extra = B.rio && !A.rio && !camino[j]! ? reglas.movimiento.extraRio : 0;
+        costo = FRACCIONES * (c + extra);
+      }
       const nuevo = Math.max(0, restante[x]! - costo);
       if (restante[j] === null || nuevo > restante[j]!) {
         if (restante[j] === null) abiertas.push(j);
@@ -547,7 +594,7 @@ export function alcanceEsperado(e: Estado, u: SoloLectura<Unidad>) {
   }
   const propia = (i: number) => Object.values(e.unidades).some((o) => o.id !== u.id && o.dueno === u.dueno && o.mundo === u.mundo && indiceDeHex(m, o.posicion) === i);
   const destinos = restante.flatMap((r, i) => (r !== null && i !== inicio && !propia(i) ? [i] : []));
-  const movimientoFinal = restante.map((r, i) => (r === null ? null : m.casillas[i]!.asentamiento !== null ? 0 : Math.floor(r / 2)));
+  const movimientoFinal = restante.map((r, i) => (r === null ? null : m.casillas[i]!.asentamiento !== null ? 0 : Math.floor(r / FRACCIONES)));
   const caminoA = (i: number): Hex[] => {
     const salida: Hex[] = [];
     for (let k: number | null = i; k !== null && padre[k] !== null; k = padre[k]!) salida.unshift(hexDeIndice(m, k));

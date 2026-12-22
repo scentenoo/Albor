@@ -13,6 +13,10 @@ const MAX_UNIDADES = 5;
 const MAX_ACCIONES_TURNO = 25;
 /** Caminos por turno (desde que se aprende Caminos de Piedra), para ver caminos a mitad de partida. */
 const CAMINOS_POR_TURNO = 2;
+/** Mejoras por turno (etapa 4d: medir el dibujo con granjas, minas y muelles a la vista). */
+const MEJORAS_POR_TURNO = 2;
+/** Orden de investigación: caminos primero y luego lo que abre mejoras distintas. */
+const PREFERIDAS = ['caminos-de-piedra', 'recoleccion', 'mineria', 'agricultura', 'pesca', 'surcos-y-semillas'];
 
 /** Cuántas casillas sin ver (niebla 0) hay a 2 pasos del destino: moverse hacia ahí explora. */
 function porVer(e: SoloLectura<EstadoJuego>, a: Extract<Accion, { tipo: 'mover-unidad' }>): number {
@@ -36,10 +40,8 @@ function elegir(e: SoloLectura<EstadoJuego>, validas: readonly Accion[], usadas:
   if (fundar !== undefined) return fundar;
   if (e.jugadores[e.jugadorActivo]?.investigacionActual === null) {
     // Caminos de Piedra primero si se puede (así la mitad de partida tiene caminos que mirar).
-    const inv =
-      de('investigar').find((a) => a.tecnologia === 'caminos-de-piedra') ??
-      de('investigar').find((a) => a.tecnologia === 'surcos-y-semillas') ??
-      de('investigar')[0];
+    const lista = de('investigar');
+    const inv = PREFERIDAS.map((t) => lista.find((a) => a.tecnologia === t)).find((a) => a !== undefined) ?? lista[0];
     if (inv !== undefined) return inv;
   }
   // Primero colonos hasta tener ~3 ciudades (como la partida de la captura); después, otras unidades.
@@ -60,10 +62,19 @@ function elegir(e: SoloLectura<EstadoJuego>, validas: readonly Accion[], usadas:
       return camino;
     }
   }
+  // Mejoras: la del tipo que menos hay (así se ven granjas, minas, aserraderos… y no solo una clase).
+  const mejorasHechas = [...usadas].filter((k) => k.startsWith('mejora:')).length;
+  const mejoras = de('comprar-mejora');
+  // Solo con las ciudades ya encaminadas (si no, el oro se va en mejoras y no salen colonos).
+  if (mejoras.length > 0 && (ciudades >= 2 || ciudades + colonos >= 3) && mejorasHechas < MEJORAS_POR_TURNO) {
+    const cuenta = new Map<string, number>();
+    for (const m of Object.values(e.mundos)) for (const c of m.casillas) if (c.mejora !== null) cuenta.set(c.mejora, (cuenta.get(c.mejora) ?? 0) + 1);
+    const m = [...mejoras].sort((a, b) => (cuenta.get(a.mejora) ?? 0) - (cuenta.get(b.mejora) ?? 0))[0]!;
+    usadas.add(`mejora:${m.lugar.hex.q},${m.lugar.hex.r}`);
+    return m;
+  }
   const edificio = de('comprar-edificio')[0];
   if (edificio !== undefined && ciudades >= 3 && e.turno % 3 === 0) return edificio;
-  const mejora = de('comprar-mejora')[0];
-  if (mejora !== undefined && ciudades >= 3 && e.turno % 2 === 0) return mejora;
   // Mover: cada unidad una vez por turno, hacia donde más casillas quedan por ver.
   let mejor: Extract<Accion, { tipo: 'mover-unidad' }> | null = null;
   let puntos = -1;

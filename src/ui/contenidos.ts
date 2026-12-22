@@ -2,7 +2,7 @@
 // Nada se calcula a mano: lo que se puede hacer sale de `accionesValidas`, los precios de
 // `costoCompra`, lo que rinde de `rendimientoCasilla`/`rendimientoCiudad` y el combate de
 // `preverCombate`. Un botón apagado se puede tocar: el motor dice por qué no (aviso).
-import { capitalDe, tieneCamino, tienePuerto } from '../engine/caminos.ts';
+import { capitalDe, nivelCamino, tienePuerto } from '../engine/caminos.ts';
 import { igualHex, indiceDeHex } from '../engine/hex.ts';
 import { costoCompra, rendimientoCasilla, rendimientoCiudad, vidaMaxCiudad } from '../engine/rendimiento.ts';
 import type {
@@ -22,7 +22,7 @@ import type {
 } from '../engine/types.ts';
 import { barra, boton, chipsRendimiento, el, fila, plural, porcentaje } from './dom.ts';
 import { cuadriculaCompras } from './compras.ts';
-import { nombreUnidad } from './textos.ts';
+import { efectoCamino, nombreCamino, nombreUnidad } from './textos.ts';
 
 /** Todo lo que necesita una tarjeta para armarse. */
 export interface Contexto {
@@ -106,12 +106,12 @@ export function contenidoCasilla(ctx: Contexto, mundo: string, indice: number, n
     if (unidad !== undefined && unidad.dueno !== ctx.yo) {
       salida.push(fila(nombreUnidad(datos, unidad.tipo), `vida ${unidad.vida}`));
     }
-    // Camino (o puente, si la casilla tiene río). El centro de una ciudad cuenta como camino.
+    // Camino por nivel (etapa 4d): "Camino de tierra", "Calzada de piedra" o "Vía de tren" (con río,
+    // puente). El nivel lo da el dueño de la casilla (nivelCamino). El centro de una ciudad cuenta.
     const esAgua = t?.esAgua ?? true;
     const lugar = { mundo, hex: { q: c.hex.q, r: c.hex.r } };
-    if (ciudad === undefined && !esAgua && tieneCamino(estado, lugar)) {
-      salida.push(fila(c.rio ? 'Puente' : 'Camino', 'moverse por él cuesta la mitad'));
-    }
+    const nivelVia = ciudad === undefined && !esAgua ? nivelCamino(datos, estado, lugar) : null;
+    if (nivelVia !== null) salida.push(fila(nombreCamino(nivelVia, c.rio), efectoCamino(nivelVia)));
     // Asentamiento libre: se toma entrando (sin botones).
     if (c.asentamiento !== null) {
       salida.push(seccion(`Asentamiento ${c.asentamiento.nombre}`));

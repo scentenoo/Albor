@@ -19,7 +19,7 @@ import { crearBotonTurno } from './botonTurno.ts';
 import { contenidoCasilla, contenidoCiudad, contenidoPrevision, contenidoUnidad, opcionesUnidad, type Contexto } from './contenidos.ts';
 import { crearEtiquetas } from './etiquetas.ts';
 import { crearPantallaFin } from './fin.ts';
-import { crearPantallaInvestigacion } from './investigacion.ts';
+import { crearPantallaInvestigacionPerezosa } from './investigacionPerezosa.ts';
 import { alCambiar, enviar, motivoRechazo, motor, nuevaPartida, partidaActual, sortearSemilla } from './partida.ts';
 import { crearLineaRecursos } from './recursos.ts';
 import { crearTarjeta } from './tarjeta.ts';
@@ -66,7 +66,7 @@ export function crearJuego(
     mapa.resaltar(null);
   });
   const avisos = crearAvisos(capa, () => colocarTarjeta());
-  const investigacion = crearPantallaInvestigacion(capa, {
+  const investigacion = crearPantallaInvestigacionPerezosa(capa, {
     datos,
     estado: () => estado,
     yo: () => yo,

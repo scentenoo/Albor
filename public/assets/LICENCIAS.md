@@ -60,6 +60,57 @@ Texto de su LICENSE.txt:
 
 Gracias otra vez, Kay Lousberg.
 
+## KayKit — Forest Nature Pack 1.0 (CC0)
+
+Archivos (etapa 4d): `d-roca.glb` (Rock_1_A), `d-arbusto.glb` (Bush_2_A), `d-pino.glb` (Tree_4_A)
+y `d-arbol.glb` (Tree_2_A).
+Las rocas y arbustos se usan solo como forma (el juego los pinta con el color del terreno); los dos
+árboles van simplificados (~65–90 triángulos) con su color.
+
+Creado y distribuido por Kay Lousberg (www.kaylousberg.com). Descargado por Samir (paquete gratuito,
+`KayKit_Forest_Nature_Pack_1.0_FREE.zip`).
+
+Texto de su License.txt:
+
+> KayKit : Forest Nature Pack (1.0)
+>
+> Created/distributed by Kay Lousberg (www.kaylousberg.com)
+> Creation date: 29/04/2025 17:00
+>
+> License: (Creative Commons Zero, CC0)
+> http://creativecommons.org/publicdomain/zero/1.0/
+>
+> This content is free to use in personal, educational and commercial projects.
+>
+> Support me by crediting Kay Lousberg, www.kaylousberg.com (this is not mandatory, but would be appreciated)
+
+## KayKit — Resource Bits 1.0 (CC0)
+
+Archivos (etapa 4d): `r-pepitas.glb` (Iron_Nuggets), `r-pepita.glb` (Iron_Nugget_Medium),
+`r-lingote.glb` (Iron_Bar), `r-piedras.glb` (Stone_Chunks_Small), `r-ladrillos.glb`
+(Stone_Bricks_Stack_Small), `r-bloque.glb` (Stone_Brick), `r-tela.glb` (Textiles_A),
+`r-tronco.glb` (Wood_Log_A) y `r-tablas.glb` (Wood_Planks_Stack_Small). Se usan en los recursos
+(hierro, carbón, piedra, seda, tintes) y en las mejoras (aserradero, cantera, carga de la mina).
+
+Creado y distribuido por Kay Lousberg (www.kaylousberg.com). Descargado por Samir (paquete gratuito,
+`KayKit_ResourceBits_1.0_FREE.zip`).
+
+Texto de su License.txt:
+
+> KayKit : Resource Bits (1.0)
+>
+> Created/distributed by Kay Lousberg (www.kaylousberg.com)
+> Creation date: 03/04/2025 17:00
+>
+> License: (Creative Commons Zero, CC0)
+> http://creativecommons.org/publicdomain/zero/1.0/
+>
+> This content is free to use in personal, educational and commercial projects.
+>
+> Support me by crediting Kay Lousberg, www.kaylousberg.com (this is not mandatory, but would be appreciated)
+
+Gracias de nuevo, Kay Lousberg.
+
 ## Quaternius — animales (QAL v1.0)
 
 Archivos: `oveja.glb` (Sheep), `caballo.glb` (Horse), `vaca.glb` (Cow), `cierva.glb` (Deer),

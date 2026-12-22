@@ -1,16 +1,20 @@
 // mover-unidad, vestigios y tomar asentamientos (docs/contratos.md → "Moverse", "Vestigios" y
 // "Caminos, puertos y asentamientos").
-import { mapaDeCaminos } from '../caminos.ts';
+import { mapaDeCaminos, mapaDeNiveles } from '../caminos.ts';
 import { agregarUnidad, casillaMut, crearCiudad, evento, experienciaInicial, sirveParaUnidadNueva, terrenoDe } from '../comun.ts';
 import { hexesEnRadio, igualHex, indiceDeHex, vecinos } from '../hex.ts';
 import { efectosDeJugador } from '../rendimiento.ts';
 import { copiaHex, esHex, idsOrdenados, tiene, type Datos, type Estado } from '../util.ts';
 import type { AccionMoverUnidad, EstadoJuego, Evento, Hex, IdJugador, SoloLectura, Unidad } from '../types.ts';
 
+/** 12 fracciones = 1 punto de movimiento (constante del contrato, no dato: mcm de 2, 3 y 4). */
+export const FRACCIONES_POR_PUNTO = 12;
+
 /**
  * Resultado de la búsqueda: por índice de casilla, el mayor movimiento restante con que se llega
- * (null = no se llega). Formato 5: `restante` va en MEDIOS puntos (2 = un punto de movimiento);
- * al terminar el movimiento la unidad queda con floor(medios / 2).
+ * (null = no se llega). Etapa 4d: `restante` va en FRACCIONES de punto (FRACCIONES_POR_PUNTO = 12
+ * fracciones = un punto de movimiento); al terminar el movimiento la unidad queda con
+ * floor(fracciones / 12) y lo suelto se pierde (no se guarda en el estado).
  */
 export interface Alcance {
   restante: (number | null)[];
@@ -24,8 +28,13 @@ export interface Alcance {
  * Búsqueda determinista del contrato: se expande primero la casilla con MÁS restante (empate: menor
  * índice); vecinas en el orden de `vecinos`; si dos caminos llegan con el mismo restante, queda el
  * primero hallado. Siempre se puede dar el paso si queda algo (nuevo = max(0, restante − costo), P-15).
- * Formato 5, todo en medios puntos (enteros): de A a B por camino (las dos de tierra con camino)
- * cuesta c; si no, 2 × (c + extra), con extra = extraRio al entrar a un río desde fuera sin puente.
+ * Etapa 4d, todo en 12 avos de punto (enteros). Paso de A a B con c = costo de entrar a B:
+ * - por camino (A y B de tierra con camino): nivel del tramo = el MENOR de los dos niveles; cuesta
+ *   fracciones × c si su costo es 'terreno' (tierra 6 = la mitad, piedra 4 = un tercio) o
+ *   fracciones fijas si es 'fijo' (tren 3 = un cuarto de punto, sin importar el terreno);
+ * - si no: 12 × (c + extra), con extra = extraRio al entrar a un río desde fuera sin puente.
+ * Con solo caminos de tierra da lo mismo que los medios puntos de la 4c (todo × 6).
+ * Barcos: 12 × c (el agua no tiene camino ni río).
  * Un asentamiento libre se alcanza solo como destino (no se sigue desde él).
  */
 export function calcularAlcance(datos: Datos, estado: Estado, u: SoloLectura<Unidad>): Alcance {
@@ -58,8 +67,11 @@ export function calcularAlcance(datos: Datos, estado: Estado, u: SoloLectura<Uni
   }
   const costoEntrar = (terreno: string, base: number): number =>
     Object.hasOwn(costoEfecto, terreno) ? Math.min(base, costoEfecto[terreno]!) : base;
-  // Caminos (Casilla.camino o centro de ciudad, de cualquier dueño) y ríos, por índice.
+  // Caminos (Casilla.camino o centro de ciudad, de cualquier dueño) y su nivel, por índice.
+  // nivel[i] = posición en reglas.caminos.niveles (la pone el dueño de la casilla), o null sin camino.
   const camino = mapaDeCaminos(estado, u.mundo);
+  const nivel = mapaDeNiveles(datos, estado, u.mundo);
+  const niveles = datos.reglas.caminos.niveles;
   const extraRio = datos.reglas.movimiento.extraRio;
   const esTierra = (i: number): boolean => {
     const t = terrenoDe(datos, m.casillas[i]!);
@@ -72,7 +84,7 @@ export function calcularAlcance(datos: Datos, estado: Estado, u: SoloLectura<Uni
   const propia = unidadDe.map((d) => d === u.dueno);
   const inicio = indiceDeHex(m, u.posicion);
   if (inicio === null) return { restante, padre, propia };
-  restante[inicio] = 2 * u.movimientosRestantes; // en medios puntos
+  restante[inicio] = FRACCIONES_POR_PUNTO * u.movimientosRestantes; // en 12 avos de punto
   // Casillas alcanzadas que falta expandir (sin repetir). Es corta: basta recorrerla entera.
   const abiertas: number[] = [inicio];
 
@@ -106,12 +118,15 @@ export function calcularAlcance(datos: Datos, estado: Estado, u: SoloLectura<Uni
       if (otraC !== null && otraC !== undefined && otraC !== u.dueno) continue;
       const c = costoEntrar(cas.terreno, t.costoMovimiento);
       let costo: number;
-      if (tierraA && !t.esAgua && camino[mejor] && camino[j]) {
-        costo = c; // por camino: la mitad (c medios)
+      const def = tierraA && !t.esAgua && camino[mejor] && camino[j] ? niveles[Math.min(nivel[mejor] ?? 0, nivel[j] ?? 0)] : undefined;
+      if (def !== undefined) {
+        // Por camino, con el menor nivel del tramo (los rieles solo existen si las dos tienen tren).
+        // Sin extra de río: el camino en la casilla del río es un puente.
+        costo = def.costo.tipo === 'terreno' ? def.costo.fracciones * c : def.costo.fracciones;
       } else {
         // Cruzar un río: entrar a él desde una casilla sin río, salvo que tenga camino (puente).
         const extra = cas.rio && !casA.rio && !camino[j] ? extraRio : 0;
-        costo = 2 * (c + extra);
+        costo = FRACCIONES_POR_PUNTO * (c + extra);
       }
       const nuevo = Math.max(0, r - costo);
       const previo = restante[j];
@@ -205,8 +220,8 @@ export function ejecutarMover(datos: Datos, estado: EstadoJuego, a: AccionMoverU
   const camino: Hex[] = [];
   for (let i: number | null = destino; i !== null && al.padre[i] !== null; i = al.padre[i]!) camino.unshift(copiaHex(m.casillas[i]!.hex));
   const enAsentamiento = m.casillas[destino]!.asentamiento !== null;
-  // Medios → puntos: el medio punto suelto se pierde. Al tomar un asentamiento queda en 0.
-  u.movimientosRestantes = enAsentamiento ? 0 : Math.floor(al.restante[destino]! / 2);
+  // Fracciones → puntos: lo suelto se pierde. Al tomar un asentamiento queda en 0.
+  u.movimientosRestantes = enAsentamiento ? 0 : Math.floor(al.restante[destino]! / FRACCIONES_POR_PUNTO);
   // La unidad queda en su destino ANTES de repartir premios (así un explorador del vestigio no cae encima).
   u.posicion = copiaHex(a.destino);
   eventos.push(evento(estado, u.dueno, { mundo: u.mundo, hex: a.destino }, { tipo: 'unidad-movida', unidad: u.id, camino: camino.map(copiaHex) }));

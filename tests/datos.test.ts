@@ -40,6 +40,7 @@ import type {
   DefEdificio,
   DefEra,
   DefEspecializacion,
+  DefNivelCamino,
   DefTecnologia,
   DefUnidad,
   Efecto,
@@ -117,7 +118,8 @@ const ESQ_REGLAS = {
   puntos: { porPoblacion: true, porTecnologia: true, porCasilla: true, porEtapaHorizonte: true, porVictoria: true },
   generacion: ESQ_REGLAS_GENERACION,
   // Formato 5 (etapa 4c).
-  caminos: { tecnologia: true, costoOro: true, oroPorCiudadConectada: true }, movimiento: { extraRio: true },
+  // Etapa 4d: `niveles` es una lista de objetos; sus claves se revisan aparte (ESQ_NIVEL_CAMINO).
+  caminos: { tecnologia: true, costoOro: true, oroPorCiudadConectada: true, niveles: true }, movimiento: { extraRio: true },
 } satisfies Record<keyof ReglasGenerales, true | Esquema>;
 
 const ESQ_UNIDAD = {
@@ -140,6 +142,8 @@ const ESQ_TECNOLOGIA = {
 // `niveles` es una lista de objetos: sus claves se revisan aparte (ver la prueba de especializaciones).
 const ESQ_ESPECIALIZACION = { id: true, nombre: true, descripcion: true, niveles: true } satisfies Record<keyof DefEspecializacion, true>;
 const ESQ_NIVEL_ESPECIALIZACION = { nivel: true, efectos: true } satisfies Record<keyof DefEspecializacion['niveles'][number], true>;
+// Etapa 4d: un nivel de camino y su costo (las dos variantes de CostoPasoCamino tienen las mismas claves).
+const ESQ_NIVEL_CAMINO = { nivel: true, tecnologia: true, costo: { tipo: true, fracciones: true } } satisfies Record<keyof DefNivelCamino, true | Esquema>;
 const ESQ_ERA = { id: true, nombre: true, orden: true } satisfies Record<keyof DefEra, true>;
 
 const ESQ_POR_TAMANO = {
@@ -192,6 +196,7 @@ describe('claves de los JSON', () => {
       esp.niveles.forEach((n, k) => fallas.push(...clavesDesconocidas(n, ESQ_NIVEL_ESPECIALIZACION, `especializaciones.${id}.niveles[${k}]`)));
     }
     erasJson.forEach((era, k) => fallas.push(...clavesDesconocidas(era, ESQ_ERA, `eras[${k}]`)));
+    reglasJson.reglas.caminos.niveles.forEach((n, k) => fallas.push(...clavesDesconocidas(n, ESQ_NIVEL_CAMINO, `reglas.caminos.niveles[${k}]`)));
     // Etapa 4: ramas de terreno y un ArchivoPueblo por pueblo (con todo lo suyo adentro).
     for (const [id, t] of Object.entries(tecnologiasTerrenoJson)) fallas.push(...clavesDesconocidas(t, ESQ_TECNOLOGIA, `tecnologias-terreno.${id}`));
     for (const [archivo, a] of Object.entries(pueblosJson)) {
@@ -1137,7 +1142,9 @@ describe('etapa 4c: caminos y puerto', () => {
 
   it('reglas.caminos y reglas.movimiento: la tecnología existe y es del tronco; números del contrato', () => {
     expect(datos.tecnologias[r.caminos.tecnologia]?.capa).toBe('tronco');
-    expect(r.caminos).toEqual({ tecnologia: 'caminos-de-piedra', costoOro: 5, oroPorCiudadConectada: 1 });
+    // Etapa 4d: `niveles` se revisa en su propio bloque (abajo); aquí, el resto tal cual la 4c.
+    const { niveles: _niveles, ...resto } = r.caminos; // ≈ desempaquetar un dict sin una clave
+    expect(resto).toEqual({ tecnologia: 'caminos-de-piedra', costoOro: 5, oroPorCiudadConectada: 1 });
     expect(r.movimiento).toEqual({ extraRio: 1 });
     // Lo que se quitó no vuelve (JSON importado: tsc no lo ve).
     const crudo = r as unknown as Record<string, unknown>;
@@ -1164,5 +1171,87 @@ describe('etapa 4c: caminos y puerto', () => {
     expect(t.desbloquea.edificios ?? []).not.toContain('puerto');
     expect(t.desbloquea.unidades ?? []).toContain('velero-armado');
     expect(t.desbloquea.efectos ?? []).toContainEqual({ tipo: 'rendimiento-terreno', terreno: 'costa', extra: { oro: 1 } });
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Etapa 4d: caminos por niveles (docs/contratos.md → "Caminos por niveles", reglas de datos)
+// -----------------------------------------------------------------------------
+const NIVELES_VALIDOS = ['tierra', 'piedra', 'tren'] as const;
+
+/** Costo de un paso por camino con c = 1 (pradera): 'terreno' → fracciones × 1; 'fijo' → fracciones. */
+const costoConC1 = (n: { costo: { tipo: string; fracciones: number } }) => n.costo.fracciones;
+
+/**
+ * Las reglas de datos del contrato, escritas como función pura (devuelve problemas en texto) para
+ * poder probarla también con listas malas armadas a mano. `existe(id)` dice si la tecnología existe.
+ */
+function problemasNiveles(niveles: readonly { nivel: string; tecnologia: string | null; costo: { tipo: string; fracciones: number } }[], existe: (id: string) => boolean): string[] {
+  const f: string[] = [];
+  if (niveles.length === 0) return ['niveles vacío'];
+  niveles.forEach((n, k) => {
+    const d = `niveles[${k}]`;
+    if (!(NIVELES_VALIDOS as readonly string[]).includes(n.nivel)) f.push(`${d}: nivel ${JSON.stringify(n.nivel)} no válido`);
+    if (niveles.findIndex((x) => x.nivel === n.nivel) !== k) f.push(`${d}: nivel ${n.nivel} repetido`);
+    if (k === 0 && n.tecnologia !== null) f.push(`${d}: el primero debe tener tecnologia null`);
+    if (k > 0 && n.tecnologia === null) f.push(`${d}: solo el primero puede tener tecnologia null`);
+    if (k > 0 && n.tecnologia !== null && !existe(n.tecnologia)) f.push(`${d}: tecnología ${n.tecnologia} no existe`);
+    if (n.costo.tipo !== 'terreno' && n.costo.tipo !== 'fijo') f.push(`${d}: costo.tipo ${JSON.stringify(n.costo.tipo)}`);
+    if (!Number.isInteger(n.costo.fracciones) || n.costo.fracciones < 1) f.push(`${d}: fracciones ${n.costo.fracciones} (entero ≥ 1)`);
+    if (k > 0 && costoConC1(n) > costoConC1(niveles[k - 1]!)) f.push(`${d}: más caro que el anterior con c = 1 (${costoConC1(n)} > ${costoConC1(niveles[k - 1]!)})`);
+  });
+  return f;
+}
+
+describe('etapa 4d: caminos por niveles (reglas.caminos.niveles)', () => {
+  const niveles = datos.reglas.caminos.niveles;
+  const existe = (id: string) => datos.tecnologias[id] !== undefined;
+
+  it('cumple las reglas del contrato: válidos, sin repetir, solo el primero sin tecnología, costos que no suben, tecnologías existen', () => {
+    expect(problemasNiveles(niveles, existe)).toEqual([]);
+    // También el JSON crudo (por si index.ts lo transformara).
+    expect(problemasNiveles(reglasJson.reglas.caminos.niveles, existe)).toEqual([]);
+  });
+
+  it('valores exactos del contrato ("Mínimo de datos desde la etapa 4d")', () => {
+    expect(niveles).toEqual([
+      { nivel: 'tierra', tecnologia: null, costo: { tipo: 'terreno', fracciones: 6 } },
+      { nivel: 'piedra', tecnologia: 'gremios-de-oficio', costo: { tipo: 'terreno', fracciones: 4 } },
+      { nivel: 'tren', tecnologia: 'ruedas-dentadas', costo: { tipo: 'fijo', fracciones: 3 } },
+    ]);
+  });
+
+  it('Gremios de Oficio (velas) y Ruedas Dentadas (engranajes) son del tronco y en cadena desde Caminos de Piedra', () => {
+    const g = datos.tecnologias['gremios-de-oficio']!;
+    const rd = datos.tecnologias['ruedas-dentadas']!;
+    expect([g.capa, g.era]).toEqual(['tronco', 'velas']);
+    expect([rd.capa, rd.era]).toEqual(['tronco', 'engranajes']);
+    expect(g.requisitos).toContain('caminos-de-piedra');
+    expect(rd.requisitos).toContain('gremios-de-oficio');
+  });
+
+  it('descripciones al día (D3): tierra, piedra y tren', () => {
+    expect(datos.tecnologias['caminos-de-piedra']!.descripcion.toLowerCase()).toContain('caminos de tierra');
+    expect(datos.tecnologias['gremios-de-oficio']!.descripcion.toLowerCase()).toContain('piedra');
+    expect(datos.tecnologias['ruedas-dentadas']!.descripcion.toLowerCase()).toContain('tren');
+  });
+
+  it('el revisor detecta cada regla rota (listas malas armadas a mano)', () => {
+    const t = (nivel: string, tecnologia: string | null, tipo: string, fracciones: number) => ({ nivel, tecnologia, costo: { tipo, fracciones } });
+    const casos: [string, ReturnType<typeof t>[], string][] = [
+      ['nivel inválido', [t('tierra', null, 'terreno', 6), t('asfalto', 'gremios-de-oficio', 'terreno', 4)], 'no válido'],
+      ['repetido', [t('tierra', null, 'terreno', 6), t('tierra', 'gremios-de-oficio', 'terreno', 4)], 'repetido'],
+      ['primero con tecnología', [t('tierra', 'gremios-de-oficio', 'terreno', 6)], 'el primero'],
+      ['segundo sin tecnología', [t('tierra', null, 'terreno', 6), t('piedra', null, 'terreno', 4)], 'solo el primero'],
+      ['tecnología inexistente', [t('tierra', null, 'terreno', 6), t('piedra', 'no-existe', 'terreno', 4)], 'no existe'],
+      ['fracciones 0', [t('tierra', null, 'terreno', 0)], 'fracciones'],
+      ['fracciones no enteras', [t('tierra', null, 'terreno', 2.5)], 'fracciones'],
+      ['tipo raro', [t('tierra', null, 'volando', 6)], 'costo.tipo'],
+      ['sube de costo', [t('tierra', null, 'terreno', 6), t('piedra', 'gremios-de-oficio', 'terreno', 8)], 'más caro'],
+    ];
+    for (const [nombre, lista, texto] of casos) {
+      const f = problemasNiveles(lista, existe);
+      expect(f.some((x) => x.includes(texto)), `${nombre}: ${JSON.stringify(f)}`).toBe(true);
+    }
   });
 });

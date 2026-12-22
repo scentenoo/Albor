@@ -14,6 +14,8 @@
 // Casilla.camino, Ciudad.conectada, acción 'construir-camino', eventos de caminos
 // y conexión, DefEdificio.puerto, reglas de caminos y río; los asentamientos
 // libres se toman entrando (sin vida, sin 'sumar-asentamiento', no se atacan).
+// Etapa 4d (2026-12-21, formato sigue en 5): caminos por niveles (NivelCamino,
+// reglas.caminos.niveles, ApiCaminos.nivelCamino); movimiento en 12 fracciones por punto.
 // Explicación completa y historial en docs/contratos.md.
 //
 // Este archivo SOLO declara tipos: no tiene lógica ni imports (sin DOM ni Three).
@@ -93,6 +95,33 @@ export type RendimientoParcial = Partial<Rendimiento>;
 
 /** Las cuatro eras del MVP. Futura: 'estrellas' (era espacial). */
 export type Era = 'aldeas' | 'caminos' | 'velas' | 'engranajes';
+
+/**
+ * Etapa 4d (formato 5, sin cambio de forma). Nivel de un camino: no se guarda en el
+ * estado, se deriva de las tecnologías del dueño de la casilla (caminos.ts → nivelCamino).
+ * El orden lo da ReglasGenerales.caminos.niveles (el primero es el más bajo).
+ * Futuros posibles: 'autopista', 'maglev'… (es una unión ampliable).
+ */
+export type NivelCamino = 'tierra' | 'piedra' | 'tren';
+
+/**
+ * Costo de UN paso por camino, en fracciones de punto (12 fracciones = 1 punto de
+ * movimiento; 12 = mcm de 2, 3 y 4, así mitad, tercio y cuarto son enteros).
+ * - 'terreno': fracciones × costo de entrar al terreno (con 'movimiento-terreno' si aplica).
+ * - 'fijo': esas fracciones por paso, sin importar el terreno (el tren).
+ * (Unión discriminada por `tipo`, como Accion; ≈ dos dataclasses distintas en Python.)
+ */
+export type CostoPasoCamino =
+  | { tipo: 'terreno'; fracciones: number }
+  | { tipo: 'fijo'; fracciones: number };
+
+/** Un nivel de camino en reglas.json (ReglasGenerales.caminos.niveles). */
+export interface DefNivelCamino {
+  nivel: NivelCamino;
+  /** Tecnología que lo da. null solo en el primero (todo camino tiene al menos ese nivel). */
+  tecnologia: IdTecnologia | null;
+  costo: CostoPasoCamino;
+}
 
 /** Tamaños del MVP. Futuro: 'grande' (32×32). */
 export type TamanoMapa = 'pequeno' | 'mediano';
@@ -1159,6 +1188,13 @@ export interface ReglasGenerales {
     costoOro: number;
     /** Oro extra por turno de cada ciudad con Ciudad.conectada (se suma antes de los porcentajes). Propuesta: 1. */
     oroPorCiudadConectada: number;
+    /**
+     * Etapa 4d. Niveles de menor a mayor: [tierra (null), piedra ("gremios-de-oficio"),
+     * tren ("ruedas-dentadas")]. Costos propuestos (en 12 avos de punto): tierra terreno 6
+     * (la mitad), piedra terreno 4 (un tercio), tren fijo 3 (un cuarto: 8 pasos con 2 de
+     * movimiento). Reglas en contratos.md, "Caminos por niveles".
+     */
+    niveles: DefNivelCamino[];
   };
   /** Formato 5. Números del movimiento que no son del terreno. */
   movimiento: {
@@ -1383,4 +1419,11 @@ export interface ApiCaminos {
    * exacto en contratos.md, "Conexión con la capital". Es lo que el motor copia a Ciudad.conectada.
    */
   ciudadesConectadas(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, jugador: IdJugador): IdCiudad[];
+  /**
+   * Etapa 4d. null si la casilla no tieneCamino (o está fuera del mapa). Si no: el nivel
+   * más alto de reglas.caminos.niveles cuya tecnologia conoce Casilla.dueno (las de null
+   * siempre). Casilla sin dueño (o dueño que ya no existe) → el primer nivel ('tierra').
+   * Un tramo entre dos casillas usa el MENOR de los dos niveles (movimiento y dibujo).
+   */
+  nivelCamino(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, lugar: Lugar): NivelCamino | null;
 }

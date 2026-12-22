@@ -1,10 +1,10 @@
-// Caminos, puertos y conexión con la capital (formato 5). Cumple `ApiCaminos` de types.ts
+// Caminos, puertos, conexión con la capital (formato 5) y niveles de camino (4d). Cumple `ApiCaminos` de types.ts
 // (docs/contratos.md → "Caminos, puertos y asentamientos").
 // Funciones puras de solo lectura: el motor las usa al moverse y al recalcular Ciudad.conectada;
 // el render y la UI pueden importarlas para dibujar caminos y llenar las tarjetas.
 import { igualHex, indiceDeHex, vecinos } from './hex.ts';
 import { idsOrdenados, numeroDeId, tiene, type Datos, type Estado } from './util.ts';
-import type { ApiCaminos, Ciudad, IdCiudad, IdJugador, IdMundo, Lugar, Mundo, SoloLectura } from './types.ts';
+import type { ApiCaminos, Ciudad, IdCiudad, IdJugador, IdMundo, Lugar, Mundo, NivelCamino, SoloLectura } from './types.ts';
 
 /**
  * Por índice de casilla del mundo: true si tiene camino (Casilla.camino o centro de una ciudad de
@@ -110,6 +110,58 @@ export function ciudadesConectadas(datos: Datos, estado: Estado, jugador: IdJuga
   return alcanzadas.filter((id) => id !== capital).sort((a, b) => numeroDeId(a) - numeroDeId(b));
 }
 
+/**
+ * Etapa 4d. Posición en reglas.caminos.niveles del nivel más alto que da el jugador `d` (dueño de la
+ * casilla): el ÚLTIMO de la lista cuya tecnología es null o conocida por él. Sin dueño (null) o
+ * dueño que ya no existe → 0 (el primero, 'tierra'). Se devuelve la posición (no el nombre) porque
+ * "el menor de dos niveles" se decide comparando posiciones.
+ */
+function posicionNivelDe(datos: Datos, estado: Estado, d: IdJugador | null): number {
+  if (d === null || !tiene(estado.jugadores, d)) return 0;
+  const conocidas = estado.jugadores[d]!.tecnologiasConocidas;
+  const niveles = datos.reglas.caminos.niveles;
+  let pos = 0;
+  niveles.forEach((n, i) => {
+    if (n.tecnologia === null || conocidas.includes(n.tecnologia)) pos = i;
+  });
+  return pos;
+}
+
+/**
+ * Etapa 4d. Por índice de casilla del mundo: la posición del nivel de su camino en
+ * reglas.caminos.niveles, o null si no tiene camino. Como mapaDeCaminos, se arma una vez por
+ * búsqueda; el nivel de cada dueño se calcula una sola vez (Map ≈ dict de Python).
+ */
+export function mapaDeNiveles(datos: Datos, estado: Estado, mundo: IdMundo): (number | null)[] {
+  if (!tiene(estado.mundos, mundo)) return [];
+  const m = estado.mundos[mundo]!;
+  const camino = mapaDeCaminos(estado, mundo);
+  const porDueno = new Map<IdJugador | null, number>();
+  return m.casillas.map((cas, i) => {
+    if (!camino[i]) return null;
+    let pos = porDueno.get(cas.dueno);
+    if (pos === undefined) {
+      pos = posicionNivelDe(datos, estado, cas.dueno);
+      porDueno.set(cas.dueno, pos);
+    }
+    return pos;
+  });
+}
+
+/**
+ * Etapa 4d. Nivel del camino de una casilla (docs/contratos.md → "Nivel de una casilla"):
+ * null si no tieneCamino o está fuera del mapa; si no, el que dan las tecnologías de Casilla.dueno
+ * (manda el dueño de la casilla, no el de la unidad). Un tramo usa el menor de sus dos casillas.
+ */
+export function nivelCamino(datos: Datos, estado: Estado, lugar: Lugar): NivelCamino | null {
+  if (!tieneCamino(estado, lugar)) return null;
+  const m = estado.mundos[lugar.mundo]!;
+  const cas = m.casillas[indiceDeHex(m, lugar.hex)!]!;
+  const def = datos.reglas.caminos.niveles[posicionNivelDe(datos, estado, cas.dueno)];
+  // Con datos válidos siempre hay nivel; si la lista viniera vacía, se trata como camino de tierra.
+  return def?.nivel ?? 'tierra';
+}
+
 // Comprobación en tiempo de compilación: si una firma de arriba se aparta de ApiCaminos (types.ts),
 // tsc avisa aquí. `satisfies` revisa sin cambiar el tipo; no exporta nada nuevo.
-void ({ tieneCamino, tienePuerto, capitalDe, ciudadesConectadas } satisfies ApiCaminos);
+void ({ tieneCamino, tienePuerto, capitalDe, ciudadesConectadas, nivelCamino } satisfies ApiCaminos);

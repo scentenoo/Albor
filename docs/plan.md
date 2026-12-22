@@ -1,6 +1,6 @@
 # Plan de la versión web de Albor (MVP)
 
-Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-21 (etapa 4c agregada: caminos, puertos, asentamientos y árbol de figuras).
+Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-21 (cierre técnico de la 4c y contrato de la 4d: caminos por niveles).
 
 **Ritmo:** ~7 h por semana (1 a 1,5 h al día, 5 días). **Libres:** 24, 25 y 31 dic, 1 ene.
 **Hito:** versión web jugable el **11 abr 2027**. Si el semestre empieza antes, se estiran las
@@ -20,7 +20,8 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 | [x] | 3. Turnos y ciudades | 25 ene – 14 feb 2027 | Unidades, combate previsto, ciudades, compras, terminar turno |
 | [x] | 4. Investigación y pueblos | 15 feb – 7 mar 2027 | Árbol completo en datos, aparición, inspiración, consejero |
 | [x] | 4b. Arte | (adelantada, 21 dic) | Luz, terreno vivo, recursos, fauna, ciudades, unidades y barcos con modelos; 60 fps en mediano |
-| [ ] | 4c. Caminos, puertos y árbol de figuras | (adelantada, 22 dic – 4 ene) | Caminos con oro, puertos, asentamientos tomados al entrar, árbol radial y compra con figuras |
+| [ ] | 4c. Caminos, puertos y árbol de figuras | (adelantada, 22 dic – 4 ene) | Caminos con oro, puertos, asentamientos tomados al entrar, árbol radial y compra con figuras. **Lista, pendiente de prueba de Samir en el iPad** |
+| [ ] | 4d. Mapa vivo | (tras la 4c) | Mejoras que transforman la casilla, caminos por niveles (tierra, piedra, tren), modelos KayKit Forest y Resource Bits |
 | [ ] | 5. Rivales y victorias | 8–28 mar 2027 | IA, guerra y paz, 3 victorias, simulador CSV |
 | [ ] | 6. Pulir y crónica | 29 mar – 11 abr 2027 | Crónica con gráficas, guardado, partida completa en el iPad |
 
@@ -142,7 +143,7 @@ merge a `main` solo con el OK de Samir.
 Mediano revelado: 54 llamadas, ~86 mil triángulos. Parámetros de revisión (`?revelar`, `?vista`, `?olas`,
 `?sombras`, `?vitrina`, `?demo=ciudad`): ver `docs/contratos.md`, "Parámetros de la dirección".
 
-## Etapa 4c — Caminos, puertos y árbol de figuras (adelantada, 22 dic – 4 ene) [ ]
+## Etapa 4c — Caminos, puertos y árbol de figuras (adelantada, 22 dic – 4 ene) [ ] lista, pendiente de prueba de Samir en el iPad
 
 Pedida por Samir el 21 dic. Contrato **formato 5**: sección "Caminos, puertos y asentamientos" de
 `docs/contratos.md` y `ApiCaminos` en `types.ts`. Hasta que M, D, UI y P terminen, `npx tsc --noEmit` falla
@@ -169,28 +170,54 @@ edificios: por eso el peso bajo en la simulación. Meta: 15/15 en 60 turnos y me
 doble de lejos) y cruzar un río con y sin puente; entrar con un explorador a un asentamiento libre; con Avelí,
 comprar un puerto y luego una barca; tocar la ciencia → árbol radial (arrastrar, pellizcar, tocar).
 
-**Estado (22 dic):** hechos D, M (más el inicio de Avelí con agua en radio 1), árbol radial y optimización de
-fps (trozos del mapa, contador arrastre/reposo). En curso: UI de caminos/compras y P. Falta: A cierre, subir
-a Render (Samir dio permiso para subir) y que Samir lo pruebe en el iPad.
+**Estado (21 dic, cierre técnico):** todo hecho y publicado en `main` (db54e69): `npx tsc --noEmit` 0 errores,
+`npm test` 454/454, `npm run build` bien, cumbre 15/15. Revisión del arquitecto: `src/ui` y `src/render` solo leen el
+estado (importan `caminos.ts`, `investigacion.ts`, `hex.ts`, `rendimiento.ts` y tipos; `miniaturas.ts` usa el renderer
+del mapa y solo lee definiciones; `?demo=mitad` manda acciones legales por `enviar`; `?vitrina=caminos` cambia solo su
+copia). Contratos al día: inicio con agua (paso 6), conexión solo en el mundo de la capital, textos reales de la UI,
+parámetros `?fps=1|max`, `?demo=mitad`, `?vista=lejos`, `?vitrina=caminos`. **Falta:** que Samir lo pruebe en el
+iPad; entonces se marca [x].
+**Balance (decisión del integrador, 21 dic):** cumbre con media 44,9; Avelí 40,8 y Kauri 41,6, y 2 de 15 partidas bajo
+40 (turnos 36 y 38). **No se toca** ahora: la simulación es de un jugador solo que investiga el camino a la cumbre; se
+vuelve a medir con rivales en la etapa 5 (ya está en sus pendientes) y D ajusta entonces si se sale de 40–60.
 
 ## Etapa 4d — Mapa vivo: mejoras, caminos por niveles y modelos nuevos [ ]
 
-Pedidos de Samir del 21–22 dic, **para hacer justo después de cerrar la 4c** (tocan `mapa3d.ts`, motor y
-contrato que la 4c está usando). No olvidar:
+Pedidos de Samir del 21–22 dic, **para hacer justo después de cerrar la 4c**. Contrato: `docs/contratos.md`, "Caminos
+por niveles" (formato 5 sin cambio: no hay campo nuevo en el estado). Hasta que M y D terminen, `npx tsc --noEmit` falla
+en `src/data/index.ts` (falta `caminos.niveles`) y en `src/engine/caminos.ts` (falta `nivelCamino`): esperado.
+
+**Decidido por el integrador en piloto automático (21 dic), Samir lo revisa:**
+- Piedra con **Gremios de Oficio** (velas) y tren con **Ruedas Dentadas** (engranajes), del tronco y en cadena.
+- El nivel lo pone el **dueño de la casilla** (sus tecnologías); casilla sin dueño = tierra; un tramo usa el menor nivel
+  de sus dos casillas. Cualquier unidad usa el nivel de la casilla.
+- Movimiento en **12 avos de punto**: tierra la mitad (6 × costo del terreno), piedra un tercio (4 ×), tren **un cuarto de
+  punto fijo** sin importar el terreno: 8 casillas por turno con 2 de movimiento (la mayoría), 12 con 3, 16 con 4.
+- "Caminos de Piedra" da caminos de **tierra**: ¿cambiarle el nombre? (pendiente de Samir).
 
 | Orden | Quién | Qué |
 | --- | --- | --- |
-| 1 | A | Contrato: **caminos por niveles** (ver Decisiones): elegir la tecnología de Velas (piedra) y la de Engranajes (tren); nivel derivado de las tecnologías del dueño de la casilla (sin acción nueva ni campo nuevo si se puede); costos en medios puntos (tierra = mitad, piedra = un tercio, tren = hasta 8 casillas por turno entre casillas con vía) sin floats. Anotar también: regla del inicio con agua (paso 6 del generador, ya hecha por M), el hueco de varios mundos en la conexión, y los parámetros `?fps=1\|max`, `?demo=mitad`, `?vista=lejos` |
-| 2 | M ‖ D | M: movimiento por nivel de camino. D: descripciones de las tecnologías que suben el nivel |
-| 2 | UI | **Mejoras que transforman la casilla** (hoy solo una cerca o nada, a Samir le parece feo): granja = surcos con trigo y granero; pastizal = corral con animales y bebedero; plantación = filas de arbustos o frutales; barcas de pesca = muelle con barca, redes y boyas; aserradero = tocones, troncos apilados, cabaña con sierra y bosque más ralo; cantera = pared de roca tallada con bloques; mina = entrada con vigas, rieles y vagoneta. La flora de la casilla se reemplaza por la mejora. **Caminos por nivel:** tierra → adoquines → rieles con durmientes. **Modelos nuevos** de Samir (CC0, en `descargas/`): KayKit Forest Nature (árboles, arbustos, rocas, flores) y Resource Bits (pepitas y lingotes de hierro/oro/cobre, tela, troncos, piedra) para la flora y los 14 recursos; agregar a `scripts/arte/` y a `public/assets/LICENCIAS.md`. Todo sin pasar de ~60 mil triángulos en vista típica |
-| 3 | P | Pruebas del movimiento por nivel; simulación de cumbre; medir triángulos con mejoras en muchas casillas |
-| 4 | A | Revisión y cierre; subir a Render |
+| 1 | A | [x] Contrato de caminos por niveles (`NivelCamino`, `CostoPasoCamino`, `DefNivelCamino`, `reglas.caminos.niveles`, `ApiCaminos.nivelCamino`) y notas de cierre de la 4c |
+| 2 | D | **D1** `reglas.json`: `caminos.niveles` exacto del contrato ("Mínimo de datos desde la etapa 4d"). **D2** `src/data/index.ts`: revisar `niveles` con una función (uniones de texto; mensajes en español) en vez de `satisfies`. **D3** descripciones: Caminos de Piedra (caminos de tierra), Gremios de Oficio (calzadas de piedra, más rápidas), Ruedas Dentadas (vías de tren: hasta 8 casillas por turno) |
+| 2 | M (tras D1) | **M1** `caminos.ts`: `nivelCamino` exacta (3 pasos del contrato; satisfies `ApiCaminos`) y, si conviene, un `mapaDeNiveles(estado, mundo)` interno por índice como `mapaDeCaminos`. **M2** `acciones/mover.ts`: búsqueda en 12 avos (inicio 12 × mov., camino = costo del menor nivel del tramo, fuera de camino 12 × (c + río), `floor(/12)` al terminar); barcos igual. **M3** comentarios de `mover.ts` al día. Sin cambio en `VERSION_FORMATO` |
+| 3 | UI ‖ M | **UI1 Mejoras que transforman la casilla** (hoy solo una cerca o nada): granja = surcos con trigo y granero; pastizal = corral con animales y bebedero; plantación = filas de arbustos o frutales; barcas de pesca = muelle con barca, redes y boyas; aserradero = tocones, troncos apilados, cabaña con sierra y bosque más ralo; cantera = pared de roca tallada con bloques; mina = entrada con vigas, rieles y vagoneta. La flora de la casilla se reemplaza por la mejora. **UI2 Caminos por nivel** (tras M1): tierra = huella de tierra, piedra = adoquines, tren = rieles con durmientes; tramo con el menor nivel; puentes por nivel; tarjeta "Camino de tierra / Calzada de piedra / Vía de tren"; aviso opcional "Tus caminos ahora son de piedra". **UI3 Modelos nuevos** (CC0, en `descargas/`, .zip): KayKit Forest Nature (árboles, arbustos, rocas, flores) para la flora, y Resource Bits (pepitas y lingotes de hierro/oro/cobre, tela, troncos, piedra) para los 14 recursos; descomprimir en una carpeta nueva y vacía, hornear con `scripts/arte/`, anotar en `public/assets/LICENCIAS.md`. **Meta:** ≤ ~60 mil triángulos en vista típica, 60 fps en mediano |
+| 4 | P | **P1** `caminos.test.ts`: `nivelCamino` (sin camino → null, sin dueño → tierra, cada tecnología, cambio de dueño baja el nivel, centro de ciudad). **P2** movimiento en 12 avos: mitad/tercio/cuarto, tramo con el menor nivel, tren en montaña = pradera, lo suelto se pierde, río y puente, barcos igual; el oráculo `alcanceEsperado` de `tests/utiles/revisar.ts` pasa a 12 avos (con solo tierra, igual que la 4c). **P3** `datos.test.ts`: reglas de `niveles` del contrato. **P4** simulación de cumbre (15) y anotar en `docs/balance/`. **P5** medir triángulos y llamadas con mejoras en muchas casillas (`?demo=mitad`, `?vista=lejos`) |
+| 5 | A | Revisión de contratos y cierre; I sube a Render |
+
+**Cierra con:** `npx tsc --noEmit`, `npm test` y `npm run build` en verde; cumbre 15/15; ≤ ~60 mil triángulos en vista
+típica y 60 fps en el iPad.
+**Probar en el iPad:** `npm run dev -- --host` → con `?demo=mitad` mirar granjas, minas y muelles; investigar Gremios de
+Oficio y ver los caminos pasar a adoquines (un guerrero llega a 6 casillas); con Ruedas Dentadas, rieles y 8 casillas.
 
 **Otros pendientes sueltos (no olvidar):**
-- P (4c): revisar `eraDeJugador` — en una partida de Kauri a mitad salía "Engranajes" con pocas tecnologías.
+- `eraDeJugador` ("Engranajes" con pocas tecnologías en Kauri): P lo revisó, **cumple el contrato** (era = la más alta
+  conocida; las eras no bloquean, P4-5). Si Samir quiere que la era del aspecto pida más (p. ej. 2 tecnologías de esa
+  era), es un cambio de contrato pequeño: preguntarle al probar la 4c.
+- Comentario inexacto en `src/ui/vitrina.ts` ("No se cambia nada de la copia"): sí cambia casillas de la copia (bien
+  según contrato); UI lo corrige de paso en la 4d.
 - I: los agentes deben correr pruebas con `npm test` (nunca `npx vitest`) y no usar `python -` con stdin
   (se cuelga; el 21 dic quedó uno colgado 2 horas). Recordárselo en cada encargo.
-- Commit de cierre de las etapas 4 y 4b (`25739cd`) aún sin subir: va junto con la 4c.
+- ~~Commit de cierre de las etapas 4 y 4b sin subir~~: subido con la 4c (db54e69).
 
 ## Etapa 5 — Rivales y victorias (8–28 mar 2027) [ ]
 
@@ -258,7 +285,7 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | Niebla | **Azul pizarra oscuro** (`?niebla=1`, por defecto), elegida por Samir el 21 dic; las variantes 2 y 3 quedan solo para comparar. Bandera simple por ahora: se rediseña en la etapa 4 con los pueblos |
 | Etapa 4 (P4-1…P4-8) | Samir aceptó todas las propuestas (21 dic): inspiración por tener el recurso en territorio, permanente; recurso estratégico solo en unidades y ramas de terreno; cumbre = efecto fuerte + 50 puntos; barcos solo por agua, Avelí con canoa; eras sin bloqueo; ramas ocultas no se muestran ("Quedan N"); elegir pueblo con 3 tarjetas; doctrinas después del MVP |
 | Etapa 5 (P5-1…P5-13) | Samir aceptó todas las propuestas de `docs/propuesta-etapa5.md` (21 dic): rivales elegibles (1–2 pequeño, 2–4 mediano); dificultad sin bonos; 3 personalidades; paz/guerra/tregua 5 turnos con aviso previo; victorias Dominio, Ciencia y Puntuación; panel de progreso; turno IA < 0,5 s por rival; balance con IC de Wilson 95 % en 500 partidas por tamaño |
-| Caminos por niveles (pedido de Samir, 21 dic) | Se aplica al cerrar la 4c: los caminos suben de nivel solos al investigar (tierra con Caminos de Piedra → piedra con una tecnología de Velas → tren con una de Engranajes; arquitecto elige cuáles). Tierra: mitad de costo (como hoy); piedra: un tercio; tren: entre casillas con vía hasta 8 casillas por turno. Sin acción nueva de mejorar; el oro por conexión no cambia |
+| Caminos por niveles (pedido de Samir, 21 dic) | Se aplica al cerrar la 4c: los caminos suben de nivel solos al investigar (tierra con Caminos de Piedra → piedra con una tecnología de Velas → tren con una de Engranajes; arquitecto elige cuáles). Tierra: mitad de costo (como hoy); piedra: un tercio; tren: entre casillas con vía hasta 8 casillas por turno. Sin acción nueva de mejorar; el oro por conexión no cambia. Detalle (integrador, 21 dic): piedra = Gremios de Oficio, tren = Ruedas Dentadas, tren = un cuarto de punto fijo; ver la etapa 4d |
 | Tocar una unidad propia | **Un toque solo la selecciona** y marca sus movimientos; el **segundo toque** abre la tarjeta (pedido de Samir, 21 dic: la tarjeta tapaba casillas vecinas) |
 | Fauna de Quaternius | Modelos bajo **QAL v1.0** aceptados por Samir (21 dic), además de los CC0 (KayKit, Quaternius) |
 | Caminos (etapa 4c) | Samir (21 dic): se **compran con oro** con Caminos de Piedra, en casilla de tierra propia, **5 de oro** fijo, instantáneo, sin gastar compra; la ciudad cuenta como camino. Dan: moverse por camino cuesta **la mitad** (medios puntos, el medio suelto se pierde al terminar el movimiento), **+1 de oro** a cada ciudad unida a la capital (BFS por casillas propias con camino + salto entre puertos, sin exigir la misma agua) y **puente** (anula el +1 de cruzar río, regla nueva para que el puente valga) |

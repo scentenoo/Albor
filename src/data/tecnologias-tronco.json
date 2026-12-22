@@ -28,7 +28,7 @@
     "id": "caminos-de-piedra", "nombre": "Caminos de Piedra", "era": "caminos", "capa": "tronco",
     "costo": 25, "requisitos": ["surcos-y-semillas"],
     "desbloquea": { "edificios": ["mercado"] },
-    "descripcion": "Senderos empedrados que unen aldeas. Permite construir caminos con oro en tu territorio: por ellos se anda el doble de rápido, cruzan los ríos como puentes y cada ciudad unida a la capital da +1 de oro. Abre el mercado."
+    "descripcion": "Senderos de tierra apisonada que unen aldeas. Permite construir caminos de tierra con oro en tu territorio: por ellos se anda el doble de rápido, cruzan los ríos como puentes y cada ciudad unida a la capital da +1 de oro. Con Gremios de Oficio se vuelven calzadas de piedra. Abre el mercado."
   },
   "cuerdas-anudadas": {
     "id": "cuerdas-anudadas", "nombre": "Cuerdas Anudadas", "era": "caminos", "capa": "tronco",
@@ -62,7 +62,7 @@
     "id": "gremios-de-oficio", "nombre": "Gremios de Oficio", "era": "velas", "capa": "tronco",
     "costo": 60, "requisitos": ["caminos-de-piedra", "leyes-grabadas"],
     "desbloquea": { "efectos": [{ "tipo": "descuento-compra", "que": "edificio", "porcentaje": 10 }] },
-    "descripcion": "Albañiles, tejedores y herreros se organizan y comparten oficio: los edificios cuestan 10 % menos."
+    "descripcion": "Albañiles, tejedores y herreros se organizan y comparten oficio: los edificios cuestan 10 % menos. Los canteros empiedran tus caminos: las calzadas de piedra se recorren tres veces más rápido que el campo abierto."
   },
   "mapas-del-cielo": {
     "id": "mapas-del-cielo", "nombre": "Mapas del Cielo", "era": "velas", "capa": "tronco",
@@ -81,7 +81,7 @@
     "id": "ruedas-dentadas", "nombre": "Ruedas Dentadas", "era": "engranajes", "capa": "tronco",
     "costo": 80, "requisitos": ["gremios-de-oficio"],
     "desbloquea": { "efectos": [{ "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 10 }] },
-    "descripcion": "Molinos y telares que giran con dientes de madera y hierro: +10 % de oro."
+    "descripcion": "Molinos y telares que giran con dientes de madera y hierro: +10 % de oro. Tus calzadas se vuelven vías de tren: cada paso cuesta un cuarto de punto sin importar el terreno (hasta 8 casillas por turno con 2 de movimiento)."
   },
   "letras-de-molde": {
     "id": "letras-de-molde", "nombre": "Letras de Molde", "era": "engranajes", "capa": "tronco",

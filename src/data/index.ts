@@ -25,7 +25,9 @@ import type {
   ClaseUnidad,
   Clima,
   CondicionAparicion,
+  CostoPasoCamino,
   DatosJuego,
+  DefNivelCamino,
   DefEdificio,
   DefEra,
   DefEspecializacion,
@@ -43,6 +45,7 @@ import type {
   IdTecnologia,
   IdTerreno,
   IdTipoUnidad,
+  NivelCamino,
   ReglasGenerales,
   ReglasPorTamano,
   Rendimiento,
@@ -70,6 +73,8 @@ const ESPECIALIZACIONES: readonly Especializacion[] = ['forja', 'academia'];
 const VIAS: readonly ViaVictoria[] = ['dominio', 'ciencia', 'puntuacion', 'economia', 'cultura', 'diplomacia'];
 const CLAVES_RENDIMIENTO: readonly (keyof Rendimiento)[] = ['comida', 'oro', 'ciencia', 'cultura'];
 const QUE_COMPRA: readonly ('unidad' | 'edificio' | 'mejora')[] = ['unidad', 'edificio', 'mejora'];
+const NIVELES_CAMINO: readonly NivelCamino[] = ['tierra', 'piedra', 'tren'];
+const TIPOS_COSTO_CAMINO: readonly CostoPasoCamino['tipo'][] = ['terreno', 'fijo'];
 
 /** Devuelve `valor` con el tipo de la lista si está en ella; si no, Error con `donde`. */
 function elegirDeLista<T extends string>(lista: readonly T[], valor: string, donde: string): T {
@@ -341,10 +346,54 @@ function comprobarPueblo(p: PuebloJson): DefPueblo {
   };
 }
 
+/** Forma de un nivel de camino tal como sale del JSON (textos sueltos en vez de uniones). */
+type NivelCaminoJson = { nivel: string; tecnologia: string | null; costo: { tipo: string; fracciones: number } };
+
+/**
+ * Revisa reglas.caminos.niveles (contratos.md, "Caminos por niveles"): niveles válidos y sin
+ * repetir; solo el primero sin tecnología; fracciones enteras ≥ 1; y cada nivel no más caro que
+ * el anterior en pradera (c = 1). Que la tecnología exista se revisa al final, con el árbol armado.
+ */
+function comprobarNivelesCamino(json: NivelCaminoJson[]): DefNivelCamino[] {
+  if (json.length === 0) throw new Error('Dato inválido en reglas.caminos.niveles: la lista está vacía.');
+  const vistos = new Set<string>();
+  let costoAnterior = Infinity;
+  return json.map((n, i) => {
+    const donde = `reglas.caminos.niveles[${i}]`;
+    const nivel = elegirDeLista(NIVELES_CAMINO, n.nivel, `${donde}.nivel`);
+    if (vistos.has(nivel)) throw new Error(`Dato inválido en ${donde}.nivel: "${nivel}" está repetido.`);
+    vistos.add(nivel);
+    if (i === 0 && n.tecnologia !== null) {
+      throw new Error(`Dato inválido en ${donde}.tecnologia: el primer nivel no lleva tecnología (null).`);
+    }
+    if (i > 0 && n.tecnologia === null) {
+      throw new Error(`Dato inválido en ${donde}.tecnologia: solo el primer nivel puede ir sin tecnología.`);
+    }
+    const tipo = elegirDeLista(TIPOS_COSTO_CAMINO, n.costo.tipo, `${donde}.costo.tipo`);
+    const fracciones = numero(n.costo.fracciones, `${donde}.costo.fracciones`);
+    if (!Number.isInteger(fracciones) || fracciones < 1) {
+      throw new Error(`Dato inválido en ${donde}.costo.fracciones: ${fracciones} debe ser un entero ≥ 1.`);
+    }
+    // Con c = 1 (pradera) los dos tipos cuestan lo mismo: `fracciones`.
+    if (fracciones > costoAnterior) {
+      throw new Error(`Dato inválido en ${donde}.costo.fracciones: ${fracciones} es más caro que el nivel anterior (${costoAnterior}).`);
+    }
+    costoAnterior = fracciones;
+    // Se arma cada rama de la unión por separado para que TypeScript sepa cuál es.
+    const costo: CostoPasoCamino = tipo === 'terreno' ? { tipo: 'terreno', fracciones } : { tipo: 'fijo', fracciones };
+    return { nivel, tecnologia: n.tecnologia, costo };
+  });
+}
+
 // Estos JSON no tienen uniones de texto: `satisfies` revisa que calcen con el tipo sin cambiarlo
-// (si falta o sobra un campo, tsc avisa aquí mismo).
+// (si falta o sobra un campo, tsc avisa aquí mismo). En reglas, `caminos.niveles` sí tiene
+// uniones: se separa, se revisa con su función y se vuelve a juntar.
 const mejoras = mejorasJson satisfies Record<string, DefMejora>;
-const reglas = reglasJson.reglas satisfies ReglasGenerales;
+const { caminos: caminosJson, ...restoReglas } = reglasJson.reglas;
+const reglas = {
+  ...restoReglas,
+  caminos: { ...caminosJson, niveles: comprobarNivelesCamino(caminosJson.niveles) },
+} satisfies ReglasGenerales;
 const reglasPorTamano = reglasJson.reglasPorTamano satisfies Record<TamanoMapa, ReglasPorTamano>;
 const plantilla = comprobarPueblo(plantillaPueblo);
 
@@ -396,3 +445,10 @@ export const datos: DatosJuego = {
   reglas,
   reglasPorTamano,
 };
+
+// Cada nivel de camino con tecnología debe apuntar a una que exista (ya con todo el árbol armado).
+for (const [i, n] of datos.reglas.caminos.niveles.entries()) {
+  if (n.tecnologia !== null && !Object.hasOwn(datos.tecnologias, n.tecnologia)) {
+    throw new Error(`Dato inválido en reglas.caminos.niveles[${i}].tecnologia: "${n.tecnologia}" no existe.`);
+  }
+}

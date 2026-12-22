@@ -32,7 +32,16 @@
       "experienciaDefender": 3,
       "fraccionVidaTrasCaptura": 0.5
     },
-    "caminos": { "tecnologia": "caminos-de-piedra", "costoOro": 5, "oroPorCiudadConectada": 1 },
+    "caminos": {
+      "tecnologia": "caminos-de-piedra",
+      "costoOro": 5,
+      "oroPorCiudadConectada": 1,
+      "niveles": [
+        { "nivel": "tierra", "tecnologia": null, "costo": { "tipo": "terreno", "fracciones": 6 } },
+        { "nivel": "piedra", "tecnologia": "gremios-de-oficio", "costo": { "tipo": "terreno", "fracciones": 4 } },
+        { "nivel": "tren", "tecnologia": "ruedas-dentadas", "costo": { "tipo": "fijo", "fracciones": 3 } }
+      ]
+    },
     "movimiento": { "extraRio": 1 },
     "horizonte": { "tecnologiaRequerida": "mecanica-celeste", "costoOroPorEtapa": [300, 400, 500] },
     "puntos": {

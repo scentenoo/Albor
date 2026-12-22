@@ -4,14 +4,16 @@ import './ui/estilos.css';
 import { varianteNiebla } from './render/aspecto.ts';
 import { crearEscena } from './render/escena.ts';
 import { crearMapa } from './render/mapa3d.ts';
-import { crearPantallaElegirPueblo } from './ui/elegirPueblo.ts';
 import { crearContadorFps } from './ui/fps.ts';
 import { escucharGestos } from './ui/gestos.ts';
 import { crearJuego } from './ui/juego.ts';
-import { jugarHastaMitad } from './ui/demoMitad.ts';
-import { armarVitrina, vitrinaDeUrl } from './ui/vitrina.ts';
 import { enviar, motor, nuevaPartida, partidaActual, puebloDeUrl } from './ui/partida.ts';
 import type { IdPueblo } from './engine/types.ts';
+import type { PantallaElegirPueblo } from './ui/elegirPueblo.ts';
+
+// Lo que no hace falta para el primer dibujo va en archivos aparte (import dinámico): la pantalla de
+// elegir pueblo (solo sin ?pueblo=), la vitrina de arte (?vitrina=) y el demo (?demo=mitad). Así el
+// JS principal pesa menos en el iPad.
 
 function iniciar(): void {
   // querySelector<T>: le dice a TypeScript qué tipo de elemento esperamos (puede ser null).
@@ -20,32 +22,41 @@ function iniciar(): void {
   if (canvas === null || capa === null) throw new Error('Faltan #mapa o #capa en index.html');
 
   const params = new URLSearchParams(window.location.search);
-  const elegir = crearPantallaElegirPueblo(capa, motor.datos);
+  let elegir: PantallaElegirPueblo | null = null;
   /** Muestra las 3 tarjetas y llama a `alElegir` con el pueblo tocado (también para "Nueva partida"). */
-  const pedirPueblo = (alElegir: (pueblo: IdPueblo) => void): void => elegir.mostrar(alElegir);
+  const pedirPueblo = (alElegir: (pueblo: IdPueblo) => void): void => {
+    if (elegir !== null) {
+      elegir.mostrar(alElegir);
+      return;
+    }
+    import('./ui/elegirPueblo.ts')
+      .then((m) => {
+        elegir ??= m.crearPantallaElegirPueblo(capa, motor.datos);
+        elegir.mostrar(alElegir);
+      })
+      .catch(mostrarError);
+  };
 
   const desdeUrl = puebloDeUrl(params);
   // try/catch también dentro del toque: un error al abrir el mapa se ve en pantalla.
   const arrancarSeguro = (pueblo: IdPueblo): void => {
-    try {
-      arrancar(canvas, capa, params, pueblo, pedirPueblo);
-    } catch (error) {
+    arrancar(canvas, capa, params, pueblo, pedirPueblo).catch((error: unknown) => {
       mostrarError(error);
-      throw error;
-    }
+      console.error(error);
+    });
   };
   if (desdeUrl !== null) arrancarSeguro(desdeUrl);
   else pedirPueblo(arrancarSeguro);
 }
 
 /** Crea la partida con ese pueblo y arma mapa, UI y gestos (una sola vez por carga de página). */
-function arrancar(
+async function arrancar(
   canvas: HTMLCanvasElement,
   capa: HTMLElement,
   params: URLSearchParams,
   pueblo: IdPueblo,
   pedirPueblo: (alElegir: (pueblo: IdPueblo) => void) => void,
-): void {
+): Promise<void> {
   // ?fps=1: contador con el dibujo normal del juego (arrastre y reposo por separado, ver ui/fps.ts).
   // ?fps=max: además dibuja todos los cuadros aunque nada cambie (mide cuánto aguanta el iPad).
   const medirFps = params.get('fps') === '1' || params.get('fps') === 'max';
@@ -56,10 +67,12 @@ function arrancar(
   // Es una acción normal mandada al motor, igual que tocar "Fundar".
   if (params.get('demo') === 'ciudad') fundarConColono();
   // ?demo=mitad: juega sola ~24 turnos con acciones legales (mitad de partida, para medir fps).
-  if (params.get('demo') === 'mitad') jugarHastaMitad();
-  // ?vitrina=unidades|base|barcos|ciudad: copia de muestra SOLO para mirar el arte (no se juega).
-  const vitrina = vitrinaDeUrl(params);
-  const estado = vitrina !== null ? armarVitrina(partidaActual(), motor.datos, vitrina) : partidaActual();
+  if (params.get('demo') === 'mitad') (await import('./ui/demoMitad.ts')).jugarHastaMitad();
+  // ?vitrina=unidades|base|barcos|ciudad|caminos|niveles|mejoras: copia de muestra SOLO para mirar el
+  // arte (no se juega).
+  const modVitrina = params.has('vitrina') ? await import('./ui/vitrina.ts') : null;
+  const vitrina = modVitrina?.vitrinaDeUrl(params) ?? null;
+  const estado = modVitrina !== null && vitrina !== null ? modVitrina.armarVitrina(partidaActual(), motor.datos, vitrina) : partidaActual();
 
   // Parámetros para comparar en el iPad: ?dpr=1|1.5|2 fija el pixel ratio, ?aa=1|0 el suavizado,
   // ?niebla=1|2|3 el estilo de la niebla.

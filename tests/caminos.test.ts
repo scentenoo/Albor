@@ -6,6 +6,9 @@
 // - conexión con la capital (BFS + salto entre puertos), +1 de oro antes de los porcentajes;
 // - puerto (agua en el territorio) y barcos (solo con puerto, salvo la canoa inicial de Avelí);
 // - accionesValidas ⇔ aplicarAccion con construir-camino, y partidas al azar contra los oráculos.
+// Etapa 4d ("Caminos por niveles"): nivelCamino (dueño de la casilla, sin dueño → tierra), movimiento en
+// 12 avos (tierra 6 × c, piedra 4 × c, tren 3 fijo; el tramo usa el menor nivel; lo suelto se pierde) y
+// partidas al azar con Gremios de Oficio y Ruedas Dentadas dados a mano. El oráculo está en utiles/revisar.ts.
 import { describe, expect, it } from 'vitest';
 import * as caminos from '../src/engine/caminos.ts';
 import { hexDeIndice, hexesEnRadio, indiceDeHex, vecinos } from '../src/engine/hex.ts';
@@ -31,7 +34,7 @@ import {
   tableroLimpio,
   terminar,
 } from './utiles/partidas.ts';
-import { alcanceEsperado, conectadasEsperadas, problemasInvariantes } from './utiles/revisar.ts';
+import { alcanceEsperado, conectadasEsperadas, nivelEsperadoEn, nivelesEsperados, problemasInvariantes } from './utiles/revisar.ts';
 
 // tsc revisa que caminos.ts exporte lo de ApiCaminos con esas firmas (puede exportar más).
 const api: ApiCaminos = caminos;
@@ -713,5 +716,344 @@ describe('accionesValidas ⇔ aplicarAccion con construir-camino', () => {
     expect(TOTAL.conectadas).toBeGreaterThan(0);
     expect(TOTAL.puertos).toBeGreaterThan(0);
     expect(TOTAL.tomados).toBeGreaterThan(0);
+  });
+});
+
+// =============================================================================
+// Etapa 4d: caminos por niveles (docs/contratos.md → "Caminos por niveles")
+// =============================================================================
+const GREMIOS = 'gremios-de-oficio'; // da 'piedra'
+const RUEDAS = 'ruedas-dentadas'; // da 'tren'
+/** Le da tecnologías a cualquier jugador (sin investigarlas), sin repetir. */
+const darTec = (e: EstadoJuego, jugador: string, ...tecs: string[]) => {
+  const l = e.jugadores[jugador]!.tecnologiasConocidas;
+  for (const t of tecs) if (!l.includes(t)) l.push(t);
+};
+
+describe('nivelCamino (P1)', () => {
+  /** j0 con ciudad c1 en (3, 3); casilla P = (8, 8) con camino y de j0. */
+  function base() {
+    const e = tableroLimpio({ jugadores: 2, guerra: false });
+    ponerCiudad(e, 'c1', 'j0', hexCF(e, 3, 3));
+    ponerCiudad(e, 'c2', 'j1', hexCF(e, 12, 12));
+    const P = hexCF(e, 8, 8);
+    casilla(e, P).camino = true;
+    adueñar(e, P, 'j0', 'c1');
+    return { e, P };
+  }
+  const nivel = (e: SoloLectura<EstadoJuego>, h: Hex, mundo = 'origen') => api.nivelCamino(datos, e, { mundo, hex: h });
+
+  it('sin camino → null; fuera del mapa o en otro mundo → null', () => {
+    const { e, P } = base();
+    expect(nivel(e, hexCF(e, 9, 8))).toBeNull(); // pradera sin camino (aunque sea de alguien)
+    adueñar(e, hexCF(e, 9, 8), 'j0', 'c1');
+    darTec(e, 'j0', GREMIOS, RUEDAS);
+    expect(nivel(e, hexCF(e, 9, 8))).toBeNull();
+    expect(nivel(e, { q: 99, r: 0 })).toBeNull();
+    expect(nivel(e, P, 'luna')).toBeNull();
+  });
+
+  it('sin dueño → tierra, aunque los jugadores sepan Ruedas Dentadas', () => {
+    const { e } = base();
+    darTec(e, 'j0', GREMIOS, RUEDAS);
+    darTec(e, 'j1', GREMIOS, RUEDAS);
+    const S = hexCF(e, 6, 10);
+    casilla(e, S).camino = true;
+    expect(nivel(e, S)).toBe('tierra');
+  });
+
+  it('dueño que no está en `jugadores` → tierra (paso 2 del contrato)', () => {
+    const { e, P } = base();
+    casilla(e, P).dueno = 'j7';
+    expect(nivel(e, P)).toBe('tierra');
+  });
+
+  it('cada tecnología: nada → tierra; Gremios → piedra; Gremios + Ruedas → tren; solo Ruedas (a mano) → tren (el ÚLTIMO que conoce)', () => {
+    const { e, P } = base();
+    expect(nivel(e, P)).toBe('tierra');
+    const g = copia(e);
+    darTec(g, 'j0', GREMIOS);
+    expect(nivel(g, P)).toBe('piedra');
+    const t = copia(g);
+    darTec(t, 'j0', RUEDAS);
+    expect(nivel(t, P)).toBe('tren');
+    const soloRuedas = copia(e);
+    darTec(soloRuedas, 'j0', RUEDAS);
+    expect(nivel(soloRuedas, P)).toBe('tren');
+    // Caminos de Piedra (la que permite construir) no sube el nivel: sigue en tierra.
+    const cp = copia(e);
+    darTec(cp, 'j0', TEC);
+    expect(nivel(cp, P)).toBe('tierra');
+  });
+
+  it('manda el dueño de la casilla: las tecnologías del otro jugador no cuentan', () => {
+    const { e, P } = base();
+    darTec(e, 'j1', GREMIOS, RUEDAS);
+    expect(nivel(e, P)).toBe('tierra');
+  });
+
+  it('centro de ciudad = camino con el nivel del dueño de la ciudad (propia y ajena)', () => {
+    const { e } = base();
+    expect(nivel(e, hexCF(e, 3, 3))).toBe('tierra');
+    darTec(e, 'j0', GREMIOS);
+    darTec(e, 'j1', GREMIOS, RUEDAS);
+    expect(nivel(e, hexCF(e, 3, 3))).toBe('piedra');
+    expect(nivel(e, hexCF(e, 12, 12))).toBe('tren');
+  });
+
+  it('cambia al cambiar de dueño (puede bajar) y queda en tierra si se queda sin dueño; el camino no se borra', () => {
+    const { e, P } = base();
+    darTec(e, 'j0', GREMIOS, RUEDAS);
+    darTec(e, 'j1', GREMIOS);
+    expect(nivel(e, P)).toBe('tren');
+    adueñar(e, P, 'j1', 'c2');
+    expect(nivel(e, P)).toBe('piedra');
+    Object.assign(casilla(e, P), { dueno: null, ciudadDuena: null });
+    expect(nivel(e, P)).toBe('tierra');
+    expect(casilla(e, P).camino).toBe(true);
+  });
+
+  it('el motor y el oráculo (nivelEsperadoEn) coinciden en todas las casillas de un tablero mezclado', () => {
+    const { e } = base();
+    darTec(e, 'j0', GREMIOS, RUEDAS);
+    darTec(e, 'j1', GREMIOS);
+    const m = e.mundos['origen']!;
+    m.casillas.forEach((c, i) => {
+      if (i % 3 === 0) c.camino = true;
+      if (i % 5 === 0) Object.assign(c, { dueno: 'j0', ciudadDuena: 'c1' });
+      else if (i % 7 === 0) Object.assign(c, { dueno: 'j1', ciudadDuena: 'c2' });
+    });
+    const fallas = m.casillas.flatMap((c, i) => (nivel(e, c.hex) === nivelEsperadoEn(e, c.hex) ? [] : [`casilla ${i}: ${nivel(e, c.hex)} ≠ ${nivelEsperadoEn(e, c.hex)}`]));
+    expect(fallas).toEqual([]);
+    // Hubo de los tres niveles y casillas sin camino (si no, no se probó nada).
+    expect(new Set(m.casillas.map((c) => nivelEsperadoEn(e, c.hex)))).toEqual(new Set([null, 'tierra', 'piedra', 'tren']));
+  });
+});
+
+describe('movimiento por niveles en 12 avos (P2)', () => {
+  /**
+   * Fila 8 con camino de la columna 1 a la 14, toda de `dueno` (j0 por defecto; ciudad c1 en (3, 3)).
+   * `tecs` = tecnologías del dueño. Guerrero de j0 en la columna `desde`.
+   */
+  function via(op: { tecs?: string[]; terreno?: string; dueno?: 'j0' | 'j1' | null; desde?: number; tipo?: string } = {}) {
+    const e = tableroLimpio({ jugadores: 2, guerra: false });
+    ponerCiudad(e, 'c1', 'j0', hexCF(e, 3, 3));
+    ponerCiudad(e, 'c2', 'j1', hexCF(e, 12, 12));
+    const dueno = op.dueno === undefined ? 'j0' : op.dueno;
+    for (let col = 1; col <= 14; col++) {
+      const h = hexCF(e, col, 8);
+      if (op.terreno !== undefined) pintar(e, h, op.terreno);
+      casilla(e, h).camino = true;
+      if (dueno !== null) adueñar(e, h, dueno, dueno === 'j0' ? 'c1' : 'c2');
+    }
+    if (dueno !== null) darTec(e, dueno, ...(op.tecs ?? []));
+    else darTec(e, 'j0', ...(op.tecs ?? []));
+    ponerUnidad(e, 'u1', op.tipo ?? 'guerrero', 'j0', hexCF(e, op.desde ?? 3, 8));
+    return e;
+  }
+  /** Cuántas casillas avanza por la fila: la columna más lejana listada en la fila 8, menos la de inicio. */
+  function alcanceEnFila(e: SoloLectura<EstadoJuego>, desde = 3): number {
+    const m = e.mundos['origen']!;
+    const listados = motor.accionesValidas(e, 'j0').flatMap((a) => (a.tipo === 'mover-unidad' && a.unidad === 'u1' ? [indiceDeHex(m, a.destino)!] : []));
+    // Los destinos listados son los del oráculo en 12 avos (escrito aparte).
+    expect(listados).toEqual(alcanceEsperado(e, e.unidades['u1']!).destinos);
+    let lejos = 0;
+    for (let col = desde + 1; col <= 14; col++) if (listados.includes(indiceDeHex(m, hexCF(e, col, 8))!)) lejos = col - desde;
+    return lejos;
+  }
+
+  it('pradera, guerrero (2): tierra 4, piedra 6, tren 8 casillas; la siguiente se rechaza', () => {
+    const casos: [string[], number][] = [[[], 4], [[GREMIOS], 6], [[GREMIOS, RUEDAS], 8]];
+    for (const [tecs, esperado] of casos) {
+      const e = via({ tecs });
+      expect(alcanceEnFila(e), tecs.join('+') || 'tierra').toBe(esperado);
+      const { estado } = mover(e, 'u1', hexCF(e, 3 + esperado, 8));
+      expect(estado.unidades['u1']!.movimientosRestantes).toBe(0);
+      expect(rechazo(e, { tipo: 'mover-unidad', jugador: 'j0', unidad: 'u1', destino: hexCF(e, 4 + esperado, 8) })).not.toBeNull();
+    }
+  });
+
+  it('montaña con camino: tierra 2, piedra 2, tren 8 (el tren no mira el terreno)', () => {
+    const casos: [string[], number][] = [[[], 2], [[GREMIOS], 2], [[GREMIOS, RUEDAS], 8]];
+    for (const [tecs, esperado] of casos) expect(alcanceEnFila(via({ tecs, terreno: 'montana' })), tecs.join('+') || 'tierra').toBe(esperado);
+  });
+
+  it('colinas con piedra (c = 2): 8 fracciones por paso → 3 casillas (ejemplo del contrato)', () => {
+    expect(alcanceEnFila(via({ tecs: [GREMIOS], terreno: 'colinas' }))).toBe(3);
+  });
+
+  it('explorador (3) por tren: 12 casillas (36 fracciones / 3)', () => {
+    expect(datos.unidades['explorador']!.movimiento).toBe(3);
+    expect(alcanceEnFila(via({ tecs: [GREMIOS, RUEDAS], tipo: 'explorador', desde: 1 }), 1)).toBe(12);
+  });
+
+  it('tramo con niveles distintos usa el MENOR: una casilla de tierra en medio de la vía corta el tren', () => {
+    // j0 con tren; la columna 6 es de j1 (sin tecnologías) → tramos 5→6 y 6→7 cuestan 6 (tierra).
+    // 3+3+6+6 = 18 → quedan 6 → dos pasos de tren más (3+3) → llega a la columna 9 (6 casillas), no a la 11.
+    const e = via({ tecs: [GREMIOS, RUEDAS] });
+    adueñar(e, hexCF(e, 6, 8), 'j1', 'c2');
+    expect(nivelEsperadoEn(e, hexCF(e, 6, 8))).toBe('tierra');
+    expect(alcanceEnFila(e)).toBe(6);
+    // Con piedra en j1: tramos 5→6 y 6→7 cuestan 4 → 3+3+4+4 = 14, quedan 10 → 3 pasos de tren (9) dejan 1,
+    // y con 1 > 0 aún se da un paso más (P-15) → 4 + 3 + 1 = 8 casillas (igual que sin cortar, pero por poco).
+    const p = copia(e);
+    darTec(p, 'j1', GREMIOS);
+    expect(alcanceEnFila(p)).toBe(8);
+    expect(alcanceEsperado(p, p.unidades['u1']!).restante[indiceDeHex(p.mundos['origen']!, hexCF(p, 10, 8))!]).toBe(1);
+    const sinCorte = via({ tecs: [GREMIOS, RUEDAS] }); // sin el corte, en la columna 10 quedan 24 − 7 × 3 = 3
+    expect(alcanceEsperado(sinCorte, sinCorte.unidades['u1']!).restante[indiceDeHex(sinCorte.mundos['origen']!, hexCF(sinCorte, 10, 8))!]).toBe(3);
+  });
+
+  it('manda el dueño de la casilla, no el de la unidad: un guerrero de j0 sin tecnologías vuela por la vía de j1', () => {
+    const e = via({ tecs: [GREMIOS, RUEDAS], dueno: 'j1' });
+    expect(e.jugadores['j0']!.tecnologiasConocidas).not.toContain(RUEDAS);
+    expect(alcanceEnFila(e)).toBe(8);
+    // Y al revés: j0 sabe Ruedas, pero la vía sin dueño es de tierra.
+    expect(alcanceEnFila(via({ tecs: [GREMIOS, RUEDAS], dueno: null }))).toBe(4);
+  });
+
+  it('río: por camino sin extra (es puente) en piedra y tren; fuera del camino sigue el +1', () => {
+    for (const [tecs, esperado] of [[[GREMIOS], 6], [[GREMIOS, RUEDAS], 8]] as const) {
+      const e = via({ tecs: [...tecs] });
+      for (let col = 4; col <= 14; col += 2) casilla(e, hexCF(e, col, 8)).rio = true; // ríos alternados (se entra desde fuera)
+      expect(alcanceEnFila(e), tecs.join('+')).toBe(esperado);
+    }
+    // Salir de la vía a una pradera con río (sin camino): 12 × (1 + 1) = 24 = todo el turno.
+    const e = via({ tecs: [GREMIOS, RUEDAS] });
+    const fuera = hexCF(e, 3, 9);
+    casilla(e, fuera).rio = true;
+    expect(casilla(e, fuera).camino).toBe(false);
+    expect(mover(e, 'u1', fuera).estado.unidades['u1']!.movimientosRestantes).toBe(0);
+  });
+
+  it('lo suelto se pierde: tren 1 paso (24 − 3 = 21 → 1 punto) y luego solo 4 más; piedra 1 paso → 1', () => {
+    const e = via({ tecs: [GREMIOS, RUEDAS] });
+    const uno = mover(e, 'u1', hexCF(e, 4, 8)).estado;
+    expect(uno.unidades['u1']!.movimientosRestantes).toBe(1);
+    expect(alcanceEnFila(uno, 4)).toBe(4); // 12 fracciones / 3, no los 7 que quedarían con 21
+    const p = via({ tecs: [GREMIOS] });
+    expect(mover(p, 'u1', hexCF(p, 4, 8)).estado.unidades['u1']!.movimientosRestantes).toBe(1); // 20 → 1
+    // Ejemplo del contrato: tren y luego salir del camino a pradera: 21 − 12 = 9 → 0 al terminar ahí.
+    const fuera = hexCF(e, 4, 9);
+    expect(casilla(e, fuera).camino).toBe(false);
+    const r = mover(e, 'u1', fuera);
+    expect(r.estado.unidades['u1']!.movimientosRestantes).toBe(0);
+    expect(alcanceEsperado(e, e.unidades['u1']!).restante[indiceDeHex(e.mundos['origen']!, fuera)!]).toBeLessThan(12);
+  });
+
+  it('el camino del evento unidad-movida sigue la vía y coincide con el oráculo', () => {
+    const e = via({ tecs: [GREMIOS, RUEDAS] });
+    const destino = hexCF(e, 11, 8);
+    const { eventos } = mover(e, 'u1', destino);
+    const esp = alcanceEsperado(e, e.unidades['u1']!);
+    expect(eventosDe(eventos, 'unidad-movida')[0]!.camino).toEqual(esp.camino(indiceDeHex(e.mundos['origen']!, destino)!));
+    expect(eventosDe(eventos, 'unidad-movida')[0]!.camino).toEqual([4, 5, 6, 7, 8, 9, 10, 11].map((c) => hexCF(e, c, 8)));
+  });
+
+  it('barcos igual que antes (12 × c): con Ruedas Dentadas y vías en la orilla, una barca avanza su movimiento', () => {
+    const e = tableroLimpio({ jugadores: 1 });
+    ponerCiudad(e, 'c1', 'j0', hexCF(e, 3, 3));
+    for (let col = 1; col <= 14; col++) {
+      pintar(e, hexCF(e, col, 8), 'costa');
+      const orilla = hexCF(e, col, 7);
+      casilla(e, orilla).camino = true;
+      adueñar(e, orilla, 'j0', 'c1');
+    }
+    darTec(e, 'j0', GREMIOS, RUEDAS);
+    ponerUnidad(e, 'u1', 'barca', 'j0', hexCF(e, 3, 8));
+    const mov = datos.unidades['barca']!.movimiento;
+    const m = e.mundos['origen']!;
+    const listados = motor.accionesValidas(e, 'j0').flatMap((a) => (a.tipo === 'mover-unidad' && a.unidad === 'u1' ? [indiceDeHex(m, a.destino)!] : []));
+    expect(listados).toEqual(alcanceEsperado(e, e.unidades['u1']!).destinos);
+    expect(listados).toContain(indiceDeHex(m, hexCF(e, 3 + mov, 8))!);
+    expect(listados).not.toContain(indiceDeHex(m, hexCF(e, 4 + mov, 8))!);
+    expect(listados.every((i) => datos.terrenos[m.casillas[i]!.terreno]!.esAgua)).toBe(true);
+  });
+
+  it('equivalencia con la 4c: con solo tierra, las fracciones restantes = 6 × los medios puntos', () => {
+    // Medios de la 4c a mano para la fila de pradera: inicio 4; cada paso por camino 1 medio.
+    const e = via();
+    const esp = alcanceEsperado(e, e.unidades['u1']!);
+    const m = e.mundos['origen']!;
+    for (let k = 0; k <= 4; k++) expect(esp.restante[indiceDeHex(m, hexCF(e, 3 + k, 8))!], `paso ${k}`).toBe(6 * (4 - k));
+  });
+});
+
+describe('partidas al azar con piedra y tren dados a mano (P2)', () => {
+  const VISTO = { movimientos: 0, tramosPiedra: 0, tramosTren: 0, cambiosNivel: 0 };
+  const PESOS: Record<string, number> = { 'construir-camino': 2, 'comprar-edificio': 2, 'fundar-ciudad': 6, 'mover-unidad': 3 };
+  const politica: Politica = (_e, validas, azar, enEsteTurno) => {
+    const otras = validas.filter((a) => a.tipo !== 'terminar-turno');
+    if (otras.length === 0 || enEsteTurno >= 25 || azar() < 0.1) return validas[validas.length - 1]!;
+    const total = otras.reduce((s, a) => s + (PESOS[a.tipo] ?? 1), 0);
+    let x = azar() * total;
+    for (const a of otras) {
+      x -= PESOS[a.tipo] ?? 1;
+      if (x < 0) return a;
+    }
+    return elegirPonderada(otras, azar);
+  };
+  /** Todas las casillas: nivelCamino del motor = oráculo. */
+  function problemasNiveles(e: SoloLectura<EstadoJuego>): string[] {
+    const m = e.mundos['origen']!;
+    return m.casillas.flatMap((c, i) => {
+      const a = api.nivelCamino(datos, e, lugar(c.hex));
+      const b = nivelEsperadoEn(e, c.hex);
+      return a === b ? [] : [`casilla ${i}: nivelCamino ${a} ≠ oráculo ${b}`];
+    });
+  }
+
+  it.each([
+    [4, 'pequeno', ['tarqa', 'kauri', 'aveli']],
+    [11, 'mediano', ['kauri', 'aveli', 'tarqa']],
+  ] as const)('semilla %i (%s): movimiento = oráculo en 12 avos y nivelCamino = oráculo; primero tren, segundo piedra, tercero tierra', (semilla, tamano, pueblos) => {
+    const inicio = copia(motor.crearPartida(configPueblos(semilla, tamano, pueblos)));
+    inicio.ordenJugadores.forEach((j, k) => {
+      const x = inicio.jugadores[j]!;
+      x.tecnologiasConocidas.push(TEC);
+      if (k <= 1) x.tecnologiasConocidas.push(GREMIOS);
+      if (k === 0) x.tecnologiasConocidas.push(RUEDAS);
+      x.oro = 200;
+    });
+    const { problemas, final } = jugar(inicio, {
+      semilla: semilla * 17 + 3,
+      politica,
+      alPaso: ({ antes, accion, despues, numero }) => {
+        const p: string[] = [];
+        if (accion.tipo === 'mover-unidad') {
+          VISTO.movimientos++;
+          const u = antes.unidades[accion.unidad]!;
+          const m = antes.mundos[u.mundo]!;
+          const esp = alcanceEsperado(antes, u);
+          const i = indiceDeHex(m, accion.destino)!;
+          const quedo = despues.unidades[u.id]?.movimientosRestantes;
+          if (quedo !== undefined && quedo !== esp.movimientoFinal[i]) p.push(`${u.id}: quedó con ${quedo}, oráculo ${String(esp.movimientoFinal[i])}`);
+          // Contar tramos de piedra y tren recorridos (para saber que se probaron).
+          const niv = nivelesEsperados(antes, u.mundo);
+          const ruta = [indiceDeHex(m, u.posicion)!, ...esp.camino(i).map((h) => indiceDeHex(m, h)!)];
+          for (let k = 1; k < ruta.length; k++) {
+            const a = niv[ruta[k - 1]!];
+            const b = niv[ruta[k]!];
+            if (a === null || b === null || a === undefined || b === undefined) continue;
+            const menor = Math.min(a, b);
+            if (menor === 1) VISTO.tramosPiedra++;
+            if (menor === 2) VISTO.tramosTren++;
+          }
+        }
+        if (clave(nivelesEsperados(antes)) !== clave(nivelesEsperados(despues))) VISTO.cambiosNivel++;
+        if (numero % 10 === 0) p.push(...problemasNiveles(despues));
+        p.push(...problemasInvariantes(despues));
+        return p;
+      },
+    });
+    expect(problemas).toEqual([]);
+    expect(final.final.estado).toBe('terminada');
+    expect(problemasNiveles(final)).toEqual([]);
+  }, 240_000);
+
+  it('en esas partidas hubo movimientos por tramos de piedra y de tren (si no, lo de arriba no probó nada)', () => {
+    expect(VISTO.movimientos).toBeGreaterThan(100);
+    expect(VISTO.tramosPiedra).toBeGreaterThan(0);
+    expect(VISTO.tramosTren).toBeGreaterThan(0);
   });
 });

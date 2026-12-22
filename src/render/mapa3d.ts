@@ -40,8 +40,10 @@ import {
   TIPOS_DECORADO,
   decoradoDeCasilla,
   geometriaDecorado,
+  decoradoConColorPropio,
   libre,
   materialCasillas,
+  olvidarDecoradoCargado,
   materialMancha,
   type Ocupacion,
   type TipoDecorado,
@@ -60,7 +62,18 @@ import {
 } from './fauna.ts';
 import { IDS_MODELO, cargarModelos, geometriaModelo, type IdModelo } from './modelos.ts';
 import { crearTrozos, type Alcance, type Trozos } from './trozos.ts';
-import { geometriasCamino, piezasDeCaminos, type Caminos, type PiezaCamino } from './caminos3d.ts';
+import { NIVELES_CAMINO, geometriasCamino, piezasDeCaminos, type Caminos, type PiezaCamino } from './caminos3d.ts';
+import {
+  PIEZAS_CON_COLOR,
+  PIEZAS_MEJORA,
+  escenaDeMejora,
+  esMejora3d,
+  floraConMejora,
+  geometriaPiezaMejora,
+  integraRecurso,
+  olvidarMejoras,
+  type PiezaMejora,
+} from './mejoras3d.ts';
 import { COLOR_CATEGORIA, ESCALA_RECURSO, G_ARO, G_CERCA, G_ESPUMA_PECES, LUGAR_RECURSO, figuraRecurso, olvidarFiguras } from './recursos3d.ts';
 import type { Escena } from './escena.ts';
 import { jugadorPantalla } from './jugadorPantalla.ts';
@@ -444,14 +457,18 @@ export function crearMapa(
     const blanco = (p: PiezaCamino): Color => new Color(1, 1, 1).multiplyScalar(0.92 + 0.1 * azarDecorativo(p.indice, estado.semilla, 41));
     const tramo = (p: PiezaCamino): Pieza => ({ x: p.x, y: p.y, z: p.z, rotY: p.rotY, color: blanco(p), escala: new Vector3(p.largo, 1, 1) });
     const nudo = (p: PiezaCamino): Pieza => ({ x: p.x, y: p.y, z: p.z, rotY: p.rotY, color: blanco(p), escala: new Vector3(p.largo, 1, p.largo) });
-    const mallas = [
-      instanciar(g.tramo, mats.quieto, c.tramos.map(tramo)),
-      instanciar(g.nudo, mats.quieto, c.nudos.map(nudo)),
-      instanciar(g.puente, mats.quieto, c.puentes.map(tramo), true),
-      instanciar(g.nudoPuente, mats.quieto, c.nudosPuente.map(nudo)),
-    ];
+    // 4 piezas por nivel (tierra, piedra, tren); un nivel sin piezas no crea mallas (ni llamadas).
+    const mallas: InstancedMesh[] = [];
+    for (const nv of NIVELES_CAMINO) {
+      const p = c.porNivel[nv];
+      const gn = g[nv];
+      if (p.tramos.length > 0) mallas.push(instanciar(gn.tramo, mats.quieto, p.tramos.map(tramo)));
+      if (p.nudos.length > 0) mallas.push(instanciar(gn.nudo, mats.quieto, p.nudos.map(nudo)));
+      if (p.puentes.length > 0) mallas.push(instanciar(gn.puente, mats.quieto, p.puentes.map(tramo), true));
+      if (p.nudosPuente.length > 0) mallas.push(instanciar(gn.nudoPuente, mats.quieto, p.nudosPuente.map(nudo)));
+    }
     for (const m of mallas) m.receiveShadow = false;
-    grupoCaminos.add(...mallas);
+    if (mallas.length > 0) grupoCaminos.add(...mallas);
     caminosHechos = {
       clave: c.clave,
       mallas: mallas.map((m) => ({
@@ -491,6 +508,8 @@ export function crearMapa(
   void cargarModelos().then((llegaron) => {
     if (llegaron) {
       olvidarFiguras();
+      olvidarMejoras();
+      olvidarDecoradoCargado();
       olvidarUnidades();
       olvidarEdificios();
       construir();
@@ -933,6 +952,8 @@ function construirDecorado(
   const animales = new Map<IdModelo, Pieza[]>(IDS_MODELO.map((m) => [m, []]));
   const voladores = new Map<TipoVolador, Pieza[]>(TIPOS_VOLADOR.map((t) => [t, []]));
   const porTipo = new Map<TipoDecorado, Pieza[]>(TIPOS_DECORADO.map((t) => [t, []]));
+  // Mejoras (etapa 4d): piezas de cada escena, por tipo (mejoras3d.ts).
+  const porPieza = new Map<PiezaMejora, Pieza[]>(PIEZAS_MEJORA.map((t) => [t, []]));
   const conCiudad = new Set<string>();
   const conUnidad = new Set<string>();
   for (const c of Object.values(estado.ciudades)) if (c.mundo === idMundo) conCiudad.add(`${c.posicion.q},${c.posicion.r}`);
@@ -941,8 +962,69 @@ function construirDecorado(
     const n = nivel(i);
     if (n === 0) return;
     const clave = `${c.hex.q},${c.hex.r}`;
-    // Fauna: solo en lo que se ve AHORA y sin nada parado en la casilla.
-    const conFauna = n === 2 && !conCiudad.has(clave) && !conUnidad.has(clave) && c.asentamiento === null && c.vestigio === null;
+    // Mejora con escena propia (no en la casilla de una ciudad: ahí van las casas).
+    const mejora = c.mejora !== null && esMejora3d(c.mejora) && !conCiudad.has(clave) ? c.mejora : null;
+    // Fauna: solo en lo que se ve AHORA y sin nada parado en la casilla (ni mejora: ahí trabaja gente).
+    const conFauna = n === 2 && mejora === null && !conCiudad.has(clave) && !conUnidad.has(clave) && c.asentamiento === null && c.vestigio === null;
+    if (mejora !== null) {
+      const centroM = hexAPixel(c.hex, TAMANO);
+      const yM = Math.max(alturas[i] ?? 0, 0);
+      // El muelle mira a la primera vecina de tierra (vista).
+      let haciaTierra: number | null = null;
+      if (esAguaVisible[i]) {
+        for (const v of vecinosEnMapa(mundo, c.hex)) {
+          const j = indiceDeHex(mundo, v);
+          if (j === null || nivel(j) === 0 || esAguaVisible[j]) continue;
+          const p = hexAPixel(v, TAMANO);
+          haciaTierra = Math.atan2(p.y - centroM.y, p.x - centroM.x);
+          break;
+        }
+      }
+      // Franjas que la escena deja libres: caminos y cauces de río (mismo criterio que construirRios).
+      const franjas: number[] = [...(angulosCamino.get(i) ?? [])];
+      if (c.rio && !esAguaVisible[i]) {
+        for (const v of vecinosEnMapa(mundo, c.hex)) {
+          const j = indiceDeHex(mundo, v);
+          if (j === null || nivel(j) === 0) continue;
+          const vecina = mundo.casillas[j];
+          if (vecina === undefined || !(vecina.rio || esAguaVisible[j])) continue;
+          const p = hexAPixel(v, TAMANO);
+          franjas.push(Math.atan2(p.y - centroM.y, p.x - centroM.x));
+        }
+      }
+      const escena = escenaDeMejora({
+        mejora,
+        indice: i,
+        semilla: estado.semilla,
+        terreno: c.terreno,
+        recurso: c.recurso,
+        caminos: franjas.length > 0 || angulosCamino.has(i) || c.rio ? franjas : null,
+        haciaTierra,
+      });
+      for (const p of escena.piezas) {
+        const x = centroM.x + p.dx;
+        const z = centroM.y + p.dz;
+        const e = p.escala ?? 1;
+        porPieza.get(p.tipo)!.push({
+          x,
+          y: yM + (p.dy ?? 0),
+          z,
+          rotY: p.rotY,
+          color: apagar(new Color(PIEZAS_CON_COLOR.has(p.tipo) && p.color !== undefined ? p.color : 0xffffff), n),
+          escala: new Vector3((p.largo ?? 1) * e, e, e),
+        });
+        if (PIEZAS_CON_SOMBRA_MEJORA.has(p.tipo)) manchas.push(mancha(x, yM, z, 0.4));
+      }
+      // Los animales del corral solo con la casilla a la vista (como toda la fauna).
+      if (n === 2) {
+        for (const a of escena.animales) {
+          const x = centroM.x + a.dx;
+          const z = centroM.y + a.dz;
+          animales.get(a.modelo)!.push({ x, y: yM, z, color: new Color(0xffffff), rotY: a.rotY });
+          manchas.push(mancha(x, yM, z, 0.2));
+        }
+      }
+    }
     if (esAguaVisible[i]) {
       if (conFauna) {
         const centroAgua = hexAPixel(c.hex, TAMANO);
@@ -975,7 +1057,9 @@ function construirDecorado(
       caminos: angulosCamino.get(i) ?? null,
     };
     const y = alturas[i] ?? 0;
-    const piezasDecorado = decoradoDeCasilla(c.terreno, i, estado.semilla, ocupacion);
+    const todoDecorado = decoradoDeCasilla(c.terreno, i, estado.semilla, ocupacion);
+    // Con mejora, la escena reemplaza la flora (el aserradero deja un par de árboles).
+    const piezasDecorado = mejora !== null ? floraConMejora(mejora, todoDecorado) : todoDecorado;
     if (conFauna) {
       const f = faunaDeCasilla(c.terreno, i, estado.semilla, piezasDecorado, (dx, dz, r) => libre(dx, dz, r, ocupacion));
       for (const a of f.tierra) {
@@ -1004,8 +1088,18 @@ function construirDecorado(
   for (const t of TIPOS_DECORADO) {
     const piezas = porTipo.get(t)!;
     if (piezas.length === 0) continue;
-    const malla = instanciar(geometriaDecorado(t), MATERIAL_PLANO, piezas, DECORADO_CON_SOMBRA.has(t));
+    // Los árboles del kit traen su color por vértice: van con el material de los modelos.
+    const material = decoradoConColorPropio(t) ? mats.quieto : MATERIAL_PLANO;
+    const malla = instanciar(geometriaDecorado(t), material, piezas, DECORADO_CON_SOMBRA.has(t));
     malla.userData['alcance'] = ALCANCE_DECORADO[t] ?? 'todo';
+    mallas.push(malla);
+  }
+  // Piezas de las mejoras: un InstancedMesh por tipo de pieza, todas con el material de los modelos.
+  for (const t of PIEZAS_MEJORA) {
+    const piezas = porPieza.get(t)!;
+    if (piezas.length === 0) continue;
+    const malla = instanciar(geometriaPiezaMejora(t), mats.quieto, piezas, PIEZAS_CON_SOMBRA_MEJORA.has(t));
+    malla.userData['alcance'] = ALCANCE_MEJORA[t] ?? 'todo';
     mallas.push(malla);
   }
   // Animales: un InstancedMesh por especie; no proyectan sombra real (llevan mancha).
@@ -1024,6 +1118,18 @@ function construirDecorado(
   }
   return mallas;
 }
+
+/** Piezas altas de las mejoras: proyectan sombra real y llevan mancha. */
+const PIEZAS_CON_SOMBRA_MEJORA: ReadonlySet<PiezaMejora> = new Set<PiezaMejora>(['granero', 'cabana', 'cantera', 'mina', 'cobertizo']);
+/** Las piezas chicas de las mejoras, solo cerca de la cámara (como la fauna). */
+const ALCANCE_MEJORA: Partial<Record<PiezaMejora, Alcance>> = {
+  tocon: 'fauna',
+  boya: 'fauna',
+  fruta: 'fauna',
+  carga: 'fauna',
+  tablas: 'fauna',
+  bebedero: 'fauna',
+};
 
 /**
  * Hasta dónde se dibuja cada pieza del decorado (trozos.ts). La flora chica y las piedritas solo
@@ -1074,11 +1180,19 @@ function construirRecursos(
     let lista = porRecurso.get(c.recurso);
     if (lista === undefined) porRecurso.set(c.recurso, (lista = []));
     const escala = new Vector3(ESCALA_RECURSO, ESCALA_RECURSO, ESCALA_RECURSO);
-    if (!conCiudad.has(`${c.hex.q},${c.hex.r}`)) lista.push({ x, y, z, color: apagar(new Color(0xffffff), n), rotY, escala });
+    const enCiudad = conCiudad.has(`${c.hex.q},${c.hex.r}`);
+    // Mejora con escena (mejoras3d.ts): si la escena ya muestra el recurso (trigo en la granja, vetas
+    // en la vagoneta, fruta en los frutales…), la figura suelta sobra; y ya no va aro ni cerca.
+    const conEscena = c.mejora !== null && esMejora3d(c.mejora) && !enCiudad;
+    if (conEscena && integraRecurso(c.mejora!, def?.mejora, c.recurso)) return;
+    if (!enCiudad) lista.push({ x, y, z, color: apagar(new Color(0xffffff), n), rotY, escala });
     const agua = (alturas[i] ?? 0) <= 0;
     if (agua) espumas.push({ x, y, z, color: apagar(new Color(COLOR_ESPUMA), n), escala });
     else manchas.push(mancha(x, y, z, 0.36 * ESCALA_RECURSO));
-    if (c.mejora !== null) cercas.push({ x, y, z, color: apagar(new Color('#8a6040'), n), rotY, escala });
+    if (conEscena) {
+      // Recurso de otra mejora (p. ej. caballos en una granja): sigue sin explotar → aro.
+      if (def?.mejora !== c.mejora) aros.push({ x, y: agua ? y + 0.02 : y, z, color: apagar(new Color(COLOR_CATEGORIA[categoria]), n), escala });
+    } else if (c.mejora !== null) cercas.push({ x, y, z, color: apagar(new Color('#8a6040'), n), rotY, escala });
     else aros.push({ x, y: agua ? y + 0.02 : y, z, color: apagar(new Color(COLOR_CATEGORIA[categoria]), n), escala });
   });
   const mallas: InstancedMesh[] = [];

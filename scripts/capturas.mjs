@@ -53,6 +53,13 @@ const VISTAS = [
   { nombre: 'f-caminos-ipad', url: '?pueblo=kauri&semilla=7&vitrina=caminos&revelar=1&fps=1', ancho: 1024, alto: 768, escala: 2 },
   { nombre: 'f-compras', url: '?pueblo=aveli&semilla=7&demo=ciudad&fps=1', ancho: 1024, alto: 768, escala: 2, toque: [0.5, 0.5], mirar: '.compras' },
   { nombre: 'f-compras-tarqa', url: '?pueblo=tarqa&semilla=42&demo=ciudad&fps=1', ancho: 1280, alto: 800, escala: 1, toque: [0.5, 0.5], mirar: '.ficha' },
+  // (g) etapa 4d: las 7 mejoras que transforman la casilla (vitrina) y los caminos de los 3 niveles
+  //     (tierra, piedra y tren: tres líneas de jugadores con distintas tecnologías).
+  { nombre: 'g-mejoras', url: '?pueblo=tarqa&semilla=42&vitrina=mejoras&revelar=1&vista=media&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  { nombre: 'g-mejoras-cerca', url: '?pueblo=tarqa&semilla=42&vitrina=mejoras&revelar=1&vista=cerca&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  { nombre: 'g-mejoras-aveli', url: '?pueblo=aveli&semilla=7&vitrina=mejoras&revelar=1&vista=media&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  { nombre: 'g-niveles', url: '?pueblo=tarqa&semilla=42&vitrina=niveles&revelar=1&vista=cerca&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  { nombre: 'g-niveles-media', url: '?pueblo=kauri&semilla=7&vitrina=niveles&revelar=1&vista=media&fps=1', ancho: 1024, alto: 768, escala: 2 },
 ].filter((v) => soloVistas === null || soloVistas.includes(v.nombre));
 
 const NAVEGADORES = [

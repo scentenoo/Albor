@@ -258,10 +258,11 @@ export function cargarModelos(): Promise<boolean> {
       // Los .glb vienen comprimidos con meshopt (EXT_meshopt_compression): hace falta su decodificador
       // (WebAssembly; Safari lo tiene desde iOS 11).
       cargador.setMeshoptDecoder(MeshoptDecoder);
-      // Los de IDS_MODELO (recursos y fauna) y los de unidades ('u-') y edificios ('e-').
+      // Los de IDS_MODELO (recursos y fauna), unidades ('u-'), edificios ('e-'), decorado ('d-', 4d) y
+      // piezas de Resource Bits ('r-', recursos y mejoras de la 4d).
       const ids = new Set<string>(IDS_MODELO);
       const pedidos = Object.entries(lista.modelos ?? {})
-        .filter(([id]) => ids.has(id) || id.startsWith('u-') || id.startsWith('e-'))
+        .filter(([id]) => ids.has(id) || /^[uedr]-/.test(id))
         .map(async ([id, archivo]) => {
           try {
             const gltf = await cargador.loadAsync(`./assets/${archivo}`);

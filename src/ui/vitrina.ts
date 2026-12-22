@@ -1,24 +1,26 @@
-// Vitrina de arte (?vitrina=unidades|base|barcos|ciudad): un estado de MUESTRA para revisar figuras
-// y ciudades en las capturas. Copia la partida y le pone unidades y ciudades de ejemplo; esa copia
-// solo se dibuja (main.ts no arranca el juego con ella): la partida real no se toca y no se manda
-// ninguna acción al motor.
+// Vitrina de arte (?vitrina=unidades|base|barcos|ciudad|caminos|niveles|mejoras): un estado de MUESTRA
+// para revisar figuras, ciudades, caminos y mejoras en las capturas. Copia la partida y le pone
+// unidades, ciudades, caminos y mejoras de ejemplo; esa copia solo se dibuja (main.ts no arranca el
+// juego con ella): la partida real no se toca y no se manda ninguna acción al motor.
 import { distancia, indiceDeHex } from '../engine/hex.ts';
 import type { Ciudad, DatosJuego, EstadoJuego, Hex, IdPueblo, SoloLectura, Unidad } from '../engine/types.ts';
 import { aspectoDeTerreno } from '../render/aspecto.ts';
 import { jugadorPantalla } from '../render/jugadorPantalla.ts';
 
-export type Vitrina = 'unidades' | 'base' | 'barcos' | 'ciudad' | 'caminos';
+export type Vitrina = 'unidades' | 'base' | 'barcos' | 'ciudad' | 'caminos' | 'niveles' | 'mejoras';
+const VITRINAS: readonly Vitrina[] = ['unidades', 'base', 'barcos', 'ciudad', 'caminos', 'niveles', 'mejoras'];
 
 export function vitrinaDeUrl(params: URLSearchParams): Vitrina | null {
   const v = params.get('vitrina');
-  return v === 'unidades' || v === 'base' || v === 'barcos' || v === 'ciudad' || v === 'caminos' ? v : null;
+  return VITRINAS.find((x) => x === v) ?? null;
 }
 
 const PUEBLOS: readonly IdPueblo[] = ['tarqa', 'aveli', 'kauri'];
 
 export function armarVitrina(original: SoloLectura<EstadoJuego>, datos: SoloLectura<DatosJuego>, cual: Vitrina): SoloLectura<EstadoJuego> {
-  // structuredClone = copy.deepcopy de Python. No se cambia nada de la copia: se arman jugadores,
-  // unidades y ciudades nuevos y se devuelve un estado nuevo con ellos ({ ...e, campo: nuevo }).
+  // structuredClone = copy.deepcopy de Python. Todo se cambia en ESTA copia (casillas con camino o
+  // mejora, jugadores, unidades y ciudades nuevos) y se devuelve un estado nuevo con ellos
+  // ({ ...e, campo: nuevo }); la partida original no se toca.
   const e = structuredClone(original) as EstadoJuego;
   const yo = jugadorPantalla(e);
   const mundo = e.mundos[yo.inicio.mundo]!;
@@ -144,6 +146,81 @@ export function armarVitrina(original: SoloLectura<EstadoJuego>, datos: SoloLect
       };
     });
     poner('guerrero', yo.id, linea[1]);
+  } else if (cual === 'niveles') {
+    // Caminos por nivel (etapa 4d): tres líneas paralelas de 4 casillas, cada una de un jugador
+    // distinto: el 1.º solo tierra, el 2.º conoce Gremios de Oficio (piedra), el 3.º también Ruedas
+    // Dentadas (tren). El nivel lo da el dueño de la casilla. Se prefieren líneas que crucen un río.
+    const tecnicas: string[][] = [[], ['caminos-de-piedra', 'gremios-de-oficio'], ['caminos-de-piedra', 'gremios-de-oficio', 'ruedas-dentadas']];
+    tecnicas.forEach((ts, k) => {
+      const j = elegidos[k]!;
+      elegidos[k] = { ...j, tecnologiasConocidas: [...new Set([...j.tecnologiasConocidas, ...ts])] };
+    });
+    const tierraLibre = (h: Hex): boolean => {
+      const i = indiceDeHex(mundo, h);
+      const c = i === null ? undefined : mundo.casillas[i];
+      return c !== undefined && !esAgua(c.terreno) && c.asentamiento === null;
+    };
+    const lineas: Hex[][] = [];
+    const candidatas: { l: Hex[]; puntos: number }[] = [];
+    for (const o of orden.slice(0, 160)) {
+      for (const d of [{ q: 1, r: 0 }, { q: 1, r: -1 }, { q: 0, r: 1 }]) {
+        const l = [0, 1, 2, 3].map((k) => ({ q: o.c.hex.q + d.q * k, r: o.c.hex.r + d.r * k }));
+        if (!l.every(tierraLibre)) continue;
+        const rio = l.slice(1, 3).some((h) => mundo.casillas[indiceDeHex(mundo, h)!]!.rio);
+        candidatas.push({ l, puntos: o.d + (rio ? 0 : 1) });
+      }
+    }
+    candidatas.sort((a, b) => a.puntos - b.puntos);
+    for (const cand of candidatas) {
+      if (lineas.length === 3) break;
+      if (lineas.every((l) => l.every((h) => cand.l.every((x) => distancia(h, x) >= 2)))) lineas.push(cand.l);
+    }
+    lineas.forEach((l, k) => {
+      for (const h of l) {
+        const i = indiceDeHex(mundo, h)!;
+        mundo.casillas[i] = { ...mundo.casillas[i]!, camino: true, dueno: elegidos[k]!.id };
+      }
+    });
+    // La cámara empieza junto a la vía de tren (la más nueva).
+    const medio = lineas[2]?.[1] ?? lineas[1]?.[1] ?? lineas[0]?.[1] ?? centro;
+    elegidos[0] = { ...elegidos[0]!, inicio: { mundo: mundo.id, hex: { ...medio } } };
+  } else if (cual === 'mejoras') {
+    // Las 7 mejoras con escena (etapa 4d), cada una en la casilla más cercana de un terreno que la
+    // admite (si no hay, se cambia el terreno en la copia). Algunas con su recurso (queda integrado)
+    // y la granja con un camino que la cruza (los surcos se cortan).
+    const pedidas: { mejora: string; terrenos: string[]; recurso: string | null }[] = [
+      { mejora: 'granja', terrenos: ['pradera'], recurso: 'trigo' },
+      { mejora: 'pastizal', terrenos: ['pradera', 'tundra'], recurso: null },
+      { mejora: 'plantacion', terrenos: ['bosque', 'selva'], recurso: 'frutos' },
+      { mejora: 'aserradero', terrenos: ['bosque', 'selva'], recurso: null },
+      { mejora: 'cantera', terrenos: ['colinas', 'desierto'], recurso: null },
+      { mejora: 'mina', terrenos: ['colinas', 'montana'], recurso: 'hierro' },
+      { mejora: 'pesqueria', terrenos: ['costa'], recurso: null },
+    ];
+    const usados: Hex[] = [];
+    const cerca = orden.filter((o) => o.d <= 6 && o.c.asentamiento === null && o.d >= 1);
+    const lugarDe = (p: (typeof pedidas)[number]): number | null => {
+      const libre = (o: (typeof cerca)[number]): boolean => usados.every((u) => distancia(u, o.c.hex) >= 2);
+      const exacta = cerca.find((o) => p.terrenos.includes(o.c.terreno) && libre(o));
+      if (exacta !== undefined) return exacta.i;
+      // Sin terreno a mano: la casilla libre de tierra (o de agua, para el muelle) más cercana.
+      const otra = cerca.find((o) => (p.mejora === 'pesqueria') === esAgua(o.c.terreno) && libre(o));
+      return otra?.i ?? null;
+    };
+    for (const p of pedidas) {
+      const i = lugarDe(p);
+      if (i === null) continue;
+      const c = mundo.casillas[i]!;
+      usados.push(c.hex);
+      const terreno = p.terrenos.includes(c.terreno) ? c.terreno : p.terrenos[0]!;
+      mundo.casillas[i] = { ...c, terreno, mejora: p.mejora, recurso: p.recurso ?? c.recurso, dueno: yo.id, vestigio: null };
+      if (p.mejora === 'granja') {
+        // Camino que cruza la granja (y sigue a una vecina de tierra).
+        mundo.casillas[i] = { ...mundo.casillas[i]!, camino: true };
+        const v = orden.find((o) => distancia(o.c.hex, c.hex) === 1 && !esAgua(o.c.terreno) && o.c.mejora === null);
+        if (v !== undefined) mundo.casillas[v.i] = { ...mundo.casillas[v.i]!, camino: true, dueno: yo.id };
+      }
+    }
   } else {
     // Ciudades: la capital propia con todo, y una capital de cada otro pueblo, todas con su cumbre.
     const usados: Hex[] = [];

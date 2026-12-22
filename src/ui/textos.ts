@@ -2,7 +2,7 @@
 // Solo se avisa lo importante y lo que le concierne al jugador de la pantalla.
 import { indiceDeHex } from '../engine/hex.ts';
 import { porcentajeInspiracion } from '../engine/investigacion.ts';
-import type { DatosJuego, EstadoJuego, Evento, IdJugador, Lugar, SoloLectura } from '../engine/types.ts';
+import type { DatosJuego, EstadoJuego, Evento, IdJugador, Lugar, NivelCamino, SoloLectura } from '../engine/types.ts';
 
 type Datos = SoloLectura<DatosJuego>;
 type Estado = SoloLectura<EstadoJuego>;
@@ -23,6 +23,20 @@ export function nombreUnidad(datos: Datos, tipo: string): string {
 export function nombreTecnologia(datos: Datos, id: string): string {
   return datos.tecnologias[id]?.nombre ?? id;
 }
+
+/** Nombre del camino en la tarjeta de la casilla (contratos.md, "Caminos por niveles"). */
+export function nombreCamino(nivel: NivelCamino, rio: boolean): string {
+  if (rio) return { tierra: 'Puente de madera', piedra: 'Puente de piedra', tren: 'Puente de hierro' }[nivel];
+  return { tierra: 'Camino de tierra', piedra: 'Calzada de piedra', tren: 'Vía de tren' }[nivel];
+}
+
+/** Qué hace cada nivel, dicho corto (reglas.caminos.niveles: 6, 4 y 3 doceavos de punto). */
+export function efectoCamino(nivel: NivelCamino): string {
+  return { tierra: 'moverse cuesta la mitad', piedra: 'moverse cuesta un tercio', tren: 'hasta 8 casillas por turno' }[nivel];
+}
+
+/** Cómo quedan los caminos al aprender la tecnología de un nivel (para el aviso). */
+const CAMINOS_AHORA: Record<NivelCamino, string> = { tierra: 'Ya puedes construir caminos de tierra', piedra: 'Tus caminos ahora son de piedra', tren: 'Tus caminos ahora son vías de tren' };
 
 function nombreCiudad(estado: Estado, id: string): string {
   return estado.ciudades[id]?.nombre ?? 'una ciudad';
@@ -69,7 +83,11 @@ export function textoEvento(datos: Datos, antes: Estado, despues: Estado, ev: So
         const quien = ev.jugador === null ? 'Un pueblo' : (despues.jugadores[ev.jugador]?.nombre ?? 'Un pueblo');
         return { texto: `${quien} completó su cumbre: ${nombreTecnologia(datos, ev.tecnologia)}`, tono: mio ? 'bueno' : 'info' };
       }
-      return mio ? { texto: `Aprendiste ${nombreTecnologia(datos, ev.tecnologia)}. Toca la ciencia para elegir otra`, tono: 'bueno' } : null;
+      if (!mio) return null;
+      // Tecnología que sube el nivel de los caminos (etapa 4d): un solo aviso que lo dice.
+      const nivelNuevo = datos.reglas.caminos.niveles.find((n) => n.tecnologia === ev.tecnologia);
+      if (nivelNuevo !== undefined) return { texto: `Aprendiste ${nombreTecnologia(datos, ev.tecnologia)}. ${CAMINOS_AHORA[nivelNuevo.nivel]}`, tono: 'bueno' };
+      return { texto: `Aprendiste ${nombreTecnologia(datos, ev.tecnologia)}. Toca la ciencia para elegir otra`, tono: 'bueno' };
     }
     case 'tecnologia-aparecida': {
       if (!mio) return null;
