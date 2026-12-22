@@ -18,6 +18,7 @@ import puebloTarqa from './pueblos/tarqa.json' with { type: 'json' };
 import puebloAveli from './pueblos/aveli.json' with { type: 'json' };
 import puebloKauri from './pueblos/kauri.json' with { type: 'json' };
 import erasJson from './eras.json' with { type: 'json' };
+import personalidadesJson from './personalidades.json' with { type: 'json' };
 import type {
   BandaAltura,
   CapaTecnologia,
@@ -28,24 +29,30 @@ import type {
   CostoPasoCamino,
   DatosJuego,
   DefNivelCamino,
+  DefDificultadIA,
   DefEdificio,
   DefEra,
   DefEspecializacion,
   DefMejora,
+  DefPersonalidad,
   DefPueblo,
   DefRecurso,
   DefTecnologia,
   DefTerreno,
   DefUnidad,
+  Dificultad,
   Efecto,
   Era,
   Especializacion,
+  FactorIA,
+  FrasesPersonalidad,
   IdEdificio,
   IdRecurso,
   IdTecnologia,
   IdTerreno,
   IdTipoUnidad,
   NivelCamino,
+  Personalidad,
   ReglasGenerales,
   ReglasPorTamano,
   Rendimiento,
@@ -75,6 +82,16 @@ const CLAVES_RENDIMIENTO: readonly (keyof Rendimiento)[] = ['comida', 'oro', 'ci
 const QUE_COMPRA: readonly ('unidad' | 'edificio' | 'mejora')[] = ['unidad', 'edificio', 'mejora'];
 const NIVELES_CAMINO: readonly NivelCamino[] = ['tierra', 'piedra', 'tren'];
 const TIPOS_COSTO_CAMINO: readonly CostoPasoCamino['tipo'][] = ['terreno', 'fijo'];
+// Formato 6 (etapa 5): personalidades, factores que pesa la IA y dificultades.
+const PERSONALIDADES: readonly Personalidad[] = ['guerrera', 'constructora', 'exploradora'];
+const DIFICULTADES: readonly Dificultad[] = ['facil', 'normal', 'dificil'];
+const FACTORES_IA: readonly FactorIA[] = [
+  'atacar', 'defender', 'comprar-militar', 'fundar', 'tomar-asentamiento', 'explorar', 'edificios',
+  'mejoras', 'caminos', 'puerto', 'horizonte', 'investigar', 'frenar-lider',
+];
+const FRASES: readonly (keyof FrasesPersonalidad)[] = [
+  'saludo', 'aviso', 'declara', 'aceptaPazPerdiendo', 'aceptaPazCansancio', 'rechazaPaz', 'proponePaz',
+];
 
 /** Devuelve `valor` con el tipo de la lista si está en ella; si no, Error con `donde`. */
 function elegirDeLista<T extends string>(lista: readonly T[], valor: string, donde: string): T {
@@ -385,6 +402,74 @@ function comprobarNivelesCamino(json: NivelCaminoJson[]): DefNivelCamino[] {
   });
 }
 
+// --- Formato 6: personalidades de la IA, dificultades y Horizonte ---------------------
+
+/** Forma de una personalidad tal como sale del JSON (textos sueltos en vez de uniones). */
+type PersonalidadJson = Omit<DefPersonalidad, 'id' | 'pesos' | 'frases'> & {
+  id: string;
+  pesos: Record<string, number>;
+  frases: Record<string, string>;
+};
+
+/**
+ * Revisa personalidades.json: justo las 3 personalidades (clave = id), los 13 pesos de
+ * FactorIA (números ≥ 0, ni uno más ni uno menos), las 7 frases no vacías y la guerra con
+ * ventaja ≥ 1 y turnos enteros ≥ 1. Devuelve el Record ya con los tipos correctos.
+ */
+function comprobarPersonalidades(json: Record<string, PersonalidadJson>): Record<Personalidad, DefPersonalidad> {
+  const claves = Object.keys(json);
+  const faltan = PERSONALIDADES.filter((p) => !claves.includes(p));
+  if (faltan.length > 0 || claves.length !== PERSONALIDADES.length) {
+    throw new Error(`Dato inválido en personalidades: deben ser justo ${PERSONALIDADES.join(', ')} (hay: ${claves.join(', ')}).`);
+  }
+  const salida: Partial<Record<Personalidad, DefPersonalidad>> = {};
+  for (const [clave, p] of Object.entries(json)) {
+    const donde = `personalidades.${clave}`;
+    const id = elegirDeLista(PERSONALIDADES, p.id, `${donde}.id`);
+    if (id !== clave) throw new Error(`Dato inválido en ${donde}: la clave no coincide con id "${id}".`);
+    // Pesos: se arma el Record recorriendo la lista fija, así TypeScript sabe que están los 13.
+    const sobran = Object.keys(p.pesos).filter((k) => !FACTORES_IA.some((f) => f === k));
+    if (sobran.length > 0) throw new Error(`Dato inválido en ${donde}.pesos: factores que no existen: ${sobran.join(', ')}.`);
+    const pesos = {} as Record<FactorIA, number>; // se llena completo en el bucle de abajo
+    for (const f of FACTORES_IA) {
+      const v = numero(p.pesos[f], `${donde}.pesos.${f}`);
+      if (v < 0) throw new Error(`Dato inválido en ${donde}.pesos.${f}: ${v} debe ser ≥ 0.`);
+      pesos[f] = v;
+    }
+    const frases = {} as FrasesPersonalidad;
+    for (const k of FRASES) {
+      const t = p.frases[k];
+      if (typeof t !== 'string' || t.trim() === '') throw new Error(`Dato inválido en ${donde}.frases.${k}: falta la frase.`);
+      frases[k] = t;
+    }
+    const sobranFrases = Object.keys(p.frases).filter((k) => !FRASES.some((f) => f === k));
+    if (sobranFrases.length > 0) throw new Error(`Dato inválido en ${donde}.frases: sobran ${sobranFrases.join(', ')}.`);
+    const { ventajaParaAvisar, turnosParaAceptarPaz } = p.guerra;
+    if (numero(ventajaParaAvisar, `${donde}.guerra.ventajaParaAvisar`) < 1) {
+      throw new Error(`Dato inválido en ${donde}.guerra.ventajaParaAvisar: ${ventajaParaAvisar} debe ser ≥ 1.`);
+    }
+    if (!Number.isInteger(turnosParaAceptarPaz) || turnosParaAceptarPaz < 1) {
+      throw new Error(`Dato inválido en ${donde}.guerra.turnosParaAceptarPaz: ${turnosParaAceptarPaz} debe ser un entero ≥ 1.`);
+    }
+    if (numero(p.reservaOro, `${donde}.reservaOro`) < 0) throw new Error(`Dato inválido en ${donde}.reservaOro: debe ser ≥ 0.`);
+    salida[id] = { ...p, id, pesos, frases };
+  }
+  // Ya se revisó arriba que están las 3 claves.
+  return salida as Record<Personalidad, DefPersonalidad>;
+}
+
+/** Revisa reglas.ia: las 3 dificultades, probError en [0, 1] y que ninguna dé menos errores con menos dificultad. */
+function comprobarDificultades(ia: Record<Dificultad, DefDificultadIA>): Record<Dificultad, DefDificultadIA> {
+  let anterior = Infinity;
+  for (const d of DIFICULTADES) {
+    const p = numero(ia[d].probError, `reglas.ia.${d}.probError`);
+    if (p < 0 || p > 1) throw new Error(`Dato inválido en reglas.ia.${d}.probError: ${p} debe estar entre 0 y 1.`);
+    if (p > anterior) throw new Error(`Dato inválido en reglas.ia.${d}.probError: ${p} es mayor que el de la dificultad anterior.`);
+    anterior = p;
+  }
+  return ia;
+}
+
 // Estos JSON no tienen uniones de texto: `satisfies` revisa que calcen con el tipo sin cambiarlo
 // (si falta o sobra un campo, tsc avisa aquí mismo). En reglas, `caminos.niveles` sí tiene
 // uniones: se separa, se revisa con su función y se vuelve a juntar.
@@ -395,6 +480,8 @@ const reglas = {
   caminos: { ...caminosJson, niveles: comprobarNivelesCamino(caminosJson.niveles) },
 } satisfies ReglasGenerales;
 const reglasPorTamano = reglasJson.reglasPorTamano satisfies Record<TamanoMapa, ReglasPorTamano>;
+comprobarDificultades(reglas.ia);
+const personalidades = comprobarPersonalidades(personalidadesJson);
 const plantilla = comprobarPueblo(plantillaPueblo);
 
 // --- Archivos de pueblo (ArchivoPueblo) --------------------------------------------------
@@ -444,6 +531,7 @@ export const datos: DatosJuego = {
   eras: comprobarEras(erasJson),
   reglas,
   reglasPorTamano,
+  personalidades,
 };
 
 // Cada nivel de camino con tecnología debe apuntar a una que exista (ya con todo el árbol armado).
@@ -451,4 +539,44 @@ for (const [i, n] of datos.reglas.caminos.niveles.entries()) {
   if (n.tecnologia !== null && !Object.hasOwn(datos.tecnologias, n.tecnologia)) {
     throw new Error(`Dato inválido en reglas.caminos.niveles[${i}].tecnologia: "${n.tecnologia}" no existe.`);
   }
+}
+
+// Formato 6: el Horizonte tiene una etapa con nombre por cada costo, y alcanzan para el tamaño
+// que más etapas pide; diplomacia y "cerca de ganar" con números válidos; mínimo ≤ máximo de rivales.
+{
+  const h = datos.reglas.horizonte;
+  if (h.etapas.length !== h.costoOroPorEtapa.length) {
+    throw new Error(`Dato inválido en reglas.horizonte.etapas: hay ${h.etapas.length} y costos ${h.costoOroPorEtapa.length}.`);
+  }
+  for (const [i, c] of h.costoOroPorEtapa.entries()) {
+    if (!Number.isInteger(c) || c < 1 || (i > 0 && c < (h.costoOroPorEtapa[i - 1] ?? 0))) {
+      throw new Error(`Dato inválido en reglas.horizonte.costoOroPorEtapa[${i}]: ${c} (enteros ≥ 1 y que no bajen).`);
+    }
+  }
+  if (!Object.hasOwn(datos.tecnologias, h.tecnologiaRequerida)) {
+    throw new Error(`Dato inválido en reglas.horizonte.tecnologiaRequerida: "${h.tecnologiaRequerida}" no existe.`);
+  }
+  for (const [tam, r] of Object.entries(datos.reglasPorTamano)) {
+    if (r.etapasHorizonte > h.costoOroPorEtapa.length) {
+      throw new Error(`Dato inválido en reglasPorTamano.${tam}.etapasHorizonte: pide ${r.etapasHorizonte} y hay ${h.costoOroPorEtapa.length} costos.`);
+    }
+    if (!Number.isInteger(r.rivalesMinimo) || r.rivalesMinimo < 0 || r.rivalesMinimo > r.rivales) {
+      throw new Error(`Dato inválido en reglasPorTamano.${tam}.rivalesMinimo: ${r.rivalesMinimo} (entero entre 0 y ${r.rivales}).`);
+    }
+  }
+  const d = datos.reglas.diplomacia;
+  for (const [k, v] of Object.entries(d)) {
+    if (!Number.isInteger(v) || v < 1) throw new Error(`Dato inválido en reglas.diplomacia.${k}: ${v} debe ser un entero ≥ 1.`);
+  }
+  if (d.vigenciaAviso <= d.turnosAviso) {
+    throw new Error('Dato inválido en reglas.diplomacia: vigenciaAviso debe ser mayor que turnosAviso (si no, nunca se podría declarar).');
+  }
+  // Cada pueblo real (no de pruebas) trae su líder para la tarjeta de diplomacia (P5-4).
+  for (const p of Object.values(datos.pueblos)) {
+    if (p.soloPruebas !== true && (p.lider === undefined || p.lider.nombre.trim() === '' || p.lider.titulo.trim() === '')) {
+      throw new Error(`Dato inválido en pueblos/${p.id}.json: falta lider { nombre, titulo }.`);
+    }
+  }
+  const u = datos.reglas.victorias.umbralCerca;
+  if (u <= 0 || u > 1) throw new Error(`Dato inválido en reglas.victorias.umbralCerca: ${u} debe estar en (0, 1].`);
 }

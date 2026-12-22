@@ -16,6 +16,7 @@
     "unidadesIniciales": ["colono", "guerrero"],
     "unidadesUnicas": ["rastreador-de-fronda", "cerbatanero", "guardian-del-bosque"],
     "edificiosUnicos": ["poste-de-los-linajes", "jardin-de-sanacion"],
+    "lider": { "nombre": "Itza Ceibal", "titulo": "Voz del Consejo de la Fronda" },
     "cumbre": "el-arbol-del-consejo",
     "nombresCiudades": [
       "Kauritá", "Hojarasca", "Raíz Honda", "Yaruma", "Lianara",

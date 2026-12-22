@@ -1,6 +1,6 @@
 # Plan de la versión web de Albor (MVP)
 
-Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-21 (cierre técnico de la 4c y contrato de la 4d: caminos por niveles).
+Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-22 (cierre técnico de la 4d y contrato de la etapa 5, formato 6).
 
 **Ritmo:** ~7 h por semana (1 a 1,5 h al día, 5 días). **Libres:** 24, 25 y 31 dic, 1 ene.
 **Hito:** versión web jugable el **11 abr 2027**. Si el semestre empieza antes, se estiran las
@@ -21,7 +21,7 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 | [x] | 4. Investigación y pueblos | 15 feb – 7 mar 2027 | Árbol completo en datos, aparición, inspiración, consejero |
 | [x] | 4b. Arte | (adelantada, 21 dic) | Luz, terreno vivo, recursos, fauna, ciudades, unidades y barcos con modelos; 60 fps en mediano |
 | [ ] | 4c. Caminos, puertos y árbol de figuras | (adelantada, 22 dic – 4 ene) | Caminos con oro, puertos, asentamientos tomados al entrar, árbol radial y compra con figuras. **Lista, pendiente de prueba de Samir en el iPad** |
-| [ ] | 4d. Mapa vivo | (tras la 4c) | Mejoras que transforman la casilla, caminos por niveles (tierra, piedra, tren), modelos KayKit Forest y Resource Bits |
+| [ ] | 4d. Mapa vivo | (adelantada, 22 dic) | Mejoras que transforman la casilla, caminos por niveles (tierra, piedra, tren), modelos KayKit Forest y Resource Bits. **Lista, pendiente de prueba de Samir en el iPad** |
 | [ ] | 5. Rivales y victorias | 8–28 mar 2027 | IA, guerra y paz, 3 victorias, simulador CSV |
 | [ ] | 6. Pulir y crónica | 29 mar – 11 abr 2027 | Crónica con gráficas, guardado, partida completa en el iPad |
 
@@ -181,7 +181,7 @@ iPad; entonces se marca [x].
 40 (turnos 36 y 38). **No se toca** ahora: la simulación es de un jugador solo que investiga el camino a la cumbre; se
 vuelve a medir con rivales en la etapa 5 (ya está en sus pendientes) y D ajusta entonces si se sale de 40–60.
 
-## Etapa 4d — Mapa vivo: mejoras, caminos por niveles y modelos nuevos [ ]
+## Etapa 4d — Mapa vivo: mejoras, caminos por niveles y modelos nuevos [ ] lista, pendiente de prueba de Samir en el iPad
 
 Pedidos de Samir del 21–22 dic, **para hacer justo después de cerrar la 4c**. Contrato: `docs/contratos.md`, "Caminos
 por niveles" (formato 5 sin cambio: no hay campo nuevo en el estado). Hasta que M y D terminen, `npx tsc --noEmit` falla
@@ -209,42 +209,59 @@ típica y 60 fps en el iPad.
 **Probar en el iPad:** `npm run dev -- --host` → con `?demo=mitad` mirar granjas, minas y muelles; investigar Gremios de
 Oficio y ver los caminos pasar a adoquines (un guerrero llega a 6 casillas); con Ruedas Dentadas, rieles y 8 casillas.
 
+**Estado (22 dic, cierre técnico):** todo hecho y publicado en `main` (27081d8): `npx tsc --noEmit` 0 errores, `npm test`
+481/481 (repetido por el arquitecto: sale con 0), `npm run build` bien. Revisión del arquitecto: `src/ui` y `src/render`
+importan solo `caminos.ts`, `investigacion.ts`, `hex.ts`, `rendimiento.ts` y tipos (más `motor.ts` en `src/ui/partida.ts`,
+permitido); `investigacionPerezosa.ts` solo carga la pantalla con import dinámico (no toca el estado); `caminos3d.ts` usa
+`nivelCamino` y el menor nivel por tramo como dice el contrato; `?vitrina=niveles|mejoras` cambian solo su copia
+(documentado, incluido que `mejoras` cambia el `terreno` de la copia). Contratos al día: puentes de madera/piedra/hierro,
+"dueño eliminado" de `nivelCamino`, orden fijo de niveles del render. **Una falla (UI, chica):** `mapa3d.ts` dibuja la
+escena de la mejora y la cerca también con **niebla 1** (y oculta el recurso que la escena integra), lo que delata mejoras
+que el jugador no ve; el contrato de la etapa 2 dice que la mejora no es "lo recordado". Va como tarea UI0 de la etapa 5.
+**Falta:** que Samir la pruebe en el iPad; entonces se marca [x].
+
 **Otros pendientes sueltos (no olvidar):**
 - `eraDeJugador` ("Engranajes" con pocas tecnologías en Kauri): P lo revisó, **cumple el contrato** (era = la más alta
   conocida; las eras no bloquean, P4-5). Si Samir quiere que la era del aspecto pida más (p. ej. 2 tecnologías de esa
   era), es un cambio de contrato pequeño: preguntarle al probar la 4c.
-- Comentario inexacto en `src/ui/vitrina.ts` ("No se cambia nada de la copia"): sí cambia casillas de la copia (bien
-  según contrato); UI lo corrige de paso en la 4d.
+- ~~Comentario inexacto en `src/ui/vitrina.ts`~~: corregido en la 4d.
 - I: los agentes deben correr pruebas con `npm test` (nunca `npx vitest`) y no usar `python -` con stdin
-  (se cuelga; el 21 dic quedó uno colgado 2 horas). Recordárselo en cada encargo.
+  (se cuelga; el 21 dic quedó uno colgado 2 horas, y el 22 dic el arquitecto lo repitió por error y lo detuvo
+  enseguida). Recordárselo en cada encargo.
 - ~~Commit de cierre de las etapas 4 y 4b sin subir~~: subido con la 4c (db54e69).
 
 ## Etapa 5 — Rivales y victorias (8–28 mar 2027) [ ]
 
+Contrato **formato 6**: `docs/contratos.md` → "Rivales y victorias" y `types.ts` (`ApiIA`, `ApiDiplomacia`, `ApiVictorias`,
+`ApiEventos`, `DefPersonalidad`). Samir aceptó P5-1…P5-13 sin cambios; lo que faltaba lo decidió el arquitecto en piloto
+automático (marcado **(A)** en el contrato, "Decisiones a revisar" 12): **Samir lo revisa**. Hasta que M y D terminen,
+`npx tsc --noEmit` falla (22 errores esperados: `partida.ts`, `acciones/index.ts`, `src/data/index.ts`, `ui/partida.ts`,
+`ui/textos.ts`, `scripts/mapa.ts` y pruebas con la config vieja).
+
 | Orden | Quién | Qué |
 | --- | --- | --- |
-| 1 | M | Guerra y paz (declarar, proponer, responder), victorias Dominio, Ciencia (etapas Horizonte en Academias), Puntuación, `progresoVictorias`, "seguir jugando", final al límite |
-| 2 | IA (tras 1) | `src/engine/ai/`: puntajes de acciones, 1 personalidad, 2 dificultades, frenar al que va a ganar; `scripts/sim.ts` con CSV |
-| 2 | UI ‖ IA | Pantalla de diplomacia al tocar la capital rival, panel de progreso de victorias, resumen corto del turno rival |
-| 3 | P | Pruebas de cada victoria y del límite; `npm run sim -- --partidas 500 --mapa mediano` → informe en `docs/balance/` con tasa por pueblo e intervalo de confianza |
-| 4 | D | Ajustes de balance según el informe (una ronda; una segunda en la etapa 6 si hace falta) |
+| 1 | A | [x] Formato 6 (`types.ts` y "Rivales y victorias") y cierre técnico de la 4d |
+| 2 | D ‖ M | **D1** `reglas.json`: `diplomacia { 5, 1, 3 }`, `victorias { umbralCerca: 0.75 }`, `ia` (Fácil 0.35/no/no, Normal 0.1/sí/no, Difícil 0/sí/sí), `horizonte.nombre/descripcion/etapas` (3 etapas con nombre propio: observatorio, faro de señales, nave al alba), `rivalesMinimo` 1 y 2. **D2** `personalidades.json` nuevo: guerrera, constructora y exploradora con los 13 pesos (guerrera: atacar, comprar-militar, frenar-lider altos; constructora: edificios, horizonte, caminos, mejoras; exploradora: explorar, tomar-asentamiento, fundar, puerto), `guerra` (ventaja 1.3 / 1.6 / 1.5; paz tras 14 / 8 / 10 turnos), `reservaOro`, `emblema` y 7 frases cada una, con nombres finales propios. **D3** `lider { nombre, titulo }` en Tarqa, Avelí y Kauri. **D4** `index.ts`: junta `personalidades` y las revisa con una función (13 factores, 3 ids) |
+| 2 | M (en este orden) | **M1** `VERSION_FORMATO = 6`; `crearPartida`: `ConfigJugador.personalidad` (humano null, rival sorteado aparte), `'normal'`, `conocidos`/`cercaDeGanar` vacíos y llenado inicial de conocidos sin eventos, avisos `null`; arreglar `scripts/mapa.ts` (`personalidad: null`). **M2** `diplomacia.ts` (`ApiDiplomacia`; mover `enGuerra` de `comun.ts`) y las 4 acciones con sus rechazos en orden; motivo de atacar sin guerra; paso 0 (rechazo automático) y 5(a) (fin de tregua y de avisos) del cierre. **M3** conocidos tras la niebla con `jugador-conocido`. **M4** `victorias.ts` (`ApiVictorias`): Dominio, Ciencia, cerca de ganar (cuentas enteras), medallas, fin si caen todos los humanos; `comprar-etapa-horizonte` con sus 6 rechazos; `Motor.progresoVictorias` llama a la de aquí. **M5** `eventos.ts` (`eventoVisiblePara`). **M6** `accionesValidas` con diplomacia y etapas, en el orden del contrato |
+| 3 | IA (tras M2 y D2) | **IA1** `src/engine/ai/index.ts` con `ApiIA` exacta (`decidirTurno`, `jugarTurno`; `satisfies`/prueba de forma). **IA2** puntaje por factor × pesos de la personalidad, candidatos recortados (≈ 12 destinos por unidad), errores con el generador local (`probError`), sin `Math.random`/`Date.now`, sin niebla 0. **IA3** las 3 personalidades y 3 dificultades; frenar y coordinar contra el líder `cerca`; aviso de guerra un turno antes, declarar después o dejar vencer; responder y proponer paz con la regla P5-7. **IA4** economía: investigar con `sugerirInvestigacion` + pesos, especializar, comprar, **asentamientos tomados entrando** (nunca atacar), **caminos** solo para conectar ciudades a la capital (y la guerrera hacia el frente), tope 2 por turno, sin bajar de `reservaOro`, usar piedra/tren al medir distancias, **puerto** en ciudades con agua si quiere barcos o así se conecta, **mejoras** primero en recursos trabajados, etapas del Horizonte. **IA5** `scripts/sim.ts` con los argumentos, el CSV de columnas exactas y el resumen con IC de Wilson del contrato |
+| 3 | UI ‖ IA (tras M1, M5) | **UI0** (de la 4d) escena y cerca de mejoras solo con niebla 2 (`mapa3d.ts`). **UI1** al empezar, tras elegir pueblo: número de rivales (de `rivalesMinimo` a `rivales`), dificultad Fácil/Normal/Difícil (por defecto Normal), pueblos de los rivales sorteados sin `Math.random` (con la semilla) y personalidad `null`. **UI2** diplomacia al tocar la **capital** rival (solo conocidos): líder, emblema y frase de su personalidad, estado (paz / guerra / tregua con turnos), botones Declarar guerra / Proponer paz desde `accionesValidas` y motivo si no se puede; propuesta de la IA como aviso con Aceptar/Rechazar. **UI3** panel de victorias al tocar los puntos arriba: barra por vía y pueblo, "?" para no conocidos, marca de "cerca". **UI4** turno rival: `decidirTurno` por rival y aplicar acción a acción; animar solo las visibles (`eventoVisiblePara`, ≈ 0,3 s cada una) con botón **"Saltar"**; al final un **resumen de 3 líneas** (los 3 eventos visibles más importantes: guerra/paz, ciudad perdida o capturada, victoria/cerca de ganar, cumbre, ciudad fundada). Sin trabar la pantalla entre rivales (un cuadro entre cada uno). **UI5** avisos públicos (guerra o paz, ciudad tuya perdida, cumbre terminada, "X está cerca de ganar") uno a la vez; aviso grande de victoria con "Ver final" / "Seguir jugando"; tarjeta de Academia con la etapa siguiente del Horizonte y "Comprar etapa" |
+| 4 | P (tras M e IA) | **P1** diplomacia: cada rechazo de las 4 acciones, aviso exigido a la IA y no al humano, tregua de 5 turnos y su fin, aviso que vence, rechazo automático, atacar en paz y tregua rechazado, conocer (evento a los dos). **P2** cada victoria: Dominio (con 2 y con 3 jugadores, rival sin capital, recaptura), Ciencia (etapas, perder la Academia, 6 rechazos de la etapa), Puntuación y medallas tras `'ganada'`, `seguirTrasVictoria: false`, humanos eliminados, límite. **P3** cerca de ganar (una vez por vía, umbral exacto en enteros) y `eventoVisiblePara`. **P4** IA: determinismo (mismo estado → mismas acciones, y tras `JSON.parse(JSON.stringify)`), todas las acciones `ok`, no mira niebla 0 (cambiar casillas con niebla 0 no cambia sus acciones), sin `Math.random` (prueba de imports/texto), cronómetro < 0,5 s por rival en mediano. **P5** `npm run sim -- --partidas 500 --mapa pequeno` y `--mapa mediano` → CSV y resúmenes en `docs/balance/`, con el criterio de P5-13. **P6** cumbre medida con rivales (columna `cumbre_turno_*`; 40–60). **P7** rendimiento con 60+ unidades a la vista en mediano (`calls < 150`). **P8** `accionesValidas` ⇔ `aplicarAccion` con las acciones nuevas; `tests/utiles/azar.ts` con pesos bajos para diplomacia |
+| 5 | D (si P falla) | Una ronda de ajuste con el informe (pesos de personalidad, costos del Horizonte o de tecnologías); se repite el sim |
+| 6 | A | Revisión de contratos y cierre; I sube a Render |
 
-**Pendientes que vienen de las etapas 4 y 4b:**
-- P (tras IA): volver a medir el turno de la cumbre **con rivales** y con un jugador que también investiga el
-  tronco (la simulación de la etapa 4 solo investigaba el camino); si se sale de 40–60, D ajusta costos.
-- P: prueba de rendimiento con **60+ unidades** a la vista en mediano (triángulos y llamadas; meta
-  `calls < 150`, estimado ~120 mil triángulos). UI corrige si se pasa.
-- UI ‖ I: el JS principal pesa **805 KB**, sobre el aviso de 800 KB (`chunkSizeWarningLimit`): partir en
-  trozos (p. ej. vitrina y elegir pueblo con import dinámico) en vez de subir el límite.
-- I: `optimizeDeps.include` ya usa `three/addons/...` (corregido el 21 dic); confirmar en dev que no sale
-  el 504 en la primera carga.
-- Propuesta de datos-pueblos (unidad única que pida la `tecnologiaOrigen`): **rechazada** por el integrador
-  en la etapa 4 (la canoa ya no reemplaza a la barca). Con la 4c los barcos piden puerto, que Avelí compra
-  desde el turno 1.
-- Etapa 5 con todas las propuestas P5-1…P5-13 aceptadas (ver Decisiones y `docs/propuesta-etapa5.md`).
+**Pendientes que vienen de las etapas 4, 4b y 4d:**
+- P (tras IA): cumbre **con rivales** (P6 arriba); si se sale de 40–60, D ajusta costos.
+- P: rendimiento con **60+ unidades** (P7 arriba). UI corrige si se pasa.
+- ~~UI ‖ I: el JS principal pesa 805 KB~~: la 4d partió en trozos (pantallas perezosas y three.js en su propio archivo);
+  la pantalla de diplomacia y el panel de victorias nuevos también se cargan perezosos.
+- I: confirmar en dev que no sale el 504 en la primera carga (`optimizeDeps.include` con `three/addons/...`).
+- Propuesta de unidad única que pida la `tecnologiaOrigen`: **rechazada** en la etapa 4.
 
-**Cierra con:** 500 partidas sin errores, todas terminan; ningún pueblo fuera de ~1/3 ± 10 puntos.
-**Probar:** partida pequeña completa contra 2 rivales en Safari; en PowerShell `npm run sim -- --partidas 20 --mapa pequeno`.
+**Cierra con:** `npx tsc --noEmit`, `npm test` y `npm run build` en verde; 500 + 500 partidas sin errores y todas terminan;
+cada pueblo dentro del criterio de P5-13 (IC de Wilson entero en 1/J ± 10 puntos); IA < 0,5 s por rival en mediano.
+**Probar en el iPad:** `npm run dev -- --host` → partida pequeña con 2 rivales en Normal: ver el turno rival animado (y
+"Saltar"), tocar la capital de un rival conocido → declarar guerra, pelear, proponer paz; abrir el panel de victorias;
+jugar hasta el final. En PowerShell: `npm run sim -- --partidas 20 --mapa pequeno` y mirar `docs/balance/`.
 
 ## Etapa 6 — Pulir y crónica (29 mar – 11 abr 2027) [ ]
 
@@ -285,6 +302,7 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | Niebla | **Azul pizarra oscuro** (`?niebla=1`, por defecto), elegida por Samir el 21 dic; las variantes 2 y 3 quedan solo para comparar. Bandera simple por ahora: se rediseña en la etapa 4 con los pueblos |
 | Etapa 4 (P4-1…P4-8) | Samir aceptó todas las propuestas (21 dic): inspiración por tener el recurso en territorio, permanente; recurso estratégico solo en unidades y ramas de terreno; cumbre = efecto fuerte + 50 puntos; barcos solo por agua, Avelí con canoa; eras sin bloqueo; ramas ocultas no se muestran ("Quedan N"); elegir pueblo con 3 tarjetas; doctrinas después del MVP |
 | Etapa 5 (P5-1…P5-13) | Samir aceptó todas las propuestas de `docs/propuesta-etapa5.md` (21 dic): rivales elegibles (1–2 pequeño, 2–4 mediano); dificultad sin bonos; 3 personalidades; paz/guerra/tregua 5 turnos con aviso previo; victorias Dominio, Ciencia y Puntuación; panel de progreso; turno IA < 0,5 s por rival; balance con IC de Wilson 95 % en 500 partidas por tamaño |
+| Etapa 5, detalles (arquitecto en piloto automático, 22 dic; **Samir lo revisa**) | Lo marcado (A) en contratos.md, "Rivales y victorias": dificultad por defecto Normal; personalidad sorteada aparte si no se elige; diplomacia solo con pueblos conocidos; toda IA debe avisar antes de declarar (el humano no); propuesta de paz sin responder = rechazo; aviso vale 3 turnos; Dominio pide que todos los vivos tengan capital; "cerca de ganar" en Puntuación = ser líder con 75 % de los turnos; si caen todos los humanos termina la partida; en el sim mediano la meta es 1/5 por aparición; "Ver final" simple hasta la crónica |
 | Caminos por niveles (pedido de Samir, 21 dic) | Se aplica al cerrar la 4c: los caminos suben de nivel solos al investigar (tierra con Caminos de Piedra → piedra con una tecnología de Velas → tren con una de Engranajes; arquitecto elige cuáles). Tierra: mitad de costo (como hoy); piedra: un tercio; tren: entre casillas con vía hasta 8 casillas por turno. Sin acción nueva de mejorar; el oro por conexión no cambia. Detalle (integrador, 21 dic): piedra = Gremios de Oficio, tren = Ruedas Dentadas, tren = un cuarto de punto fijo; ver la etapa 4d |
 | Tocar una unidad propia | **Un toque solo la selecciona** y marca sus movimientos; el **segundo toque** abre la tarjeta (pedido de Samir, 21 dic: la tarjeta tapaba casillas vecinas) |
 | Fauna de Quaternius | Modelos bajo **QAL v1.0** aceptados por Samir (21 dic), además de los CC0 (KayKit, Quaternius) |
@@ -300,6 +318,6 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | --- | --- | --- |
 | c | La etapa 2 cae en las semanas fuertes de la tienda (11–31 ene) | Etapa 2 **liviana** (solo mapa, cámara y tarjeta); lo bonito pasa a la etapa 6. Si la semana del 25 ene sigue cargada, la etapa 3 empieza con poco |
 | j | Correr TypeScript en Node (consola y `npm run sim`) | Usar Node LTS que ya quita los tipos solo (`node scripts/sim.ts`, sin dependencia nueva; exige imports con `.ts` y TS sin `enum`/`namespace`). Si da problemas, pedir permiso para `tsx` |
-| k | Personalidad única del MVP | Se llama `equilibrada`; las 6 del diseño entran después |
+| k | ~~Personalidad única del MVP~~ | Resuelto (P5-3): 3 personalidades en formato 6; las otras del diseño entran después (`Personalidad` es ampliable) |
 
 Decisiones del contrato que conviene revisar: ver `docs/contratos.md` → "Decisiones a revisar".

@@ -9,6 +9,7 @@
   "unidadesIniciales": ["colono", "guerrero"],
   "unidadesUnicas": [],
   "edificiosUnicos": [],
+  "lider": { "nombre": "Líder de prueba", "titulo": "Jefe de la plantilla" },
   "cumbre": "plantilla-cumbre",
   "soloPruebas": true,
   "nombresCiudades": [

@@ -22,7 +22,7 @@ function config(semilla: number, tamano: TamanoMapa): ConfigPartida {
   return {
     semilla,
     tamano,
-    jugadores: Array.from({ length: 1 + rivales }, (_, k) => ({ pueblo: 'plantilla', esHumano: k === 0 })),
+    jugadores: Array.from({ length: 1 + rivales }, (_, k) => ({ pueblo: 'plantilla', esHumano: k === 0, personalidad: null })),
     dificultad: 'facil',
     victoriasActivas: ['dominio', 'ciencia', 'puntuacion'],
     seguirTrasVictoria: true,
@@ -89,7 +89,7 @@ describe('forma del estado inicial', () => {
   it.each(TAMANOS)('%s: versiones, turno, límite, jugadores y diplomacia', (tamano) => {
     const t = datos.reglasPorTamano[tamano];
     for (const e of partidas[tamano]) {
-      expect(e.versionFormato).toBe(5);
+      expect(e.versionFormato).toBe(6);
       // Formato 5: ningún camino al generar; asentamientos sin vida (se toman entrando).
       expect(origen(e).casillas.filter((c) => c.camino !== false)).toEqual([]);
       for (const c of origen(e).casillas) if (c.asentamiento !== null) expect(Object.keys(c.asentamiento).sort()).toEqual(['id', 'nombre', 'poblacion']);
@@ -106,7 +106,11 @@ describe('forma del estado inicial', () => {
       expect(m.casillas).toHaveLength(t.ancho * t.alto);
       // Todas las parejas de jugadores empiezan en paz.
       expect(Object.keys(e.diplomacia)).toHaveLength(((1 + t.rivales) * t.rivales) / 2);
-      for (const rel of Object.values(e.diplomacia)) expect(rel.estado).toBe('paz');
+      // Formato 6: sin avisos ni propuestas; conocidos simétricos; nadie cerca de ganar.
+      for (const rel of Object.values(e.diplomacia)) {
+        expect(rel.estado).toBe('paz');
+        expect([rel.avisoGuerraPor, rel.avisoDesdeTurno, rel.pazPropuestaPor]).toEqual([null, null, null]);
+      }
       for (const id of e.ordenJugadores) {
         const j = e.jugadores[id]!;
         expect(j.inicio.mundo).toBe('origen');
@@ -119,6 +123,14 @@ describe('forma del estado inicial', () => {
         expect(j.investigacionActual).toBeNull();
         expect(j.progresoInvestigacion).toBe(0);
         expect(j.capitalOriginal).toBeNull();
+        expect(j.cercaDeGanar).toEqual([]);
+        // Humano: personalidad null; rival: sorteada (nunca null).
+        if (j.esHumano) expect(j.personalidad).toBeNull();
+        else expect(['guerrera', 'constructora', 'exploradora']).toContain(j.personalidad);
+        for (const otro of j.conocidos) {
+          expect(otro).not.toBe(id);
+          expect(e.jugadores[otro]!.conocidos).toContain(id);
+        }
       }
       // Pueblo repetido: cada jugador con nombre propio ("X", "X II", …).
       const nombres = e.ordenJugadores.map((id) => e.jugadores[id]!.nombre);
@@ -379,7 +391,7 @@ describe('partida de 1 jugador (formato 3)', () => {
   it.each(TAMANOS)('%s: 1 jugador, sin diplomacia, con sus unidades y el mismo número de vestigios y asentamientos', (tamano) => {
     const t = datos.reglasPorTamano[tamano];
     for (const s of [0, 1, 2, 3, 4]) {
-      const e = motor.crearPartida({ ...config(s, tamano), jugadores: [{ pueblo: 'plantilla', esHumano: true }], victoriasActivas: ['puntuacion'] });
+      const e = motor.crearPartida({ ...config(s, tamano), jugadores: [{ pueblo: 'plantilla', esHumano: true, personalidad: null }], victoriasActivas: ['puntuacion'] });
       expect(e.ordenJugadores).toEqual(['j0']);
       expect(e.diplomacia).toEqual({});
       expect(Object.keys(origen(e).niebla)).toEqual(['j0']);
@@ -460,10 +472,13 @@ describe('config o datos inválidos lanzan Error', () => {
     ['semilla > 2^32-1', { ...base, semilla: 2 ** 32 }],
     ['tamaño desconocido', { ...base, tamano: 'grande' }],
     ['sin jugadores', { ...base, jugadores: [] }],
-    ['jugadores de más', { ...base, jugadores: [...base.jugadores, { pueblo: 'plantilla', esHumano: false }] }],
+    ['jugadores de más', { ...base, jugadores: [...base.jugadores, { pueblo: 'plantilla', esHumano: false, personalidad: null }] }],
     ['pueblo que no existe', { ...base, jugadores: base.jugadores.map((j) => ({ ...j, pueblo: 'nadie' })) }],
     ['esHumano no booleano', { ...base, jugadores: base.jugadores.map((j) => ({ ...j, esHumano: 'si' })) }],
     ['dificultad desconocida', { ...base, dificultad: 'x' }],
+    // Formato 6: el humano no lleva personalidad; una personalidad que no existe tampoco.
+    ['humano con personalidad', { ...base, jugadores: base.jugadores.map((j, k) => (k === 0 ? { ...j, personalidad: 'guerrera' } : j)) }],
+    ['personalidad desconocida', { ...base, jugadores: base.jugadores.map((j, k) => (k === 1 ? { ...j, personalidad: 'equilibrada' } : j)) }],
     ['vía de victoria fuera del MVP', { ...base, victoriasActivas: ['cultura'] }],
     ['vía de victoria repetida', { ...base, victoriasActivas: ['dominio', 'dominio'] }],
     ['seguirTrasVictoria no booleano', { ...base, seguirTrasVictoria: 1 }],
@@ -504,7 +519,7 @@ const TRES = ['aveli', 'tarqa', 'kauri'];
 function configReal(semilla: number, tamano: TamanoMapa): ConfigPartida {
   const rot = [...TRES.slice(semilla % 3), ...TRES.slice(0, semilla % 3)]; // rota el orden
   const pueblos = tamano === 'pequeno' ? rot : [...rot, rot[0]!, rot[1]!];
-  return { ...config(semilla, tamano), jugadores: pueblos.map((pueblo, k) => ({ pueblo, esHumano: k === 0 })) };
+  return { ...config(semilla, tamano), jugadores: pueblos.map((pueblo, k) => ({ pueblo, esHumano: k === 0, personalidad: null })) };
 }
 const reales: Record<TamanoMapa, EstadoJuego[]> = {
   pequeno: SEMILLAS.map((s) => motor.crearPartida(configReal(s, 'pequeno'))),
@@ -526,12 +541,12 @@ function condicionVista(e: EstadoJuego, jugador: string, tec: string): boolean {
   });
 }
 
-describe.each(TAMANOS)('pueblos reales en 100 semillas: %s (formato 5)', (tamano) => {
+describe.each(TAMANOS)('pueblos reales en 100 semillas: %s (formato 6)', (tamano) => {
   const g = datos.reglas.generacion;
 
-  it('formato 5, inspiraciones [], tecnologiaOrigen conocida (tras la inicial) y primera aparecida', () => {
+  it('formato 6, inspiraciones [], tecnologiaOrigen conocida (tras la inicial) y primera aparecida', () => {
     const p = revisarReales(tamano, (e, problema) => {
-      if (e.versionFormato !== 5) problema(`versionFormato ${e.versionFormato}`);
+      if (e.versionFormato !== 6) problema(`versionFormato ${e.versionFormato}`);
       for (const id of e.ordenJugadores) {
         const j = e.jugadores[id]!;
         const def = datos.pueblos[j.pueblo]!;
@@ -659,7 +674,7 @@ describe('pueblos repetidos sin alternos en los datos (resguardo del motor)', ()
     delete sin.pueblos['tarqa']!.nombresAlternos;
     delete sin.pueblos['tarqa']!.coloresAlternos;
     const m2 = crearMotor(sin);
-    const cfg = { ...config(4, 'mediano'), jugadores: Array.from({ length: 4 }, (_, k) => ({ pueblo: 'tarqa', esHumano: k === 0 })) };
+    const cfg = { ...config(4, 'mediano'), jugadores: Array.from({ length: 4 }, (_, k) => ({ pueblo: 'tarqa', esHumano: k === 0, personalidad: null })) };
     const e = m2.crearPartida(cfg);
     const js = e.ordenJugadores.map((id) => e.jugadores[id]!);
     expect(js.map((j) => j.nombre)).toEqual(['Tarqa', 'Tarqa II', 'Tarqa III', 'Tarqa IV']);
@@ -672,7 +687,7 @@ describe('pueblos repetidos sin alternos en los datos (resguardo del motor)', ()
   it('una tecnologiaOrigen que no es de capa terreno (dato mal hecho) queda solo conocida', () => {
     const mal: DatosJuego = structuredClone(datos);
     mal.pueblos['tarqa']!.tecnologiaOrigen = 'surcos-y-semillas';
-    const e = crearMotor(mal).crearPartida({ ...config(2, 'pequeno'), jugadores: [{ pueblo: 'tarqa', esHumano: true }] });
+    const e = crearMotor(mal).crearPartida({ ...config(2, 'pequeno'), jugadores: [{ pueblo: 'tarqa', esHumano: true, personalidad: null }] });
     const j = e.jugadores['j0']!;
     expect(j.tecnologiasConocidas).toEqual(['fogon-comun', 'surcos-y-semillas']);
     expect(j.tecnologiasAparecidas).not.toContain('surcos-y-semillas');

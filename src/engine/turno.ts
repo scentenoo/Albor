@@ -2,6 +2,7 @@
 // (docs/contratos.md → "Cierre del turno", "Fin de la partida al límite").
 // Las funciones que reciben `EstadoJuego` modifican esa copia (la hizo aplicarAccion).
 import { casillaMut, evento, movimientoMaximo, nivelDePoblacion } from './comun.ts';
+import { cerrarRondaDiplomacia, rechazarPropuestasSinResponder } from './diplomacia.ts';
 import { costoInvestigacion } from './investigacion.ts';
 import { efectosDeJugador, RECURSOS_RENDIMIENTO, rendimientoCero, rendimientoCiudad, umbralCrecer, vidaMaxCiudad } from './rendimiento.ts';
 import { idsOrdenados, redondear, tiene, type Datos, type Estado } from './util.ts';
@@ -80,7 +81,7 @@ function estadisticas(datos: Datos, estado: Estado, jugador: IdJugador): Estadis
   };
 }
 
-function registrarTurno(datos: Datos, estado: EstadoJuego): void {
+export function registrarTurno(datos: Datos, estado: EstadoJuego): void {
   const porJugador: RegistroTurno['porJugador'] = {};
   for (const id of estado.ordenJugadores) porJugador[id] = estadisticas(datos, estado, id);
   estado.cronica.turnos.push({ turno: estado.turno, porJugador });
@@ -140,11 +141,14 @@ export function revisarEliminados(datos: Datos, estado: EstadoJuego, eventos: Ev
 // terminar-turno
 // ---------------------------------------------------------------------------
 
-/** Cierre del turno de `x`, en el orden exacto del contrato (pasos 1–6; el 7, niebla, lo hace aplicarAccion). */
+/** Cierre del turno de `x`, en el orden exacto del contrato (pasos 0–6; el 7, niebla, lo hace aplicarAccion). */
 export function terminarTurno(datos: Datos, estado: EstadoJuego, x: IdJugador, eventos: Evento[]): void {
   const jugador = estado.jugadores[x]!;
   const reglas = datos.reglas;
   const ingreso = rendimientoCero();
+
+  // 0. Formato 6: propuestas de paz que X recibió y no respondió → rechazo automático.
+  rechazarPropuestasSinResponder(estado, x, eventos);
 
   // 1. Ciudades de X por id numérico.
   for (const id of idsOrdenados(estado.ciudades)) {
@@ -220,7 +224,9 @@ export function terminarTurno(datos: Datos, estado: EstadoJuego, x: IdJugador, e
   const vivo = (id: IdJugador): boolean => !estado.jugadores[id]!.eliminado;
   let siguiente = orden.slice(posX + 1).find(vivo);
   if (siguiente === undefined) {
-    // (a) Formato 5: ya no se curan asentamientos (no tienen vida). (b) Foto del turno.
+    // (a) Formato 6: fin de treguas y de avisos vencidos (en el formato 5 este paso quedó libre).
+    cerrarRondaDiplomacia(datos, estado, eventos);
+    // (b) Foto del turno.
     registrarTurno(datos, estado);
     // (c) Fin al límite: no hay paso 6.
     if (estado.turno >= estado.limiteTurnos) {

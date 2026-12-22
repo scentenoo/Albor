@@ -16,6 +16,11 @@
 // libres se toman entrando (sin vida, sin 'sumar-asentamiento', no se atacan).
 // Etapa 4d (2026-12-21, formato sigue en 5): caminos por niveles (NivelCamino,
 // reglas.caminos.niveles, ApiCaminos.nivelCamino); movimiento en 12 fracciones por punto.
+// Versión de formato 6: 2026-12-22 (etapa 5, rivales y victorias): Dificultad con
+// 'normal', 3 personalidades, ConfigJugador.personalidad, aviso de guerra y tregua en
+// RelacionDiplomatica, Jugador.conocidos y .cercaDeGanar, acción 'avisar-guerra',
+// eventos públicos, ProgresoVia.cerca, ApiIA (decidirTurno), ApiDiplomacia,
+// ApiVictorias, ApiEventos, DefPersonalidad y reglas de diplomacia/victorias/IA.
 // Explicación completa y historial en docs/contratos.md.
 //
 // Este archivo SOLO declara tipos: no tiene lógica ni imports (sin DOM ni Three).
@@ -126,14 +131,36 @@ export interface DefNivelCamino {
 /** Tamaños del MVP. Futuro: 'grande' (32×32). */
 export type TamanoMapa = 'pequeno' | 'mediano';
 
-/** Dos dificultades en el MVP. Futuras: hasta 5 niveles. */
-export type Dificultad = 'facil' | 'dificil';
+/**
+ * Formato 6: tres dificultades. Cambian SOLO cómo juega la IA (errores a propósito,
+ * frenar al líder); ninguna da bonos (P5-2). Futuras: 'experta' (con ventajas).
+ */
+export type Dificultad = 'facil' | 'normal' | 'dificil';
 
 /**
- * Una sola personalidad en el MVP. Futuras: 'conquistador' | 'mercader' |
- * 'sabio' | 'mistico' | 'expansionista' | 'prudente'.
+ * Formato 6: tres personalidades (P5-3). Son juegos de pesos de la IA (datos en
+ * src/data/personalidades.json). Futuras: 'mercader' | 'sabia' | 'mistica' | 'prudente'…
  */
-export type Personalidad = 'equilibrada';
+export type Personalidad = 'guerrera' | 'constructora' | 'exploradora';
+
+/**
+ * Formato 6. Lo que la IA puntúa; cada personalidad da un peso a cada factor
+ * (DefPersonalidad.pesos). Ampliable (futuros: 'comerciar', 'espiar'…).
+ */
+export type FactorIA =
+  | 'atacar'
+  | 'defender'
+  | 'comprar-militar'
+  | 'fundar'
+  | 'tomar-asentamiento'
+  | 'explorar'
+  | 'edificios'
+  | 'mejoras'
+  | 'caminos'
+  | 'puerto'
+  | 'horizonte'
+  | 'investigar'
+  | 'frenar-lider';
 
 /** Caminos de ciudad del MVP. Futuros: 'mercado' | 'santuario' | 'embajada'. */
 export type Especializacion = 'forja' | 'academia';
@@ -143,7 +170,10 @@ export type ViaVictoriaMVP = 'dominio' | 'ciencia' | 'puntuacion';
 export type ViaVictoriaFutura = 'economia' | 'cultura' | 'diplomacia';
 export type ViaVictoria = ViaVictoriaMVP | ViaVictoriaFutura;
 
-/** MVP usa 'guerra' y 'paz'. 'tregua' y 'alianza' quedan reservadas. */
+/**
+ * Formato 6: el MVP usa 'paz', 'guerra' y 'tregua' (tras firmar la paz, reglas.diplomacia.
+ * turnosTregua turnos sin poder declarar guerra; luego vuelve sola a 'paz'). 'alianza' reservada.
+ */
 export type EstadoDiplomatico = 'guerra' | 'paz' | 'tregua' | 'alianza';
 
 /** Radio del territorio de una ciudad: 1 al fundar, la cultura lo sube a 2 y 3. */
@@ -180,7 +210,7 @@ export interface Punto2D {
 
 export interface EstadoJuego {
   /**
-   * Versión del formato de guardado (actual: 5). Sube SOLO cuando cambia la
+   * Versión del formato de guardado (actual: 6). Sube SOLO cuando cambia la
    * forma de EstadoJuego (lo que se guarda). Cambios en DatosJuego o en las
    * firmas de funciones no la suben (para los datos está versionDatos).
    */
@@ -263,6 +293,17 @@ export interface Jugador {
   capitalOriginal: IdCiudad | null;
   /** Sin ciudades ni unidades: ya no juega, pero sigue en la crónica. */
   eliminado: boolean;
+  /**
+   * Nuevo en formato 6. Pueblos que ya conoció (vio con niebla 2 una unidad o ciudad
+   * suya), en el orden en que los conoció. No se pierde. La diplomacia solo se hace con
+   * conocidos y el panel de victorias muestra "?" para los demás (P5-10).
+   */
+  conocidos: IdJugador[];
+  /**
+   * Nuevo en formato 6. Vías en que ya se anunció "está cerca de ganar" (evento
+   * 'cerca-de-ganar', una sola vez por vía y partida), en orden.
+   */
+  cercaDeGanar: ViaVictoriaMVP[];
 }
 
 export interface Mundo {
@@ -379,8 +420,18 @@ export interface RelacionDiplomatica {
   estado: EstadoDiplomatico;
   /** Turno en que empezó el estado actual. */
   desdeTurno: number;
-  /** Quién propuso paz y aún espera respuesta (null = nadie). */
+  /**
+   * Quién propuso paz y aún espera respuesta (null = nadie). Si el otro termina su
+   * turno sin responder, cuenta como rechazo (contratos.md, "Diplomacia").
+   */
   pazPropuestaPor: IdJugador | null;
+  /**
+   * Nuevo en formato 6. Quién avisó que va a declarar la guerra ('avisar-guerra') y
+   * en qué turno (los dos null si no hay aviso vigente). La IA solo puede declarar
+   * con un aviso suyo de un turno anterior (P5-6); el humano declara sin aviso.
+   */
+  avisoGuerraPor: IdJugador | null;
+  avisoDesdeTurno: number | null;
 }
 
 export interface Cronica {
@@ -438,6 +489,12 @@ export type EstadoFinal =
 export interface ConfigJugador {
   pueblo: IdPueblo;
   esHumano: boolean;
+  /**
+   * Nuevo en formato 6. null en el humano (obligatorio). En un rival: la personalidad
+   * elegida, o null = la sortea el motor con un generador aparte derivado de la semilla
+   * (no toca estado.rng; contratos.md, "Rivales y dificultad").
+   */
+  personalidad: Personalidad | null;
 }
 
 export interface ConfigPartida {
@@ -447,9 +504,12 @@ export interface ConfigPartida {
   /**
    * El primero suele ser el humano. Largo entre 1 y 1 + reglasPorTamano[tamano].rivales
    * (desde la etapa 3 se permite jugar con menos rivales, o solo: partida de 1 jugador).
+   * Formato 6: el número de rivales es jugadores.length − (humanos). La UI ofrece de
+   * reglasPorTamano.rivalesMinimo a .rivales (P5-1: 1–2 en pequeño, 2–4 en mediano);
+   * el motor acepta 0 para pruebas. Sin humanos = partida de IA contra IA (simulador).
    */
   jugadores: ConfigJugador[];
-  /** Dificultad de todos los rivales. */
+  /** Dificultad de todos los rivales (formato 6: 'facil' | 'normal' | 'dificil'). */
   dificultad: Dificultad;
   victoriasActivas: ViaVictoriaMVP[];
   /** true en partidas normales; el simulador puede usar false para cortar antes. */
@@ -525,6 +585,15 @@ export interface AccionExpandirFrontera extends AccionBase {
   /** Gasta cultura para subir el radio de la ciudad en 1. */
   ciudad: IdCiudad;
 }
+/**
+ * Nuevo en formato 6. Aviso público de que se declarará la guerra ("Tarqa mira tus
+ * fronteras con recelo"). Solo en 'paz'; la IA lo manda al menos un turno antes de declarar.
+ */
+export interface AccionAvisarGuerra extends AccionBase {
+  tipo: 'avisar-guerra';
+  contra: IdJugador;
+}
+/** Solo desde 'paz' (no en tregua). La IA necesita un aviso suyo vigente de un turno anterior. */
 export interface AccionDeclararGuerra extends AccionBase {
   tipo: 'declarar-guerra';
   contra: IdJugador;
@@ -557,6 +626,7 @@ export type Accion =
   | AccionInvestigar
   | AccionEspecializar
   | AccionExpandirFrontera
+  | AccionAvisarGuerra
   | AccionDeclararGuerra
   | AccionProponerPaz
   | AccionResponderPaz
@@ -610,10 +680,19 @@ export type Evento = EventoBase &
     | { tipo: 'camino-construido'; costo: number }
     | { tipo: 'ciudad-conectada'; ciudad: IdCiudad }
     | { tipo: 'ciudad-desconectada'; ciudad: IdCiudad }
+    // Formato 6: diplomacia (quién ve cada uno: ApiEventos.eventoVisiblePara).
+    | { tipo: 'guerra-avisada'; por: IdJugador; contra: IdJugador }
     | { tipo: 'guerra-declarada'; por: IdJugador; contra: IdJugador }
     | { tipo: 'paz-propuesta'; por: IdJugador; a: IdJugador }
+    /** Al firmar empieza la tregua. */
     | { tipo: 'paz-firmada'; entre: [IdJugador, IdJugador] }
-    | { tipo: 'paz-rechazada'; por: IdJugador; a: IdJugador }
+    /** `automatica` = el que la recibió terminó su turno sin responder. */
+    | { tipo: 'paz-rechazada'; por: IdJugador; a: IdJugador; automatica: boolean }
+    | { tipo: 'tregua-terminada'; entre: [IdJugador, IdJugador] }
+    /** Formato 6: `jugador` conoció a `otro` (los dos reciben uno). */
+    | { tipo: 'jugador-conocido'; otro: IdJugador }
+    /** Formato 6: pasó el umbral de una vía (público; una vez por jugador y vía). */
+    | { tipo: 'cerca-de-ganar'; quien: IdJugador; via: ViaVictoriaMVP; progreso: ProgresoVia }
     | { tipo: 'jugador-eliminado'; eliminado: IdJugador }
     | { tipo: 'victoria'; victoria: VictoriaLograda }
     | { tipo: 'partida-terminada'; final: EstadoFinal }
@@ -657,6 +736,11 @@ export interface ProgresoVia {
   fraccion: number;
   /** Texto corto: "2 de 3 capitales", "1 de 2 etapas". */
   detalle: string;
+  /**
+   * Nuevo en la etapa 5. Pasa el umbral reglas.victorias.umbralCerca (regla exacta por
+   * vía en contratos.md, "Victorias"). Es lo que dispara 'cerca-de-ganar'.
+   */
+  cerca: boolean;
 }
 
 /** Por jugador, solo las vías activas en la partida. */
@@ -712,17 +796,54 @@ export interface Motor {
 // 8. API de la IA rival (la implementa `ia-rivales` en src/engine/ai)
 // -----------------------------------------------------------------------------
 
+/** Formato 6. Opciones de la IA (no van al estado: pueden ser opcionales). */
+export interface OpcionesIA {
+  /** Tope de acciones por turno antes de mandar 'terminar-turno' (por defecto 300). */
+  maxAcciones?: number;
+  /** true = devuelve también `razones` (para depurar y para pruebas). */
+  conRazones?: boolean;
+}
+
+/** Lo que devuelve un turno de la IA. */
+export interface TurnoIA {
+  /**
+   * Acciones en orden; la última SIEMPRE es 'terminar-turno'. Garantía: aplicadas una
+   * tras otra con motor.aplicarAccion desde el mismo estado, TODAS dan ok: true.
+   */
+  acciones: Accion[];
+  /** Mismo largo que `acciones` si opciones.conRazones (frase corta y puntaje); si no, []. */
+  razones: { motivo: string; puntaje: number }[];
+}
+
 /**
- * Juega el turno completo de un rival: pide accionesValidas, puntúa, elige y
- * aplica con motor.aplicarAccion hasta mandar 'terminar-turno'. Determinista:
- * si necesita azar (errores en 'facil'), lo deriva de estado.rng + jugador +
- * turno sin tocar estado.rng. No mira casillas con niebla 0 de ese jugador.
+ * Formato 6. Lo que exporta src/engine/ai/index.ts. Funciones puras y deterministas:
+ * - Solo usan el motor (`accionesValidas`, `aplicarAccion` sobre copias para planear,
+ *   `preverCombate`, `sugerirInvestigacion`, `progresoVictorias`, `puntos`), las funciones
+ *   de solo lectura de src/engine (investigacion.ts → infoTecnologia, caminos.ts,
+ *   rendimiento.ts, hex.ts, diplomacia.ts) y motor.datos. Nunca editan el estado.
+ * - Azar (errores en 'facil'/'normal'): un mulberry32 LOCAL sembrado con
+ *   semillaIA = (estado.rng ^ Math.imul(n + 1, 0x9e3779b1) ^ Math.imul(estado.turno, 0x85ebca6b)) >>> 0,
+ *   con n = índice del jugador en ordenJugadores. No toca estado.rng. Nunca Math.random ni Date.now.
+ * - Niebla: no usan nada de casillas con niebla 0 para ese jugador (sí pueden elegir un
+ *   destino de accionesValidas que esté ahí: "explorar"); unidades ajenas solo con niebla 2.
+ *   Datos públicos sí: puntos, progresoVictorias, diplomacia, eventos públicos.
+ * - Presupuesto: < 0,5 s por rival y turno en mediano (Node). Se logra limitando
+ *   candidatos (no midiendo el reloj).
  */
-export type JugarTurnoIA = (
-  motor: Motor,
-  estado: SoloLectura<EstadoJuego>,
-  jugador: IdJugador,
-) => { estado: EstadoJuego; acciones: Accion[]; eventos: Evento[] };
+export interface ApiIA {
+  /** Decide el turno completo de `jugador` (debe ser estado.jugadorActivo y no humano; si no, Error). */
+  decidirTurno(motor: Motor, estado: SoloLectura<EstadoJuego>, jugador: IdJugador, opciones?: OpcionesIA): TurnoIA;
+  /**
+   * Atajo: decidirTurno + aplicar todo. `eventos` = los de cada acción, en orden.
+   * Lanza Error si alguna acción da ok: false (sería un error de la IA).
+   */
+  jugarTurno(
+    motor: Motor,
+    estado: SoloLectura<EstadoJuego>,
+    jugador: IdJugador,
+    opciones?: OpcionesIA,
+  ): { estado: EstadoJuego; acciones: Accion[]; eventos: Evento[] };
+}
 
 // -----------------------------------------------------------------------------
 // 9. Tipos de los datos (src/data/*.json). Aquí SÍ hay campos opcionales (`?`):
@@ -747,6 +868,8 @@ export interface DatosJuego {
    */
   especializaciones: Partial<Record<Especializacion, DefEspecializacion>>;
   eras: DefEra[];
+  /** Formato 6. Las 3 personalidades de la IA (src/data/personalidades.json). */
+  personalidades: Record<Personalidad, DefPersonalidad>;
   reglas: ReglasGenerales;
   reglasPorTamano: Record<TamanoMapa, ReglasPorTamano>;
 }
@@ -969,6 +1092,58 @@ export interface DefPueblo {
   nombresCiudades: string[];
   /** Etapa 4. true = pueblo de pruebas ("plantilla"): la UI no lo ofrece y no se le pide árbol propio ni cumbre real. */
   soloPruebas?: boolean;
+  /**
+   * Etapa 5. Líder que habla en la tarjeta de diplomacia (P5-4). Las frases son de la
+   * personalidad (DefPersonalidad.frases); `{lider}` se reemplaza por este nombre.
+   * Omitido = se usa el nombre del jugador. La prueba de datos lo exige en los 3 pueblos reales.
+   */
+  lider?: { nombre: string; titulo: string };
+}
+
+/** Frases de un líder según su personalidad (P5-4, P5-7). Marcas: {lider}, {pueblo}, {otro}. */
+export interface FrasesPersonalidad {
+  /** Al conocerse ("Soy {lider}. Los de {pueblo} respetamos la fuerza."). */
+  saludo: string;
+  /** Al avisar guerra ("{pueblo} mira tus fronteras con recelo"). */
+  aviso: string;
+  declara: string;
+  /** Acepta la paz porque va perdiendo / porque la guerra ya duró mucho. */
+  aceptaPazPerdiendo: string;
+  aceptaPazCansancio: string;
+  rechazaPaz: string;
+  /** Propone paz ella. */
+  proponePaz: string;
+}
+
+/** Formato 6. Una personalidad de la IA (src/data/personalidades.json). Pesos, no código. */
+export interface DefPersonalidad {
+  id: Personalidad;
+  /** Nombre visible ("Guerrera"); los finales los elige datos-pueblos. */
+  nombre: string;
+  descripcion: string;
+  /** Forma del emblema en la tarjeta de diplomacia (lo dibuja interfaz-arte). */
+  emblema: string;
+  /** Multiplicador de cada factor (1 = normal, 0 = nunca, 2 = el doble). Deben estar los 13. */
+  pesos: Record<FactorIA, number>;
+  guerra: {
+    /** Avisa guerra a un vecino si su fuerza cerca del frente ≥ ventajaParaAvisar × la del otro (ej. 1.3). */
+    ventajaParaAvisar: number;
+    /** Acepta la paz tras estos turnos en guerra aunque vaya ganando (P5-7: 10). */
+    turnosParaAceptarPaz: number;
+  };
+  /** Oro que intenta guardar sin gastar (para no quedarse en 0). */
+  reservaOro: number;
+  frases: FrasesPersonalidad;
+}
+
+/** Formato 6. Cómo juega cada dificultad (reglas.ia). Sin bonos de recursos (P5-2). */
+export interface DefDificultadIA {
+  /** 0..1. Probabilidad de NO elegir la mejor acción en cada decisión (elige entre las 2.ª y 3.ª). */
+  probError: number;
+  /** Frena al que está cerca de ganar (subir el peso 'frenar-lider' contra él). */
+  frenaLider: boolean;
+  /** Se pone de acuerdo con las otras IA: todas avisan y declaran al líder cerca de ganar. */
+  coordina: boolean;
 }
 
 /**
@@ -1032,7 +1207,10 @@ export interface ReglasPorTamano {
   ancho: number;
   alto: number;
   limiteTurnos: number;
+  /** Máximo de rivales y valor por defecto de la UI. */
   rivales: number;
+  /** Formato 6. Mínimo de rivales que ofrece la UI (P5-1: 1 en pequeño, 2 en mediano). El motor acepta 0. */
+  rivalesMinimo: number;
   /** Etapas del Proyecto Horizonte para ganar por Ciencia. */
   etapasHorizonte: number;
   /** Distancia hex mínima entre dos casillas de inicio (ej. 6 en pequeño). */
@@ -1170,7 +1348,36 @@ export interface ReglasGenerales {
   experienciaPorRango: number[];
   /** Números de la fórmula de combate (docs/contratos.md, "Combate"). */
   combate: ReglasCombate;
-  horizonte: { tecnologiaRequerida: IdTecnologia; costoOroPorEtapa: number[] };
+  /**
+   * Proyecto Horizonte (victoria por Ciencia). Formato 6: con nombre y una etapa con
+   * nombre por cada una (ver contratos.md, "Victorias"). costoOroPorEtapa[k] = costo de la
+   * etapa k+1 del jugador (sin descuentos); largo ≥ el mayor reglasPorTamano.etapasHorizonte.
+   */
+  horizonte: {
+    tecnologiaRequerida: IdTecnologia;
+    costoOroPorEtapa: number[];
+    /** "Proyecto Horizonte". */
+    nombre: string;
+    descripcion: string;
+    /** Un nombre por etapa, mismo largo que costoOroPorEtapa ("Observatorio de Mareas"…). */
+    etapas: { nombre: string; descripcion: string }[];
+  };
+  /** Formato 6. Diplomacia (contratos.md, "Diplomacia"). */
+  diplomacia: {
+    /** Turnos de tregua al firmar la paz, contando el de la firma (P5-5: 5). */
+    turnosTregua: number;
+    /** Turnos que la IA espera entre avisar y poder declarar (P5-6: 1). */
+    turnosAviso: number;
+    /** El aviso sirve hasta este número de turnos después de darlo; luego se borra (propuesta: 3). */
+    vigenciaAviso: number;
+  };
+  /** Formato 6. Victorias. */
+  victorias: {
+    /** 0..1. "Cerca de ganar" (P5-11: 0.75). */
+    umbralCerca: number;
+  };
+  /** Formato 6. Cómo juega cada dificultad (P5-2). */
+  ia: Record<Dificultad, DefDificultadIA>;
   puntos: {
     porPoblacion: number;
     porTecnologia: number;
@@ -1426,4 +1633,39 @@ export interface ApiCaminos {
    * Un tramo entre dos casillas usa el MENOR de los dos niveles (movimiento y dibujo).
    */
   nivelCamino(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, lugar: Lugar): NivelCamino | null;
+}
+
+// -----------------------------------------------------------------------------
+// 11. Formato 6 (etapa 5): diplomacia, victorias y eventos visibles. Funciones
+//     puras de solo lectura que implementa `motor`; las usan el motor, la IA y la UI.
+// -----------------------------------------------------------------------------
+
+/** Lo que exporta src/engine/diplomacia.ts. */
+export interface ApiDiplomacia {
+  /** "jA|jB" con A antes que B en ordenJugadores; null si son el mismo o alguno no existe. */
+  claveDiplomacia(estado: SoloLectura<EstadoJuego>, a: IdJugador, b: IdJugador): string | null;
+  /** La relación entre a y b (null si claveDiplomacia es null). */
+  relacion(estado: SoloLectura<EstadoJuego>, a: IdJugador, b: IdJugador): SoloLectura<RelacionDiplomatica> | null;
+  /** estado === 'guerra' (lo único que permite atacar). */
+  enGuerra(estado: SoloLectura<EstadoJuego>, a: IdJugador, b: IdJugador): boolean;
+  /** Turnos de tregua que quedan contando el actual (0 si no hay tregua). */
+  turnosDeTregua(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, a: IdJugador, b: IdJugador): number;
+}
+
+/** Lo que exporta src/engine/victorias.ts (Motor.progresoVictorias llama a la de aquí). */
+export interface ApiVictorias {
+  progresoVictorias(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>): ProgresoVictorias;
+  /** Capitales originales que controla y cuántas hay en la partida (ciudades con esCapitalOriginal). */
+  capitalesControladas(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): { controla: number; total: number };
+  /** Σ etapasHorizonte de las ciudades que hoy son suyas. */
+  etapasHorizonteDe(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): number;
+}
+
+/** Lo que exporta src/engine/eventos.ts. */
+export interface ApiEventos {
+  /**
+   * Si `jugador` debe enterarse de `evento` (avisos, reproducción del turno rival,
+   * resumen). Regla exacta en contratos.md, "Eventos públicos y avisos".
+   */
+  eventoVisiblePara(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, evento: SoloLectura<Evento>, jugador: IdJugador): boolean;
 }

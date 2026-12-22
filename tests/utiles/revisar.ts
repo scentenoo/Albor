@@ -320,11 +320,15 @@ export function problemasInvariantes(e: Estado): string[] {
 /** Orden de los tipos en la unión `Accion` de types.ts. */
 export const ORDEN_TIPOS: readonly TipoAccion[] = [
   'mover-unidad', 'atacar', 'fundar-ciudad', 'comprar-unidad', 'comprar-edificio', 'comprar-mejora',
-  'construir-camino', 'comprar-etapa-horizonte', 'investigar', 'especializar', 'expandir-frontera', 'declarar-guerra',
-  'proponer-paz', 'responder-paz', 'terminar-turno',
+  'construir-camino', 'comprar-etapa-horizonte', 'investigar', 'especializar', 'expandir-frontera', 'avisar-guerra',
+  'declarar-guerra', 'proponer-paz', 'responder-paz', 'terminar-turno',
 ];
 
-/** Clave de orden del contrato: tipo, luego unidad/ciudad por número, luego casilla, luego id de datos. */
+/**
+ * Clave de orden del contrato: tipo, luego unidad/ciudad por número, luego casilla, luego id de datos.
+ * Formato 6: la diplomacia va por la posición del otro en ordenJugadores y, en responder-paz, acepta true
+ * antes que false (segundo número 0 = true, 1 = false).
+ */
 function claveOrden(e: Estado, a: Accion): [number, number, number, string] {
   const m = e.mundos['origen']!;
   const num = (id: string) => Number(id.replace(/^\D+/, ''));
@@ -341,6 +345,11 @@ function claveOrden(e: Estado, a: Accion): [number, number, number, string] {
     case 'especializar': return [t, num(a.ciudad), -1, a.especializacion];
     case 'expandir-frontera': return [t, num(a.ciudad), -1, ''];
     case 'construir-camino': return [t, -1, idx(a.lugar.hex), ''];
+    case 'comprar-etapa-horizonte': return [t, num(a.ciudad), -1, ''];
+    case 'avisar-guerra':
+    case 'declarar-guerra': return [t, e.ordenJugadores.indexOf(a.contra), -1, ''];
+    case 'proponer-paz': return [t, e.ordenJugadores.indexOf(a.a), -1, ''];
+    case 'responder-paz': return [t, e.ordenJugadores.indexOf(a.de), a.acepta ? 0 : 1, ''];
     default: return [t, -1, -1, ''];
   }
 }
@@ -355,9 +364,6 @@ export function problemasOrden(e: Estado, lista: readonly Accion[]): string[] {
     const cmp = a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || (a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0);
     if (cmp > 0) p.push(`fuera de orden: ${JSON.stringify(lista[k - 1])} antes de ${JSON.stringify(lista[k])}`);
     if (cmp === 0) p.push(`repetida: ${JSON.stringify(lista[k])}`);
-  }
-  for (const a of lista) {
-    if (['comprar-etapa-horizonte', 'declarar-guerra', 'proponer-paz', 'responder-paz'].includes(a.tipo)) p.push(`etapa 3 no lista ${a.tipo}`);
   }
   return p;
 }
@@ -391,6 +397,7 @@ export function muestrasCandidatas(e: Estado, azar: () => number, cuantas: numbe
       case 'investigar': salida.push({ tipo, jugador: quien, tecnologia: elegir(tecnologias) }); break;
       case 'especializar': salida.push({ tipo, jugador: quien, ciudad: elegir(ciudades), especializacion: elegir(['forja', 'academia'] as const) }); break;
       case 'expandir-frontera': salida.push({ tipo, jugador: quien, ciudad: elegir(ciudades) }); break;
+      case 'avisar-guerra': salida.push({ tipo, jugador: quien, contra: elegir(jugadores) }); break;
       case 'declarar-guerra': salida.push({ tipo, jugador: quien, contra: elegir(jugadores) }); break;
       case 'proponer-paz': salida.push({ tipo, jugador: quien, a: elegir(jugadores) }); break;
       case 'responder-paz': salida.push({ tipo, jugador: quien, de: elegir(jugadores), acepta: azar() < 0.5 }); break;
@@ -601,4 +608,42 @@ export function alcanceEsperado(e: Estado, u: SoloLectura<Unidad>) {
     return salida;
   };
   return { restante, destinos, movimientoFinal, camino: caminoA };
+}
+
+// -----------------------------------------------------------------------------
+// Formato 6: invariantes de diplomacia, conocidos y "cerca de ganar" (contratos.md, "Rivales y victorias")
+// -----------------------------------------------------------------------------
+
+/** Lo que siempre debe valer: avisos solo en paz y de uno del par, propuestas solo en guerra, conocidos simétricos. */
+export function problemasDiplomacia(e: Estado): string[] {
+  const p: string[] = [];
+  const orden = e.ordenJugadores;
+  for (let a = 0; a < orden.length; a++) {
+    for (let b = a + 1; b < orden.length; b++) {
+      const k = `${orden[a]}|${orden[b]}`;
+      const r = e.diplomacia[k];
+      if (r === undefined) {
+        p.push(`falta la relación ${k}`);
+        continue;
+      }
+      const par = [orden[a], orden[b]];
+      if (!['paz', 'guerra', 'tregua'].includes(r.estado)) p.push(`${k}: estado ${r.estado}`);
+      if ((r.avisoGuerraPor === null) !== (r.avisoDesdeTurno === null)) p.push(`${k}: aviso a medias`);
+      if (r.avisoGuerraPor !== null && (r.estado !== 'paz' || !par.includes(r.avisoGuerraPor))) p.push(`${k}: aviso de ${r.avisoGuerraPor} en ${r.estado}`);
+      if (r.pazPropuestaPor !== null && (r.estado !== 'guerra' || !par.includes(r.pazPropuestaPor))) p.push(`${k}: propuesta de ${r.pazPropuestaPor} en ${r.estado}`);
+      if (r.desdeTurno > e.turno + 1) p.push(`${k}: desdeTurno ${r.desdeTurno} > turno ${e.turno} + 1`);
+    }
+  }
+  for (const id of orden) {
+    const j = e.jugadores[id]!;
+    if (new Set(j.conocidos).size !== j.conocidos.length) p.push(`${id}: conocidos repetidos`);
+    for (const o of j.conocidos) {
+      if (o === id || !orden.includes(o)) p.push(`${id}: conoce a ${o}`);
+      else if (!e.jugadores[o]!.conocidos.includes(id)) p.push(`${id} conoce a ${o} pero no al revés`);
+    }
+    if (new Set(j.cercaDeGanar).size !== j.cercaDeGanar.length) p.push(`${id}: cercaDeGanar repetido`);
+    if (!j.esHumano && j.personalidad === null) p.push(`${id}: rival sin personalidad`);
+    if (j.esHumano && j.personalidad !== null) p.push(`${id}: humano con personalidad`);
+  }
+  return p;
 }

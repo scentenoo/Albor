@@ -29,6 +29,8 @@ const pueblosTexto = import.meta.glob<string>('../src/data/pueblos/*.json', { qu
 import terrenosTexto from '../src/data/terrenos.json?raw';
 import recursosTexto from '../src/data/recursos.json?raw';
 import mejorasTexto from '../src/data/mejoras.json?raw';
+import personalidadesJson from '../src/data/personalidades.json' with { type: 'json' };
+import personalidadesTexto from '../src/data/personalidades.json?raw';
 import type {
   ArchivoPueblo,
   AspectoTerreno,
@@ -39,7 +41,10 @@ import type {
   DefTerreno,
   DefEdificio,
   DefEra,
+  DefDificultadIA,
   DefEspecializacion,
+  DefPersonalidad,
+  FactorIA,
   DefNivelCamino,
   DefTecnologia,
   DefUnidad,
@@ -54,6 +59,14 @@ import type {
 
 const BANDAS: BandaAltura[] = ['agua-profunda', 'costa', 'llano', 'colina', 'montana'];
 const BANDAS_AGUA: BandaAltura[] = ['agua-profunda', 'costa'];
+/** Los 13 factores de FactorIA (types.ts). `satisfies` + el tipo de abajo: tsc avisa si falta o sobra uno. */
+const FACTORES = [
+  'atacar', 'defender', 'comprar-militar', 'fundar', 'tomar-asentamiento', 'explorar', 'edificios', 'mejoras',
+  'caminos', 'puerto', 'horizonte', 'investigar', 'frenar-lider',
+] as const satisfies readonly FactorIA[];
+// Si FactorIA gana un valor que no está en FACTORES, este tipo deja de ser never y tsc falla aquí.
+const _faltaFactor: Exclude<FactorIA, (typeof FACTORES)[number]> extends never ? true : never = true;
+void _faltaFactor;
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/; // kebab-case sin tildes ni mayúsculas
 
 // -----------------------------------------------------------------------------
@@ -87,6 +100,7 @@ const ESQ_PUEBLO = {
   aspecto: { techo: true, detalleUnidad: true, emblema: true },
   tecnologiaInicial: true, tecnologiaOrigen: true, ventaja: { descripcion: true, efectos: true }, unidadesIniciales: true,
   unidadesUnicas: true, edificiosUnicos: true, cumbre: true, nombresCiudades: true, soloPruebas: true,
+  lider: { nombre: true, titulo: true }, // formato 6
 } satisfies Record<keyof DefPueblo, true | Esquema>;
 
 const ESQ_REGLAS_GENERACION = {
@@ -104,6 +118,9 @@ const ESQ_REGLAS_COMBATE = {
   fraccionVidaTrasCaptura: true,
 } satisfies Record<keyof ReglasCombate, true>;
 
+const ESQ_DIFICULTAD = { probError: true, frenaLider: true, coordina: true } satisfies Record<keyof DefDificultadIA, true>;
+const ESQ_ETAPA_HORIZONTE = { nombre: true, descripcion: true } satisfies Record<keyof ReglasGenerales["horizonte"]["etapas"][number], true>;
+
 const ESQ_REGLAS = {
   vidaUnidad: true, vidaCiudadBase: true, oroInicial: true, culturaInicial: true, rendimientoRio: ESQ_RENDIMIENTO,
   rendimientoCiudadBase: ESQ_RENDIMIENTO, rendimientoPorHabitante: ESQ_RENDIMIENTO, poblacionInicialCiudad: true,
@@ -114,7 +131,11 @@ const ESQ_REGLAS = {
   nivelesEspecializacion: true, costoCulturaRadio: true, descuentoInspiracion: true, comprasPorCiudadPorTurno: true,
   premiosVestigio: { oro: true, ciencia: true, unidad: true },
   experienciaPorRango: true, combate: ESQ_REGLAS_COMBATE,
-  horizonte: { tecnologiaRequerida: true, costoOroPorEtapa: true },
+  // Formato 6: el Horizonte con nombre y etapas (lista de objetos: sus claves se revisan aparte).
+  horizonte: { tecnologiaRequerida: true, costoOroPorEtapa: true, nombre: true, descripcion: true, etapas: true },
+  diplomacia: { turnosTregua: true, turnosAviso: true, vigenciaAviso: true },
+  victorias: { umbralCerca: true },
+  ia: { facil: ESQ_DIFICULTAD, normal: ESQ_DIFICULTAD, dificil: ESQ_DIFICULTAD },
   puntos: { porPoblacion: true, porTecnologia: true, porCasilla: true, porEtapaHorizonte: true, porVictoria: true },
   generacion: ESQ_REGLAS_GENERACION,
   // Formato 5 (etapa 4c).
@@ -148,8 +169,16 @@ const ESQ_ERA = { id: true, nombre: true, orden: true } satisfies Record<keyof D
 
 const ESQ_POR_TAMANO = {
   ancho: true, alto: true, limiteTurnos: true, rivales: true, etapasHorizonte: true,
-  distanciaMinimaInicios: true, vestigios: true, asentamientosLibres: true, rios: true,
+  distanciaMinimaInicios: true, vestigios: true, asentamientosLibres: true, rios: true, rivalesMinimo: true,
 } satisfies Record<keyof ReglasPorTamano, true | Esquema>;
+
+// Formato 6: una personalidad de la IA (src/data/personalidades.json).
+const ESQ_PERSONALIDAD = {
+  id: true, nombre: true, descripcion: true, emblema: true,
+  pesos: Object.fromEntries(FACTORES.map((f) => [f, true])) as Record<FactorIA, true>,
+  guerra: { ventajaParaAvisar: true, turnosParaAceptarPaz: true }, reservaOro: true,
+  frases: { saludo: true, aviso: true, declara: true, aceptaPazPerdiendo: true, aceptaPazCansancio: true, rechazaPaz: true, proponePaz: true },
+} satisfies Record<keyof DefPersonalidad, true | Esquema>;
 
 const ESQ_ARCHIVO_PUEBLO = { pueblo: ESQ_PUEBLO, tecnologias: true, unidades: true, edificios: true } satisfies Record<keyof ArchivoPueblo, true | Esquema>;
 
@@ -197,6 +226,9 @@ describe('claves de los JSON', () => {
     }
     erasJson.forEach((era, k) => fallas.push(...clavesDesconocidas(era, ESQ_ERA, `eras[${k}]`)));
     reglasJson.reglas.caminos.niveles.forEach((n, k) => fallas.push(...clavesDesconocidas(n, ESQ_NIVEL_CAMINO, `reglas.caminos.niveles[${k}]`)));
+    // Formato 6.
+    reglasJson.reglas.horizonte.etapas.forEach((n, k) => fallas.push(...clavesDesconocidas(n, ESQ_ETAPA_HORIZONTE, `reglas.horizonte.etapas[${k}]`)));
+    for (const [id, p] of Object.entries(personalidadesJson)) fallas.push(...clavesDesconocidas(p, ESQ_PERSONALIDAD, `personalidades.${id}`));
     // Etapa 4: ramas de terreno y un ArchivoPueblo por pueblo (con todo lo suyo adentro).
     for (const [id, t] of Object.entries(tecnologiasTerrenoJson)) fallas.push(...clavesDesconocidas(t, ESQ_TECNOLOGIA, `tecnologias-terreno.${id}`));
     for (const [archivo, a] of Object.entries(pueblosJson)) {
@@ -1253,5 +1285,135 @@ describe('etapa 4d: caminos por niveles (reglas.caminos.niveles)', () => {
       const f = problemasNiveles(lista, existe);
       expect(f.some((x) => x.includes(texto)), `${nombre}: ${JSON.stringify(f)}`).toBe(true);
     }
+  });
+});
+
+// =============================================================================
+// Etapa 5 (formato 6): personalidades, líderes y reglas nuevas.
+// docs/contratos.md → "Rivales y victorias", "Mínimo de datos desde la etapa 5"; docs/plan.md, D1–D4.
+// =============================================================================
+describe('etapa 5: personalidades de la IA (personalidades.json)', () => {
+  const IDS = ['guerrera', 'constructora', 'exploradora'] as const;
+  const lista = IDS.map((id) => datos.personalidades[id]);
+
+  it('justo las 3 personalidades, clave = id, sin ids repetidos en el texto; index.ts las junta tal cual', () => {
+    expect(Object.keys(personalidadesJson).sort()).toEqual([...IDS].sort());
+    for (const [clave, p] of Object.entries(personalidadesJson)) expect(p.id).toBe(clave);
+    expect(repetidos(idsEnTexto(personalidadesTexto))).toEqual([]);
+    expect(Object.keys(datos.personalidades).sort()).toEqual([...IDS].sort());
+    for (const id of IDS) expect(datos.personalidades[id]).toEqual(personalidadesJson[id]);
+  });
+
+  it('los 13 pesos de FactorIA, números finitos ≥ 0, ni uno más', () => {
+    const fallas: string[] = [];
+    for (const p of lista) {
+      expect(Object.keys(p.pesos).sort(), p.id).toEqual([...FACTORES].sort());
+      for (const f of FACTORES) if (!Number.isFinite(p.pesos[f]) || p.pesos[f] < 0) fallas.push(`${p.id}.${f} = ${p.pesos[f]}`);
+    }
+    expect(fallas).toEqual([]);
+  });
+
+  it('cada una pesa más que las otras dos en sus factores propios (plan, D2)', () => {
+    const propios: Record<(typeof IDS)[number], FactorIA[]> = {
+      guerrera: ['atacar', 'comprar-militar', 'frenar-lider'],
+      constructora: ['edificios', 'horizonte', 'caminos', 'mejoras'],
+      exploradora: ['explorar', 'tomar-asentamiento', 'fundar', 'puerto'],
+    };
+    const fallas: string[] = [];
+    for (const id of IDS) {
+      for (const f of propios[id]) {
+        for (const otra of IDS) {
+          if (otra !== id && datos.personalidades[otra].pesos[f] >= datos.personalidades[id].pesos[f]) fallas.push(`${f}: ${otra} ≥ ${id}`);
+        }
+      }
+    }
+    expect(fallas).toEqual([]);
+  });
+
+  it('guerra, reserva de oro y emblema: valores del plan (D2)', () => {
+    expect(lista.map((p) => [p.id, p.guerra.ventajaParaAvisar, p.guerra.turnosParaAceptarPaz, p.reservaOro, p.emblema])).toEqual([
+      ['guerrera', 1.3, 14, 15, 'lanza'],
+      ['constructora', 1.6, 8, 30, 'pilar'],
+      ['exploradora', 1.5, 10, 20, 'rosa-de-vientos'],
+    ]);
+    for (const p of lista) {
+      expect(p.guerra.ventajaParaAvisar).toBeGreaterThanOrEqual(1);
+      expect(Number.isInteger(p.guerra.turnosParaAceptarPaz)).toBe(true);
+      expect(Number.isInteger(p.reservaOro)).toBe(true);
+    }
+  });
+
+  it('nombres y descripciones propios y distintos; 7 frases no vacías, distintas, solo con las marcas {lider} {pueblo} {otro}', () => {
+    const nombres = lista.map((p) => p.nombre);
+    expect(new Set(nombres).size).toBe(3);
+    for (const p of lista) {
+      expect(p.nombre.trim()).not.toBe('');
+      expect(p.descripcion.trim()).not.toBe('');
+      expect(p.nombre.toLowerCase()).not.toBe(p.id); // nombre final propio, no el id
+    }
+    const frases = lista.flatMap((p) => Object.values(p.frases));
+    expect(frases).toHaveLength(21);
+    expect(new Set(frases).size).toBe(21);
+    const marcasMalas = frases.flatMap((t) => [...t.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]!)).filter((m) => !['lider', 'pueblo', 'otro'].includes(m));
+    expect(marcasMalas).toEqual([]);
+    for (const t of frases) expect(t.trim().length, t).toBeGreaterThan(5);
+  });
+});
+
+describe('etapa 5: reglas nuevas del formato 6 (reglas.json) y líderes', () => {
+  const r = datos.reglas;
+
+  it('diplomacia { 5, 1, 3 }, enteros, y el aviso vale más turnos de los que hay que esperar', () => {
+    expect(r.diplomacia).toEqual({ turnosTregua: 5, turnosAviso: 1, vigenciaAviso: 3 });
+    for (const v of Object.values(r.diplomacia)) expect(Number.isInteger(v) && v >= 1).toBe(true);
+    expect(r.diplomacia.vigenciaAviso).toBeGreaterThan(r.diplomacia.turnosAviso);
+  });
+
+  it('victorias.umbralCerca 0,75 en (0, 1]', () => {
+    expect(r.victorias).toEqual({ umbralCerca: 0.75 });
+  });
+
+  it('tabla de dificultad: Fácil 0,35/no/no, Normal 0,1/sí/no, Difícil 0/sí/sí (sin bonos)', () => {
+    expect(r.ia).toEqual({
+      facil: { probError: 0.35, frenaLider: false, coordina: false },
+      normal: { probError: 0.1, frenaLider: true, coordina: false },
+      dificil: { probError: 0, frenaLider: true, coordina: true },
+    });
+  });
+
+  it('Horizonte: nombre, descripción y una etapa con nombre por costo; costos que no bajan y alcanzan a cada tamaño', () => {
+    const h = r.horizonte;
+    expect(h.nombre).toBe('Proyecto Horizonte');
+    expect(h.descripcion.trim()).not.toBe('');
+    expect(h.etapas).toHaveLength(h.costoOroPorEtapa.length);
+    expect(h.etapas).toHaveLength(3);
+    for (const e of h.etapas) {
+      expect(e.nombre.trim()).not.toBe('');
+      expect(e.descripcion.trim()).not.toBe('');
+    }
+    expect(new Set(h.etapas.map((e) => e.nombre)).size).toBe(h.etapas.length);
+    for (let k = 1; k < h.costoOroPorEtapa.length; k++) expect(h.costoOroPorEtapa[k]!).toBeGreaterThanOrEqual(h.costoOroPorEtapa[k - 1]!);
+    for (const t of Object.values(datos.reglasPorTamano)) expect(h.costoOroPorEtapa.length).toBeGreaterThanOrEqual(t.etapasHorizonte);
+    expect(datos.tecnologias[h.tecnologiaRequerida]).toBeDefined();
+  });
+
+  it('rivalesMinimo: pequeño 1, mediano 2, y ≤ rivales', () => {
+    expect(datos.reglasPorTamano.pequeno.rivalesMinimo).toBe(1);
+    expect(datos.reglasPorTamano.mediano.rivalesMinimo).toBe(2);
+    for (const t of Object.values(datos.reglasPorTamano)) {
+      expect(Number.isInteger(t.rivalesMinimo) && t.rivalesMinimo >= 1).toBe(true);
+      expect(t.rivalesMinimo).toBeLessThanOrEqual(t.rivales);
+    }
+  });
+
+  it('líder { nombre, titulo } en cada pueblo real, no vacíos y distintos entre pueblos', () => {
+    const reales = Object.values(datos.pueblos).filter((p) => p.soloPruebas !== true);
+    expect(reales.length).toBeGreaterThanOrEqual(3);
+    for (const p of reales) {
+      expect(p.lider, p.id).toBeDefined();
+      expect(p.lider!.nombre.trim(), p.id).not.toBe('');
+      expect(p.lider!.titulo.trim(), p.id).not.toBe('');
+    }
+    expect(new Set(reales.map((p) => p.lider!.nombre)).size).toBe(reales.length);
   });
 });

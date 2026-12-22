@@ -16,6 +16,7 @@
     "unidadesIniciales": ["colono", "guerrero"],
     "unidadesUnicas": ["hondero-de-altura", "centinela-del-paso", "rompemuros"],
     "edificiosUnicos": ["casa-de-canteros", "galeria-honda"],
+    "lider": { "nombre": "Huaman Sayri", "titulo": "Guardián de las Cumbres" },
     "cumbre": "la-gran-forja",
     "nombresCiudades": [
       "Uchkara", "Piedrahonda", "Ventisquero", "Ancoyal", "Roca Viva",

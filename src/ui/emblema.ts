@@ -12,7 +12,23 @@ const TRAZOS: Record<string, string[]> = {
   ola: ['M6 66 C20 66 24 36 48 30 C70 25 84 40 80 56 C76 68 60 66 60 56 C60 50 66 48 70 52 C68 40 48 38 40 52 C34 62 30 70 6 74 Z', 'M6 84 L94 84 L94 90 L6 90 Z'],
   // Hoja en punta con su nervio.
   hoja: ['M14 86 C12 46 40 14 88 12 C86 58 58 86 14 86 Z', 'M20 80 L74 26 L76 28 L22 82 Z'],
+  // Etapa 5: emblemas de las personalidades de la IA (DefPersonalidad.emblema), para la diplomacia.
+  // Lanza Firme: punta en hoja, asta y guarda cruzada.
+  lanza: ['M50 2 L68 32 L56 40 L56 96 L44 96 L44 40 L32 32 Z', 'M28 42 L72 42 L72 51 L28 51 Z'],
+  // Piedra Paciente: un pilar con capitel y basa, y dos estrías.
+  pilar: [
+    'M22 12 L78 12 L78 23 L66 23 L66 77 L78 77 L78 90 L22 90 L22 77 L34 77 L34 23 L22 23 Z',
+    'M42 28 L46 28 L46 72 L42 72 Z M54 28 L58 28 L58 72 L54 72 Z',
+  ],
+  // Viento Curioso: rosa de los vientos de cuatro puntas, con puntas diagonales cortas y el centro.
+  'rosa-de-vientos': [
+    'M50 2 L58 42 L98 50 L58 58 L50 98 L42 58 L2 50 L42 42 Z M74 26 L56 50 L50 44 Z M74 74 L50 56 L56 50 Z M26 74 L44 50 L50 56 Z M26 26 L50 44 L44 50 Z',
+    'M50 41 A9 9 0 1 1 49.99 41 Z',
+  ],
 };
+
+/** Color de fondo de los emblemas de personalidad (no son de un pueblo: tono de cuero neutro). */
+export const COLOR_EMBLEMA_PERSONALIDAD = '#6b5640';
 
 /**
  * Emblema en un círculo del color del pueblo. `emblema` desconocido u omitido = círculo liso.

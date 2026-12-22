@@ -7,9 +7,27 @@
 import { revisarAparicionEInspiracion } from '../aparicion.ts';
 import { recalcularConexiones } from '../conexion.ts';
 import { calcularCombate, ejecutarAtaque } from '../combate.ts';
+import {
+  ejecutarAvisarGuerra,
+  ejecutarDeclararGuerra,
+  ejecutarProponerPaz,
+  ejecutarResponderPaz,
+  revisarConocidos,
+  validarAvisarGuerra,
+  validarDeclararGuerra,
+  validarProponerPaz,
+  validarResponderPaz,
+} from '../diplomacia.ts';
 import { hexDeIndice, hexesEnRadio, indiceDeHex } from '../hex.ts';
 import { terminarTurno, revisarEliminados } from '../turno.ts';
 import { clavesAlfabeticas, clonar, esHex, idsOrdenados, lugar, tiene, type Datos, type Estado } from '../util.ts';
+import {
+  ejecutarComprarEtapa,
+  revisarCercaDeGanar,
+  revisarHumanosEliminados,
+  revisarVictorias,
+  validarComprarEtapa,
+} from '../victorias.ts';
 import { recalcularNiebla } from '../vision.ts';
 import {
   validarComprarEdificio,
@@ -94,13 +112,18 @@ export function validarAccion(datos: Datos, estado: Estado, accion: Accion): str
       return validarEspecializar(datos, estado, accion);
     case 'expandir-frontera':
       return validarExpandir(datos, estado, accion);
+    case 'comprar-etapa-horizonte':
+      return validarComprarEtapa(datos, estado, accion);
+    case 'avisar-guerra':
+      return validarAvisarGuerra(estado, accion);
+    case 'declarar-guerra':
+      return validarDeclararGuerra(datos, estado, accion);
+    case 'proponer-paz':
+      return validarProponerPaz(estado, accion);
+    case 'responder-paz':
+      return validarResponderPaz(estado, accion);
     case 'terminar-turno':
       return null;
-    case 'comprar-etapa-horizonte':
-    case 'declarar-guerra':
-    case 'proponer-paz':
-    case 'responder-paz':
-      return 'Llega en la etapa 5.';
     default: {
       // Si la unión Accion crece y falta un caso, `never` hace que tsc avise aquí.
       const sinCaso: never = accion;
@@ -136,10 +159,22 @@ function ejecutar(datos: Datos, e: EstadoJuego, accion: Accion, eventos: Evento[
       return ejecutarEspecializar(datos, e, accion, eventos);
     case 'expandir-frontera':
       return ejecutarExpandir(datos, e, accion, eventos);
+    case 'comprar-etapa-horizonte':
+      return ejecutarComprarEtapa(datos, e, accion, eventos);
+    case 'avisar-guerra':
+      return ejecutarAvisarGuerra(e, accion, eventos);
+    case 'declarar-guerra':
+      return ejecutarDeclararGuerra(e, accion, eventos);
+    case 'proponer-paz':
+      return ejecutarProponerPaz(e, accion, eventos);
+    case 'responder-paz':
+      return ejecutarResponderPaz(e, accion, eventos);
     case 'terminar-turno':
       return terminarTurno(datos, e, accion.jugador, eventos);
-    default:
-      throw new Error(`Acción sin implementar: ${accion.tipo}`);
+    default: {
+      const sinCaso: never = accion;
+      throw new Error(`Acción sin implementar: ${(sinCaso as Accion).tipo}`);
+    }
   }
 }
 
@@ -153,7 +188,13 @@ export function aplicarAccion(datos: Datos, estado: Estado, accion: Accion): Res
   // Formato 5: Ciudad.conectada al día (sus eventos van después de los de la acción, antes de la niebla).
   recalcularConexiones(datos, e, eventos);
   recalcularNiebla(datos, e);
-  // Formato 4: justo después de la niebla, aparición de ramas e inspiración (sus eventos van al final).
+  // Formato 6, orden del contrato: … → conocidos → victorias → cerca de ganar → aparición → inspiración.
+  revisarConocidos(e, eventos);
+  revisarVictorias(datos, e, eventos);
+  revisarCercaDeGanar(datos, e, eventos);
+  // (A) Si cayeron todos los humanos, termina como al límite (después de anotar victorias como Dominio).
+  revisarHumanosEliminados(datos, e, eventos);
+  // Formato 4: aparición de ramas e inspiración (sus eventos van al final).
   revisarAparicionEInspiracion(datos, e, eventos);
   for (const ev of eventos) if (HITOS.includes(ev.tipo)) e.cronica.hitos.push(structuredClone(ev));
   return { ok: true, estado: e, eventos };
@@ -213,9 +254,20 @@ export function accionesValidas(datos: Datos, estado: Estado, jugador: IdJugador
       candidatas.push({ tipo: 'construir-camino', jugador, lugar: lugar(mundoId, hexDeIndice(m, i)) });
     }
   }
+  // comprar-etapa-horizonte (formato 6): una por ciudad propia; validar descarta las que no son Academia, etc.
+  for (const c of ciudades) candidatas.push({ tipo: 'comprar-etapa-horizonte', jugador, ciudad: c });
   for (const t of clavesAlfabeticas(datos.tecnologias)) candidatas.push({ tipo: 'investigar', jugador, tecnologia: t });
   for (const c of ciudades) for (const esp of ESPECIALIZACIONES) candidatas.push({ tipo: 'especializar', jugador, ciudad: c, especializacion: esp });
   for (const c of ciudades) candidatas.push({ tipo: 'expandir-frontera', jugador, ciudad: c });
+  // Diplomacia (formato 6): en el orden de la unión, y dentro por ordenJugadores (responder-paz: acepta primero).
+  const otros = estado.ordenJugadores.filter((id) => id !== jugador);
+  for (const o of otros) candidatas.push({ tipo: 'avisar-guerra', jugador, contra: o });
+  for (const o of otros) candidatas.push({ tipo: 'declarar-guerra', jugador, contra: o });
+  for (const o of otros) candidatas.push({ tipo: 'proponer-paz', jugador, a: o });
+  for (const o of otros) {
+    candidatas.push({ tipo: 'responder-paz', jugador, de: o, acepta: true });
+    candidatas.push({ tipo: 'responder-paz', jugador, de: o, acepta: false });
+  }
   candidatas.push({ tipo: 'terminar-turno', jugador });
   return candidatas.filter((a) => validarAccion(datos, estado, a) === null);
 }

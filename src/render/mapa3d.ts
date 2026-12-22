@@ -962,8 +962,9 @@ function construirDecorado(
     const n = nivel(i);
     if (n === 0) return;
     const clave = `${c.hex.q},${c.hex.r}`;
-    // Mejora con escena propia (no en la casilla de una ciudad: ahí van las casas).
-    const mejora = c.mejora !== null && esMejora3d(c.mejora) && !conCiudad.has(clave) ? c.mejora : null;
+    // Mejora con escena propia (no en la casilla de una ciudad: ahí van las casas). Solo con niebla 2:
+    // la mejora no es "lo recordado" (contrato, etapa 2); con niebla 1 va la flora normal.
+    const mejora = n === 2 && c.mejora !== null && esMejora3d(c.mejora) && !conCiudad.has(clave) ? c.mejora : null;
     // Fauna: solo en lo que se ve AHORA y sin nada parado en la casilla (ni mejora: ahí trabaja gente).
     const conFauna = n === 2 && mejora === null && !conCiudad.has(clave) && !conUnidad.has(clave) && c.asentamiento === null && c.vestigio === null;
     if (mejora !== null) {
@@ -1183,16 +1184,18 @@ function construirRecursos(
     const enCiudad = conCiudad.has(`${c.hex.q},${c.hex.r}`);
     // Mejora con escena (mejoras3d.ts): si la escena ya muestra el recurso (trigo en la granja, vetas
     // en la vagoneta, fruta en los frutales…), la figura suelta sobra; y ya no va aro ni cerca.
-    const conEscena = c.mejora !== null && esMejora3d(c.mejora) && !enCiudad;
-    if (conEscena && integraRecurso(c.mejora!, def?.mejora, c.recurso)) return;
+    // La mejora solo se ve con niebla 2: con niebla 1 el recurso se dibuja sin explotar (aro).
+    const mejoraVista = n === 2 ? c.mejora : null;
+    const conEscena = mejoraVista !== null && esMejora3d(mejoraVista) && !enCiudad;
+    if (conEscena && integraRecurso(mejoraVista, def?.mejora, c.recurso)) return;
     if (!enCiudad) lista.push({ x, y, z, color: apagar(new Color(0xffffff), n), rotY, escala });
     const agua = (alturas[i] ?? 0) <= 0;
     if (agua) espumas.push({ x, y, z, color: apagar(new Color(COLOR_ESPUMA), n), escala });
     else manchas.push(mancha(x, y, z, 0.36 * ESCALA_RECURSO));
     if (conEscena) {
       // Recurso de otra mejora (p. ej. caballos en una granja): sigue sin explotar → aro.
-      if (def?.mejora !== c.mejora) aros.push({ x, y: agua ? y + 0.02 : y, z, color: apagar(new Color(COLOR_CATEGORIA[categoria]), n), escala });
-    } else if (c.mejora !== null) cercas.push({ x, y, z, color: apagar(new Color('#8a6040'), n), rotY, escala });
+      if (def?.mejora !== mejoraVista) aros.push({ x, y: agua ? y + 0.02 : y, z, color: apagar(new Color(COLOR_CATEGORIA[categoria]), n), escala });
+    } else if (mejoraVista !== null) cercas.push({ x, y, z, color: apagar(new Color('#8a6040'), n), rotY, escala });
     else aros.push({ x, y: agua ? y + 0.02 : y, z, color: apagar(new Color(COLOR_CATEGORIA[categoria]), n), escala });
   });
   const mallas: InstancedMesh[] = [];

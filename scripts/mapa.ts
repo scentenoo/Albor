@@ -60,7 +60,7 @@ const pueblos = Object.keys(datos.pueblos).sort();
 const config: ConfigPartida = {
   semilla,
   tamano,
-  jugadores: Array.from({ length: 1 + rivales }, (_, k) => ({ pueblo: pueblos[k % pueblos.length]!, esHumano: k === 0 })),
+  jugadores: Array.from({ length: 1 + rivales }, (_, k) => ({ pueblo: pueblos[k % pueblos.length]!, esHumano: k === 0, personalidad: null })),
   dificultad: 'facil',
   victoriasActivas: ['dominio', 'ciencia', 'puntuacion'],
   seguirTrasVictoria: true,

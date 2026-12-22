@@ -1,0 +1,98 @@
+{
+  "guerrera": {
+    "id": "guerrera",
+    "nombre": "Lanza Firme",
+    "descripcion": "Cree que la fuerza abre todos los caminos. Compra tropas, ataca cuando lleva ventaja y no deja que nadie se escape hacia la victoria.",
+    "emblema": "lanza",
+    "pesos": {
+      "atacar": 2.0,
+      "defender": 1.2,
+      "comprar-militar": 1.8,
+      "fundar": 0.8,
+      "tomar-asentamiento": 1.0,
+      "explorar": 0.7,
+      "edificios": 0.7,
+      "mejoras": 0.8,
+      "caminos": 0.9,
+      "puerto": 0.6,
+      "horizonte": 0.5,
+      "investigar": 0.9,
+      "frenar-lider": 1.8
+    },
+    "guerra": { "ventajaParaAvisar": 1.3, "turnosParaAceptarPaz": 14 },
+    "reservaOro": 15,
+    "frases": {
+      "saludo": "Soy {lider}. En {pueblo} medimos a los vecinos por la firmeza de su mano.",
+      "aviso": "{pueblo} afila sus lanzas mirando hacia tus tierras, {otro}.",
+      "declara": "Se acabaron las palabras, {otro}. {pueblo} marcha a la guerra.",
+      "aceptaPazPerdiendo": "Mis guerreros necesitan descanso. Bajamos las lanzas, por ahora.",
+      "aceptaPazCansancio": "Hasta el hierro se cansa. Que haya paz entre {pueblo} y {otro}.",
+      "rechazaPaz": "¿Paz? Todavía no he terminado contigo, {otro}.",
+      "proponePaz": "{lider} te ofrece la paz. Piénsalo antes de que cambie de idea."
+    }
+  },
+  "constructora": {
+    "id": "constructora",
+    "nombre": "Piedra Paciente",
+    "descripcion": "Levanta ciudades que duran. Prefiere edificios, caminos y mejoras, y sueña con terminar el Proyecto Horizonte antes que nadie.",
+    "emblema": "pilar",
+    "pesos": {
+      "atacar": 0.5,
+      "defender": 1.3,
+      "comprar-militar": 0.6,
+      "fundar": 1.1,
+      "tomar-asentamiento": 1.0,
+      "explorar": 0.8,
+      "edificios": 1.8,
+      "mejoras": 1.6,
+      "caminos": 1.6,
+      "puerto": 1.0,
+      "horizonte": 2.0,
+      "investigar": 1.4,
+      "frenar-lider": 1.0
+    },
+    "guerra": { "ventajaParaAvisar": 1.6, "turnosParaAceptarPaz": 8 },
+    "reservaOro": 30,
+    "frases": {
+      "saludo": "Soy {lider}. En {pueblo} construimos para los nietos de nuestros nietos.",
+      "aviso": "Las obras de {pueblo} están en peligro, {otro}. No nos dejas otra salida.",
+      "declara": "Defenderemos lo que hemos levantado. {pueblo} está en guerra contigo, {otro}.",
+      "aceptaPazPerdiendo": "Prefiero reconstruir que seguir perdiendo. Acepto la paz.",
+      "aceptaPazCansancio": "Ya hubo demasiadas ruinas. Volvamos a trabajar en paz.",
+      "rechazaPaz": "Todavía no, {otro}. Primero hay que poner a salvo nuestras murallas.",
+      "proponePaz": "{lider} propone la paz. Las piedras se apilan mejor sin flechas encima."
+    }
+  },
+  "exploradora": {
+    "id": "exploradora",
+    "nombre": "Viento Curioso",
+    "descripcion": "Quiere ver qué hay detrás de cada colina. Explora, toma asentamientos libres, funda ciudades lejos y busca el mar con sus puertos.",
+    "emblema": "rosa-de-vientos",
+    "pesos": {
+      "atacar": 0.8,
+      "defender": 1.0,
+      "comprar-militar": 0.9,
+      "fundar": 1.8,
+      "tomar-asentamiento": 2.0,
+      "explorar": 2.0,
+      "edificios": 0.9,
+      "mejoras": 1.0,
+      "caminos": 0.9,
+      "puerto": 1.6,
+      "horizonte": 1.0,
+      "investigar": 1.1,
+      "frenar-lider": 1.2
+    },
+    "guerra": { "ventajaParaAvisar": 1.5, "turnosParaAceptarPaz": 10 },
+    "reservaOro": 20,
+    "frases": {
+      "saludo": "¡Por fin otra cara! Soy {lider}, de {pueblo}. ¿Qué has visto en tus viajes?",
+      "aviso": "Tus fronteras le cierran el paso a {pueblo}, {otro}. Eso no puede seguir así.",
+      "declara": "Si no hay paso, lo abriremos. {pueblo} va a la guerra contra {otro}.",
+      "aceptaPazPerdiendo": "Mejor seguir explorando que caer aquí. Acepto la paz.",
+      "aceptaPazCansancio": "Hay demasiado mundo por ver para gastarlo peleando. Hagamos la paz.",
+      "rechazaPaz": "Aún no, {otro}. Ese camino lo queremos para nosotros.",
+      "proponePaz": "{lider} te ofrece la paz. El mundo es grande y cabemos los dos."
+    }
+  }
+}

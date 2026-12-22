@@ -19,6 +19,8 @@ export type Politica = (e: Estado, validas: readonly Accion[], azar: () => numbe
 export const PESOS: Partial<Record<TipoAccion, number>> = {
   'mover-unidad': 1, atacar: 3, 'fundar-ciudad': 6, 'comprar-unidad': 2, 'comprar-edificio': 2, 'comprar-mejora': 0.3,
   'construir-camino': 0.05, investigar: 2, especializar: 4, 'expandir-frontera': 3,
+  // Formato 6 (plan, P8): diplomacia con pesos bajos, para que el azar no pase la partida declarando y firmando.
+  'avisar-guerra': 0.05, 'declarar-guerra': 0.1, 'proponer-paz': 0.1, 'responder-paz': 0.5, 'comprar-etapa-horizonte': 1,
 };
 
 /** Una al azar entre `opciones`, ponderada por PESOS. */

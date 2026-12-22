@@ -90,7 +90,7 @@ function elegir(e: SoloLectura<EstadoJuego>, validas: readonly Accion[], usadas:
   return mejor;
 }
 
-/** Juega hasta el turno TURNO_META con el jugador de la pantalla (solo hay uno en la etapa 4). */
+/** Juega hasta el turno TURNO_META con todos los jugadores (etapa 5: también los rivales, con este mismo guion, no con la IA). */
 export function jugarHastaMitad(): void {
   let seguridad = 0;
   while (partidaActual().turno < TURNO_META && partidaActual().final.estado !== 'terminada' && seguridad++ < 200) {

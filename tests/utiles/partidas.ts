@@ -35,7 +35,8 @@ export function configPartida(semilla: number, tamano: TamanoMapa = 'pequeno', j
   return {
     semilla,
     tamano,
-    jugadores: Array.from({ length: jugadores }, (_, k) => ({ pueblo: 'plantilla', esHumano: k === 0 })),
+    // Formato 6: personalidad null (humano siempre; rival = la sortea el motor aparte).
+    jugadores: Array.from({ length: jugadores }, (_, k) => ({ pueblo: 'plantilla', esHumano: k === 0, personalidad: null })),
     dificultad: 'facil',
     victoriasActivas: ['puntuacion'],
     seguirTrasVictoria: true,
@@ -44,7 +45,7 @@ export function configPartida(semilla: number, tamano: TamanoMapa = 'pequeno', j
 
 /** Config con los pueblos dados (el primero humano), p. ej. configPueblos(3, 'mediano', ['aveli', 'tarqa']). */
 export function configPueblos(semilla: number, tamano: TamanoMapa, pueblos: readonly string[]): ConfigPartida {
-  return { ...configPartida(semilla, tamano, 1), jugadores: pueblos.map((pueblo, k) => ({ pueblo, esHumano: k === 0 })) };
+  return { ...configPartida(semilla, tamano, 1), jugadores: pueblos.map((pueblo, k) => ({ pueblo, esHumano: k === 0, personalidad: null })) };
 }
 
 /** Los pueblos jugables (sin los `soloPruebas`), en orden alfabético. */
@@ -167,7 +168,17 @@ export interface OpcionesTablero {
  * Ojo: tras la primera acción aceptada, un jugador sin ciudades ni unidades queda eliminado.
  */
 export function tableroLimpio(op: OpcionesTablero = {}): EstadoJuego {
-  const e = copia(op.jugadores === 1 ? BASE_1 : BASE_2);
+  const e = limpiarTablero(copia(op.jugadores === 1 ? BASE_1 : BASE_2), op.niebla ?? 2);
+  if (e.ordenJugadores.length === 2) e.diplomacia['j0|j1']!.estado = op.guerra === false ? 'paz' : 'guerra';
+  return e;
+}
+
+/**
+ * Lo que hace tableroLimpio sobre un estado cualquiera (de 1 a 5 jugadores; lo usa tests/utiles/rivales.ts):
+ * todo pradera, sin unidades ni ciudades, niebla pareja. Modifica `e` y lo devuelve.
+ */
+export function limpiarTablero(e: EstadoJuego, niebla: 0 | 2 = 2): EstadoJuego {
+  const op = { niebla };
   const m = e.mundos['origen']!;
   for (const c of m.casillas) {
     c.terreno = 'pradera';
@@ -197,7 +208,6 @@ export function tableroLimpio(op: OpcionesTablero = {}): EstadoJuego {
   e.unidades = {};
   e.ciudades = {};
   e.contadores = { ciudad: 100, unidad: 100 };
-  if (e.ordenJugadores.length === 2) e.diplomacia['j0|j1']!.estado = op.guerra === false ? 'paz' : 'guerra';
   return e;
 }
 

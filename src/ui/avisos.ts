@@ -6,12 +6,26 @@ import type { TonoAviso } from './textos.ts';
 export interface Avisos {
   /** Pone el aviso al final de la fila. `alTocar` (opcional) se llama si el jugador lo toca. */
   agregar(texto: string, tono?: TonoAviso, alTocar?: () => void): void;
+  /**
+   * Etapa 5: aviso con botones (p. ej. "Aceptar" / "Rechazar" la paz). Va a la fila como los otros,
+   * dura más y se cierra al tocar un botón o el texto.
+   */
+  preguntar(texto: string, tono: TonoAviso, botones: readonly BotonAviso[]): void;
   /** Muestra ya este aviso (p. ej. por qué no se pudo algo) y vacía la fila. */
   urgente(texto: string): void;
   limpiar(): void;
 }
 
+/** Botón de un aviso con pregunta. */
+export interface BotonAviso {
+  texto: string;
+  alTocar: () => void;
+  principal?: boolean;
+}
+
 const DURACION_MS = 2600;
+/** Un aviso con botones espera más: hay que leerlo y decidir. */
+const DURACION_PREGUNTA_MS = 9000;
 const DURACION_URGENTE_MS = 3400;
 
 /** alCambiar: se llama al aparecer o irse un aviso (la tarjeta se vuelve a colocar). */
@@ -21,7 +35,7 @@ export function crearAvisos(raiz: HTMLElement, alCambiar: () => void = () => {})
   caja.hidden = true;
   raiz.append(caja);
 
-  const fila: { texto: string; tono: TonoAviso; alTocar: (() => void) | null }[] = [];
+  const fila: { texto: string; tono: TonoAviso; alTocar: (() => void) | null; botones: readonly BotonAviso[] }[] = [];
   let reloj: number | null = null;
   /** Qué hacer si se toca el aviso que está a la vista (p. ej. centrar la cámara). */
   let accionActual: (() => void) | null = null;
@@ -48,13 +62,29 @@ export function crearAvisos(raiz: HTMLElement, alCambiar: () => void = () => {})
       return;
     }
     // Los que llevan a un lugar se quedan un poco más: da tiempo a tocarlos.
-    mostrar(a.texto, a.tono, a.alTocar !== null ? DURACION_URGENTE_MS : DURACION_MS, a.alTocar);
+    const ms = a.botones.length > 0 ? DURACION_PREGUNTA_MS : a.alTocar !== null ? DURACION_URGENTE_MS : DURACION_MS;
+    mostrar(a.texto, a.tono, ms, a.alTocar, a.botones);
   }
 
-  function mostrar(texto: string, tono: TonoAviso, ms: number, alTocar: (() => void) | null = null): void {
+  function mostrar(texto: string, tono: TonoAviso, ms: number, alTocar: (() => void) | null = null, botones: readonly BotonAviso[] = []): void {
     accionActual = alTocar;
     caja.textContent = texto;
-    caja.className = `aviso aviso-${tono}${alTocar !== null ? ' aviso-tocable' : ''}`;
+    if (botones.length > 0) {
+      const fila = el('div', 'aviso-botones');
+      for (const b of botones) {
+        const boton = el('button', `boton${b.principal === true ? ' boton-principal' : ''}`);
+        boton.type = 'button';
+        boton.append(el('span', 'boton-texto', b.texto));
+        boton.addEventListener('click', (e) => {
+          e.stopPropagation(); // no llega al click de la caja (que solo pasa al siguiente)
+          siguiente();
+          b.alTocar();
+        });
+        fila.append(boton);
+      }
+      caja.append(fila);
+    }
+    caja.className = `aviso aviso-${tono}${alTocar !== null ? ' aviso-tocable' : ''}${botones.length > 0 ? ' aviso-pregunta' : ''}`;
     caja.hidden = false;
     ajustarLado();
     alCambiar();
@@ -70,7 +100,11 @@ export function crearAvisos(raiz: HTMLElement, alCambiar: () => void = () => {})
 
   return {
     agregar(texto, tono = 'info', alTocar) {
-      fila.push({ texto, tono, alTocar: alTocar ?? null });
+      fila.push({ texto, tono, alTocar: alTocar ?? null, botones: [] });
+      if (reloj === null) siguiente();
+    },
+    preguntar(texto, tono, botones) {
+      fila.push({ texto, tono, alTocar: null, botones });
       if (reloj === null) siguiente();
     },
     urgente(texto) {

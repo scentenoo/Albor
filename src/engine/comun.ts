@@ -68,14 +68,7 @@ export function bandaDe(t: SoloLectura<DefTerreno> | null): string | null {
   return t?.generacion?.banda ?? null;
 }
 
-/** ¿Están en guerra? (Clave de diplomacia "jA|jB" con A antes que B en ordenJugadores.) */
-export function enGuerra(estado: Estado, a: IdJugador, b: IdJugador): boolean {
-  const ia = estado.ordenJugadores.indexOf(a);
-  const ib = estado.ordenJugadores.indexOf(b);
-  if (ia < 0 || ib < 0 || ia === ib) return false;
-  const clave = ia < ib ? `${a}|${b}` : `${b}|${a}`;
-  return tiene(estado.diplomacia, clave) && estado.diplomacia[clave]!.estado === 'guerra';
-}
+// (Formato 6: `enGuerra` se mudó a diplomacia.ts, que cumple ApiDiplomacia.)
 
 // ---------------------------------------------------------------------------
 // Nivel y rango

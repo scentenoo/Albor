@@ -7,8 +7,7 @@ import { crearMapa } from './render/mapa3d.ts';
 import { crearContadorFps } from './ui/fps.ts';
 import { escucharGestos } from './ui/gestos.ts';
 import { crearJuego } from './ui/juego.ts';
-import { enviar, motor, nuevaPartida, partidaActual, puebloDeUrl } from './ui/partida.ts';
-import type { IdPueblo } from './engine/types.ts';
+import { dificultadDeUrl, eleccionDeUrl, enviar, motor, nuevaPartida, partidaActual, puebloDeUrl, rivalesDeUrl, tamanoDeUrl, type Eleccion } from './ui/partida.ts';
 import type { PantallaElegirPueblo } from './ui/elegirPueblo.ts';
 
 // Lo que no hace falta para el primer dibujo va en archivos aparte (import dinámico): la pantalla de
@@ -23,29 +22,37 @@ function iniciar(): void {
 
   const params = new URLSearchParams(window.location.search);
   let elegir: PantallaElegirPueblo | null = null;
-  /** Muestra las 3 tarjetas y llama a `alElegir` con el pueblo tocado (también para "Nueva partida"). */
-  const pedirPueblo = (alElegir: (pueblo: IdPueblo) => void): void => {
+  // Lo que viene marcado en el segundo paso (tamaño, rivales y dificultad): de la dirección o lo último elegido.
+  const tamanoInicial = tamanoDeUrl(params);
+  let ultima: Omit<Eleccion, 'pueblo'> = { tamano: tamanoInicial, rivales: rivalesDeUrl(params, tamanoInicial), dificultad: dificultadDeUrl(params) };
+  /** Muestra las 3 tarjetas y luego rivales y dificultad; llama a `alElegir` (también para "Nueva partida"). */
+  const pedirPueblo = (alElegir: (eleccion: Eleccion) => void): void => {
+    const recordar = (e: Eleccion): void => {
+      ultima = { tamano: e.tamano, rivales: e.rivales, dificultad: e.dificultad };
+      alElegir(e);
+    };
     if (elegir !== null) {
-      elegir.mostrar(alElegir);
+      elegir.mostrar(recordar, ultima);
       return;
     }
     import('./ui/elegirPueblo.ts')
       .then((m) => {
         elegir ??= m.crearPantallaElegirPueblo(capa, motor.datos);
-        elegir.mostrar(alElegir);
+        elegir.mostrar(recordar, ultima);
       })
       .catch(mostrarError);
   };
 
   const desdeUrl = puebloDeUrl(params);
   // try/catch también dentro del toque: un error al abrir el mapa se ve en pantalla.
-  const arrancarSeguro = (pueblo: IdPueblo): void => {
-    arrancar(canvas, capa, params, pueblo, pedirPueblo).catch((error: unknown) => {
+  const arrancarSeguro = (eleccion: Eleccion): void => {
+    arrancar(canvas, capa, params, eleccion, pedirPueblo).catch((error: unknown) => {
       mostrarError(error);
       console.error(error);
     });
   };
-  if (desdeUrl !== null) arrancarSeguro(desdeUrl);
+  // ?pueblo= salta la pantalla: tamaño, rivales y dificultad salen de ?tamano=, ?rivales= y ?dificultad=.
+  if (desdeUrl !== null) arrancarSeguro(eleccionDeUrl(params, desdeUrl));
   else pedirPueblo(arrancarSeguro);
 }
 
@@ -54,15 +61,15 @@ async function arrancar(
   canvas: HTMLCanvasElement,
   capa: HTMLElement,
   params: URLSearchParams,
-  pueblo: IdPueblo,
-  pedirPueblo: (alElegir: (pueblo: IdPueblo) => void) => void,
+  eleccion: Eleccion,
+  pedirPueblo: (alElegir: (eleccion: Eleccion) => void) => void,
 ): Promise<void> {
   // ?fps=1: contador con el dibujo normal del juego (arrastre y reposo por separado, ver ui/fps.ts).
   // ?fps=max: además dibuja todos los cuadros aunque nada cambie (mide cuánto aguanta el iPad).
   const medirFps = params.get('fps') === '1' || params.get('fps') === 'max';
   const fpsContinuo = params.get('fps') === 'max';
 
-  nuevaPartida(params, pueblo);
+  nuevaPartida(params, eleccion);
   // ?demo=ciudad (para capturas y pruebas a ojo): el colono funda la capital al empezar.
   // Es una acción normal mandada al motor, igual que tocar "Fundar".
   if (params.get('demo') === 'ciudad') fundarConColono();

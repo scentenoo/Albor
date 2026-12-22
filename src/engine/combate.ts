@@ -1,6 +1,7 @@
 // Combate determinista (docs/contratos.md → "Combate"). `calcularCombate` es LA función: la usan
 // preverCombate (para la UI y la IA) y la acción 'atacar'. Lo previsto es exactamente lo que pasa.
-import { casillaEn, ciudadEn, enGuerra, evento, rangoDeExperiencia, terrenoDe, unidadEn } from './comun.ts';
+import { casillaEn, ciudadEn, evento, rangoDeExperiencia, terrenoDe, unidadEn } from './comun.ts';
+import { enGuerra } from './diplomacia.ts';
 import { distancia, igualHex } from './hex.ts';
 import { nivelNiebla } from './niebla.ts';
 import { efectosDeCiudad, efectosDeJugador, vidaMaxCiudad } from './rendimiento.ts';
@@ -18,6 +19,11 @@ import type {
   SoloLectura,
   Unidad,
 } from './types.ts';
+
+/** Nombre visible del jugador (para los motivos). */
+function nombreJugador(estado: Estado, id: IdJugador): string {
+  return estado.jugadores[id]?.nombre ?? id;
+}
 
 function no(motivo: string): PrevisionCombate {
   return { posible: false, motivo };
@@ -122,7 +128,7 @@ export function calcularCombate(datos: Datos, estado: Estado, atacanteId: IdUnid
   let esPlaza = false; // ciudad (lo que se captura)
   if (uD !== null) {
     if (uD.dueno === a.dueno) return no('No puedes atacar a tus propias unidades.');
-    if (!enGuerra(estado, a.dueno, uD.dueno)) return no('Solo puedes atacar a jugadores con los que estás en guerra.');
+    if (!enGuerra(estado, a.dueno, uD.dueno)) return no(`No estás en guerra con ${nombreJugador(estado, uD.dueno)}.`);
     if (!tiene(datos.unidades, uD.tipo)) return no(`El tipo de unidad '${uD.tipo}' no existe en los datos.`);
     // Resguardo: en el agua solo hay barcos, pero la regla es "barco contra barco".
     if (barco && !aDistancia && datos.unidades[uD.tipo]!.clase !== 'naval') {
@@ -134,7 +140,7 @@ export function calcularCombate(datos: Datos, estado: Estado, atacanteId: IdUnid
     defensorSinFuerza = !(datos.unidades[uD.tipo]!.fuerza > 0);
   } else if (cD !== null) {
     if (cD.dueno === a.dueno) return no('Esa ciudad es tuya.');
-    if (!enGuerra(estado, a.dueno, cD.dueno)) return no('Solo puedes atacar a jugadores con los que estás en guerra.');
+    if (!enGuerra(estado, a.dueno, cD.dueno)) return no(`No estás en guerra con ${nombreJugador(estado, cD.dueno)}.`);
     objetivoP = { clase: 'ciudad', ciudad: cD.id };
     fD = fuerzaCiudad(datos, estado, cD);
     vidaD = cD.vida;

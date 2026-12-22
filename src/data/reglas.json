@@ -43,7 +43,24 @@
       ]
     },
     "movimiento": { "extraRio": 1 },
-    "horizonte": { "tecnologiaRequerida": "mecanica-celeste", "costoOroPorEtapa": [300, 400, 500] },
+    "horizonte": {
+      "tecnologiaRequerida": "mecanica-celeste",
+      "costoOroPorEtapa": [300, 400, 500],
+      "nombre": "Proyecto Horizonte",
+      "descripcion": "Una obra de varias etapas que se compra con oro en una Academia. Quien la termina ve más allá del mar y del cielo, y gana por Ciencia.",
+      "etapas": [
+        { "nombre": "Mirador de las Estrellas Quietas", "descripcion": "Un observatorio en lo alto para medir el cielo noche tras noche." },
+        { "nombre": "Torre de los Fuegos Lejanos", "descripcion": "Un faro de señales que manda noticias de ciudad en ciudad más rápido que un jinete." },
+        { "nombre": "Nave del Alba", "descripcion": "Una nave grande que zarpa al amanecer hacia tierras que nadie ha visto." }
+      ]
+    },
+    "diplomacia": { "turnosTregua": 5, "turnosAviso": 1, "vigenciaAviso": 3 },
+    "victorias": { "umbralCerca": 0.75 },
+    "ia": {
+      "facil": { "probError": 0.35, "frenaLider": false, "coordina": false },
+      "normal": { "probError": 0.1, "frenaLider": true, "coordina": false },
+      "dificil": { "probError": 0, "frenaLider": true, "coordina": true }
+    },
     "puntos": {
       "porPoblacion": 1,
       "porTecnologia": 3,
@@ -79,11 +96,11 @@
   },
   "reglasPorTamano": {
     "pequeno": {
-      "ancho": 16, "alto": 16, "limiteTurnos": 40, "rivales": 2, "etapasHorizonte": 2,
+      "ancho": 16, "alto": 16, "limiteTurnos": 40, "rivales": 2, "rivalesMinimo": 1, "etapasHorizonte": 2,
       "distanciaMinimaInicios": 6, "vestigios": 6, "asentamientosLibres": 3, "rios": 3
     },
     "mediano": {
-      "ancho": 24, "alto": 24, "limiteTurnos": 60, "rivales": 4, "etapasHorizonte": 3,
+      "ancho": 24, "alto": 24, "limiteTurnos": 60, "rivales": 4, "rivalesMinimo": 2, "etapasHorizonte": 3,
       "distanciaMinimaInicios": 7, "vestigios": 10, "asentamientosLibres": 5, "rios": 5
     }
   }

@@ -5,10 +5,15 @@
 //  1. Con una unidad propia elegida: casilla clara → moverse; casilla roja → previsión de combate.
 //  2. Casilla con unidad propia → tarjeta de la unidad (otro toque ahí: la ciudad, si hay).
 //  3. Casilla con ciudad propia → tarjeta de la ciudad.
-//  4. Cualquier otra casilla vista → tarjeta de la casilla. Niebla 0 o fuera del mapa → cierra.
+//  4. Ciudad de un rival conocido → diplomacia (etapa 5).
+//  5. Cualquier otra casilla vista → tarjeta de la casilla. Niebla 0 o fuera del mapa → cierra.
+//
+// Etapa 5: tras "Terminar turno" juegan los rivales (turnoRival.ts). Mientras tanto los avisos se
+// juntan y al final sale un resumen de 3 líneas; luego los avisos que quedan, uno a la vez.
 import { Vector3 } from 'three';
+import { eventoVisiblePara } from '../engine/eventos.ts';
 import { igualHex, indiceDeHex } from '../engine/hex.ts';
-import type { Accion, EstadoJuego, Evento, IdCiudad, IdPueblo, IdUnidad, Lugar, SoloLectura } from '../engine/types.ts';
+import type { Accion, EstadoJuego, Evento, IdCiudad, IdJugador, IdUnidad, Lugar, SoloLectura, VictoriaLograda } from '../engine/types.ts';
 import type { Escena } from '../render/escena.ts';
 import { jugadorPantalla } from '../render/jugadorPantalla.ts';
 import type { MapaDibujado } from '../render/mapa3d.ts';
@@ -20,10 +25,13 @@ import { contenidoCasilla, contenidoCiudad, contenidoPrevision, contenidoUnidad,
 import { crearEtiquetas } from './etiquetas.ts';
 import { crearPantallaFin } from './fin.ts';
 import { crearPantallaInvestigacionPerezosa } from './investigacionPerezosa.ts';
-import { alCambiar, enviar, motivoRechazo, motor, nuevaPartida, partidaActual, sortearSemilla } from './partida.ts';
+import type { PantallaDiplomacia } from './diplomacia.ts';
+import { alCambiar, enviar, motivoRechazo, motor, nuevaPartida, partidaActual, sortearSemilla, type Eleccion } from './partida.ts';
+import type { PantallaProgreso } from './progreso.ts';
 import { crearLineaRecursos } from './recursos.ts';
 import { crearTarjeta } from './tarjeta.ts';
-import { textoEvento } from './textos.ts';
+import { textoEvento, type TextoAviso } from './textos.ts';
+import { cargarIA, crearTurnoRival } from './turnoRival.ts';
 
 /** Qué está elegido ahora (unión discriminada por `tipo`, como en las acciones). */
 type Seleccion =
@@ -44,8 +52,8 @@ export function crearJuego(
   esc: Escena,
   mapa: MapaDibujado,
   params: URLSearchParams,
-  /** Muestra la pantalla de elegir pueblo (para "Nueva partida"). */
-  pedirPueblo: (alElegir: (pueblo: IdPueblo) => void) => void,
+  /** Muestra la pantalla de elegir pueblo, rivales y dificultad (para "Nueva partida"). */
+  pedirPueblo: (alElegir: (eleccion: Eleccion) => void) => void,
 ): Juego {
   const datos = motor.datos;
   let estado: SoloLectura<EstadoJuego> = partidaActual(); // copia de lectura de la partida actual
@@ -55,10 +63,18 @@ export function crearJuego(
   let reiniciando = false;
 
   const etiquetas = crearEtiquetas(capa);
-  const recursos = crearLineaRecursos(capa, datos, () => {
-    cerrarTarjeta();
-    investigacion.abrir();
-  });
+  const recursos = crearLineaRecursos(
+    capa,
+    datos,
+    () => {
+      cerrarTarjeta();
+      investigacion.abrir();
+    },
+    () => {
+      cerrarTarjeta();
+      abrirProgreso();
+    },
+  );
   const botonTurno = crearBotonTurno(capa, terminarTurno, siguienteUnidad);
   const tarjeta = crearTarjeta(capa, () => {
     sel = null;
@@ -76,11 +92,75 @@ export function crearJuego(
   });
   const fin = crearPantallaFin(capa, motor, () => {
     fin.cerrar();
-    pedirPueblo((pueblo) => {
+    pedirPueblo((eleccion) => {
       reiniciando = true;
-      nuevaPartida(params, pueblo, sortearSemilla());
+      nuevaPartida(params, eleccion, sortearSemilla());
     });
   });
+
+  // --- Pantallas que se cargan aparte (import dinámico): diplomacia y camino a la victoria ----
+  let diplomacia: PantallaDiplomacia | null = null;
+  let progreso: PantallaProgreso | null = null;
+  function abrirDiplomacia(rival: IdJugador): void {
+    cerrarTarjeta();
+    investigacion.cerrar();
+    if (diplomacia !== null) return diplomacia.abrir(rival);
+    import('./diplomacia.ts')
+      .then((m) => {
+        diplomacia ??= m.crearPantallaDiplomacia(capa, {
+          datos,
+          estado: () => estado,
+          yo: () => yo,
+          validas: () => validas,
+          hacer,
+          motivo: motivoRechazo,
+          puntos: (j) => motor.puntos(estado, j),
+        });
+        diplomacia.abrir(rival);
+      })
+      .catch((e: unknown) => console.warn('[diplomacia] no pude cargar la pantalla:', e));
+  }
+  function abrirProgreso(): void {
+    investigacion.cerrar();
+    if (progreso !== null) return progreso.abrir();
+    import('./progreso.ts')
+      .then((m) => {
+        progreso ??= m.crearPantallaProgreso(capa, { datos, estado: () => estado, yo: () => yo, progreso: () => motor.progresoVictorias(estado) });
+        progreso.abrir();
+      })
+      .catch((e: unknown) => console.warn('[progreso] no pude cargar la pantalla:', e));
+  }
+
+  // --- Turno de los rivales ------------------------------------------------------------------
+  /** true mientras se reproduce el turno rival: los avisos se juntan para el resumen. */
+  let reproduciendo = false;
+  /** Avisos juntados durante la reproducción, con la importancia de su evento. */
+  let juntados: { aviso: TextoAviso; importancia: number; personal: boolean; ev: SoloLectura<Evento> }[] = [];
+  /** Primera victoria vista durante la reproducción (se anuncia al terminar). */
+  let victoriaPendiente: SoloLectura<VictoriaLograda> | null = null;
+  const turnoRival = crearTurnoRival(capa, {
+    datos,
+    yo: () => yo,
+    mirar: (lugar) => {
+      if (lugar.mundo !== mapa.mundo) return;
+      const i = indiceDe(lugar.hex);
+      if (i === null) return;
+      const c = mapa.centroDe(i);
+      esc.camara.centrar(c.x, c.z);
+    },
+    alEmpezar: () => {
+      reproduciendo = true;
+      juntados = [];
+      victoriaPendiente = null;
+      cerrarTarjeta();
+    },
+    alTerminar: () => {
+      reproduciendo = false;
+      mostrarResumen();
+    },
+  });
+  // La IA se pide en segundo plano poco después de arrancar (así el primer "Terminar turno" no espera).
+  window.setTimeout(() => void cargarIA(), 2000);
 
   // Miniaturas 3D de la cuadrícula de compras: se dibujan una vez con el renderer del mapa (caché).
   const miniaturas = crearMiniaturas(esc.renderer);
@@ -118,7 +198,96 @@ export function crearJuego(
       investigacion.cerrar();
     }
     refrescarSeleccion();
+    if (accion.tipo === 'terminar-turno') jugarRivalesSiToca();
     return true;
+  }
+
+  /** Si ahora le toca a un rival (no humano) y la partida sigue, se reproduce su turno. */
+  function jugarRivalesSiToca(): void {
+    const activo = estado.jugadores[estado.jugadorActivo];
+    if (activo === undefined || activo.esHumano || estado.final.estado === 'terminada' || turnoRival.enCurso()) return;
+    void turnoRival.jugar();
+  }
+
+  /** Qué tanto importa un evento para el resumen del turno rival (0 = no va al resumen). */
+  function importancia(ev: SoloLectura<Evento>): number {
+    switch (ev.tipo) {
+      case 'victoria':
+        return 100;
+      case 'partida-terminada':
+        return 95;
+      case 'ciudad-capturada':
+        return ev.deJugador === yo ? 90 : 70;
+      case 'guerra-declarada':
+        return 85;
+      case 'paz-firmada':
+        return 80;
+      case 'cerca-de-ganar':
+        return 75;
+      case 'tecnologia-completada':
+        return datos.tecnologias[ev.tecnologia]?.esCumbre === true ? 65 : 0;
+      case 'guerra-avisada':
+        return 60;
+      case 'paz-propuesta':
+        return 58;
+      case 'paz-rechazada':
+        return 55;
+      case 'jugador-eliminado':
+        return 54;
+      case 'tregua-terminada':
+        return 50;
+      case 'ciudad-fundada':
+        return ev.jugador === yo ? 0 : 45;
+      case 'combate':
+        return 40;
+      case 'unidad-destruida':
+        return ev.dueno === yo ? 38 : 0;
+      case 'jugador-conocido':
+        return 30;
+      default:
+        return 0;
+    }
+  }
+
+  /** Pone un aviso (con sus extras: centrar la cámara, abrir la diplomacia o responder la paz). */
+  function ponerAviso(t: TextoAviso, ev: SoloLectura<Evento>): void {
+    if (ev.tipo === 'paz-propuesta' && ev.a === yo) {
+      const de = ev.por;
+      avisos.preguntar(t.texto, t.tono, [
+        { texto: 'Rechazar', alTocar: () => void hacer({ tipo: 'responder-paz', jugador: yo, de, acepta: false }) },
+        { texto: 'Aceptar la paz', principal: true, alTocar: () => void hacer({ tipo: 'responder-paz', jugador: yo, de, acepta: true }) },
+      ]);
+      return;
+    }
+    const lugar = t.lugar;
+    const rival = t.diplomacia;
+    const alTocar = rival !== undefined ? () => abrirDiplomacia(rival) : lugar !== undefined ? () => mirarA(lugar) : undefined;
+    avisos.agregar(t.texto, t.tono, alTocar);
+  }
+
+  /** Al terminar el turno rival: resumen de 3 líneas y después los avisos que faltan, uno a la vez. */
+  function mostrarResumen(): void {
+    if (estado.final.estado === 'terminada') {
+      juntados = []; // ya está la pantalla del final: sin avisos detrás
+      return;
+    }
+    avisos.limpiar(); // lo que quedaba en la fila de antes del turno rival ya es viejo: primero el resumen
+    const orden = juntados.map((x, k) => ({ ...x, k })).sort((a, b) => b.importancia - a.importancia || a.k - b.k);
+    const top = orden.filter((x) => x.importancia > 0).slice(0, 3);
+    const lineas = top.map((x) => `· ${x.aviso.texto}`);
+    const titulo = `Tu turno (${estado.turno} de ${estado.limiteTurnos})`;
+    if (lineas.length > 0) avisos.preguntar([titulo, ...lineas].join('\n'), 'info', [{ texto: 'A jugar', principal: true, alTocar: () => {} }]);
+    else avisos.agregar(`${titulo}. Sin novedades a la vista`, 'info');
+    // Lo que no entró al resumen y te toca a ti (o es importante), en orden de llegada.
+    const enResumen = new Set(top.map((x) => x.k));
+    for (const x of juntados.map((y, k) => ({ ...y, k }))) {
+      const pregunta = x.ev.tipo === 'paz-propuesta' && x.ev.a === yo;
+      if (pregunta || (!enResumen.has(x.k) && (x.personal || x.importancia > 0))) ponerAviso(x.aviso, x.ev);
+    }
+    juntados = [];
+    pedirInvestigacion();
+    if (victoriaPendiente !== null && !fin.abierta()) fin.anunciar(estado, yo, victoriaPendiente);
+    victoriaPendiente = null;
   }
 
   // --- Cuando cambia el estado ---------------------------------------------------------------
@@ -139,17 +308,31 @@ export function crearJuego(
       mapa.actualizar(estado);
     }
     refrescarPantalla();
-    for (const ev of eventos) {
+    // Solo lo que este jugador debe saber (contrato, "Eventos públicos y avisos").
+    const visibles = eventos.filter((ev) => eventoVisiblePara(datos, estado, ev, yo));
+    for (const ev of visibles) {
       const t = textoEvento(datos, anterior, estado, ev, yo);
       if (t === null) continue;
-      const lugar = t.lugar;
-      avisos.agregar(t.texto, t.tono, lugar !== undefined ? () => mirarA(lugar) : undefined);
+      if (reproduciendo) juntados.push({ aviso: t, importancia: importancia(ev), personal: ev.jugador === yo, ev });
+      else ponerAviso(t, ev);
     }
-    if (eventos.some((e) => e.tipo === 'turno-iniciado')) pedirInvestigacion();
-    if (eventos.some((e) => e.tipo === 'partida-terminada')) {
+    if (!reproduciendo && visibles.some((e) => e.tipo === 'turno-iniciado')) pedirInvestigacion();
+    // Primera victoria (P5-9): aviso grande con "Ver final" / "Seguir jugando".
+    const victoria = anterior.final.estado === 'en-curso' ? visibles.find((e) => e.tipo === 'victoria') : undefined;
+    if (victoria !== undefined && victoria.tipo === 'victoria' && estado.final.estado === 'ganada') {
+      if (reproduciendo) victoriaPendiente = victoria.victoria;
+      else {
+        cerrarTarjeta();
+        fin.anunciar(estado, yo, victoria.victoria);
+      }
+    }
+    if (visibles.some((e) => e.tipo === 'partida-terminada')) {
       cerrarTarjeta();
       investigacion.cerrar();
+      diplomacia?.cerrar();
+      progreso?.cerrar();
       avisos.limpiar(); // el final se lee solo, sin avisos encima
+      victoriaPendiente = null;
       fin.mostrar(estado, yo);
     }
   }
@@ -157,7 +340,11 @@ export function crearJuego(
   /** Todo lo que se dibuja fuera del 3D: recursos, botón, letreros, tarjeta, investigación. */
   function refrescarPantalla(): void {
     const j = estado.jugadores[yo];
-    if (j !== undefined) recursos.actualizar(j, estado.turno, estado.limiteTurnos);
+    if (j !== undefined) {
+      // Marca en los puntos si alguien que conoces (o tú) ya anunció que está cerca de ganar.
+      const alerta = [yo, ...j.conocidos].some((id) => (estado.jugadores[id]?.cercaDeGanar.length ?? 0) > 0);
+      recursos.actualizar(j, estado.turno, estado.limiteTurnos, motor.puntos(estado, yo), alerta);
+    }
     const terminada = estado.final.estado === 'terminada';
     botonTurno.actualizar(pendientes().length, estado.jugadorActivo === yo, terminada);
     const m = estado.mundos[mapa.mundo];
@@ -172,6 +359,8 @@ export function crearJuego(
     );
     refrescarSeleccion();
     investigacion.refrescar();
+    diplomacia?.refrescar();
+    progreso?.refrescar();
     esc.pedirDibujo();
   }
 
@@ -349,11 +538,15 @@ export function crearJuego(
     } else if (ciudad !== undefined && ciudad.dueno === yo && !(sel?.tipo === 'ciudad' && sel.id === ciudad.id)) {
       // 3. Ciudad propia.
       sel = { tipo: 'ciudad', id: ciudad.id };
+    } else if (ciudad !== undefined && ciudad.dueno !== yo && (estado.jugadores[yo]?.conocidos.includes(ciudad.dueno) ?? false)) {
+      // 4. Ciudad de un rival conocido: diplomacia con su dueño (P5-4).
+      abrirDiplomacia(ciudad.dueno);
+      return;
     } else if (sel?.tipo === 'casilla' && sel.indice === i) {
       // Tocar de nuevo la misma casilla: cierra (o vuelve a la unidad si hay).
       sel = unidad !== undefined && unidad.dueno === yo ? { tipo: 'unidad', id: unidad.id } : null;
     } else {
-      // 4. Casilla (muestra también lo ajeno: asentamiento, unidad o ciudad de otro).
+      // 5. Casilla (muestra también lo ajeno: asentamiento, unidad o ciudad de otro).
       sel = { tipo: 'casilla', indice: i };
     }
     refrescarSeleccion();
@@ -402,6 +595,16 @@ export function crearJuego(
   alCambiar(alCambiarEstado);
   refrescarPantalla();
   bienvenida();
+  // Si el primero en jugar es un rival (no pasa hoy: el humano va primero), juega ya.
+  jugarRivalesSiToca();
+  // ?panel=diplomacia|victorias (para capturas y pruebas a ojo): abre esa pantalla al empezar. La
+  // diplomacia se abre con el primer rival conocido (o el primero, si aún no conoces a nadie).
+  const panel = params.get('panel');
+  if (panel === 'victorias') abrirProgreso();
+  if (panel === 'diplomacia') {
+    const rival = estado.jugadores[yo]?.conocidos[0] ?? estado.ordenJugadores.find((id) => id !== yo);
+    if (rival !== undefined) abrirDiplomacia(rival);
+  }
 
   return {
     tocar,

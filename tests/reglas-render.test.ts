@@ -38,7 +38,12 @@ const esThree = (r: string): boolean => r === 'three' || r.startsWith('three/');
 // render (eraDeJugador para techos y unidades) y UI (pantalla del árbol).
 // Etapa 4c (contratos.md, "Render y UI" del formato 5): caminos.ts también (tieneCamino, tienePuerto…).
 const PERMITIDOS_RENDER = ['src/engine/types', 'src/engine/hex', 'src/engine/niebla', 'src/engine/investigacion', 'src/engine/caminos'];
-const PERMITIDOS_UI_EXTRA = ['src/engine/motor', 'src/engine/rendimiento', 'src/data/index', 'src/data'];
+// Etapa 5 (types.ts, ApiDiplomacia/ApiVictorias/ApiEventos/ApiIA: "la UI los usa"): diplomacia.ts, victorias.ts,
+// eventos.ts y la IA (src/engine/ai/index.ts, que la UI carga con import.meta.glob para el turno rival).
+const PERMITIDOS_UI_EXTRA = [
+  'src/engine/motor', 'src/engine/rendimiento', 'src/data/index', 'src/data',
+  'src/engine/diplomacia', 'src/engine/victorias', 'src/engine/eventos', 'src/engine/ai/index',
+];
 
 function importPermitido(capa: 'render' | 'ui', r: string): boolean {
   if (esThree(r) || PERMITIDOS_RENDER.includes(r) || r.startsWith('src/render/')) return true;
@@ -54,6 +59,12 @@ function importsProhibidos(capa: 'render' | 'ui', archivo: string, codigo: strin
   for (const m of sinComentarios.matchAll(reImport)) {
     const r = resolverImport(archivo, m[2]!);
     if (!importPermitido(capa, r)) salida.push(`importa '${m[2]!}'`);
+  }
+  // Etapa 5: import.meta.glob('…') (de Vite) también es un import; el patrón se revisa igual.
+  const reGlob = /\bimport\.meta\.glob\s*(?:<[^>]*>)?\s*\(\s*(['"`])([^'"`]+)\1/g;
+  for (const m of sinComentarios.matchAll(reGlob)) {
+    const r = resolverImport(archivo, m[2]!);
+    if (!importPermitido(capa, r)) salida.push(`importa con glob '${m[2]!}'`);
   }
   return salida;
 }
@@ -141,7 +152,7 @@ describe('reglas de src/ui y src/main.ts', () => {
     expect(archivos.filter((a) => a.includes('/src/ui/')).length).toBeGreaterThan(0);
   });
 
-  it('solo importa lo de render (con investigacion.ts) más motor.ts, rendimiento.ts, src/data/index.ts, src/ui y .css', () => {
+  it('solo importa lo de render (con investigacion.ts) más motor.ts, rendimiento.ts, diplomacia/victorias/eventos/ai, src/data/index.ts, src/ui y .css', () => {
     const fallas = archivos.flatMap((a) => importsProhibidos('ui', a, fuentesUi[a]!).map((p) => `${a}: ${p}`));
     expect(fallas).toEqual([]);
   });
@@ -217,6 +228,17 @@ describe('el revisor de render/UI detecta casos', () => {
     expect(importsProhibidos('ui', U, bien)).toEqual([]);
     expect(importsProhibidos('ui', U, `import { generarMapa } from '../engine/generador.ts';`)).toHaveLength(1);
     expect(importsProhibidos('ui', U, `import t from '../data/terrenos.json';`)).toHaveLength(1);
+    // Etapa 5: diplomacia, victorias, eventos y la IA (también por import.meta.glob); la IA por dentro, no.
+    const bien5 = [
+      `import { estadoEntre } from '../engine/diplomacia.ts';`,
+      `import { progresoVictorias } from '../engine/victorias.ts';`,
+      `import { eventoVisiblePara } from '../engine/eventos.ts';`,
+      `const ia = import.meta.glob<Partial<ApiIA>>('../engine/ai/index.ts');`,
+    ].join('\n');
+    expect(importsProhibidos('ui', U, bien5)).toEqual([]);
+    expect(importsProhibidos('ui', U, `const x = import.meta.glob('../engine/ai/puntaje.ts');`)).toHaveLength(1);
+    expect(importsProhibidos('ui', U, `import { x } from '../engine/ai/puntaje.ts';`)).toHaveLength(1);
+    expect(importsProhibidos('render', R, `import { eventoVisiblePara } from '../engine/eventos.ts';`)).toHaveLength(1);
     expect(importsProhibidos('ui', U, `import { calcularCombate } from '../engine/combate.ts';`)).toHaveLength(1);
     expect(importsProhibidos('ui', U, `import { terminarTurno } from '../engine/turno.ts';`)).toHaveLength(1);
   });

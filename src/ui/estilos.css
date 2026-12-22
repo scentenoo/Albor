@@ -1400,3 +1400,301 @@ button.recurso:active {
   font-size: 15px;
   opacity: 0.85;
 }
+
+/* ============================================================================================ */
+/* Etapa 5: rivales, diplomacia, camino a la victoria y turno rival                              */
+/* ============================================================================================ */
+
+/* --- Puntos en la línea de arriba (abren el panel de victorias) --- */
+.recurso-puntos .recurso-punto { color: #f6e7cf; }
+.recurso-puntos {
+  border: 1px solid rgba(246, 231, 207, 0.3);
+}
+.recurso-alerta {
+  border-color: #f08a78;
+  box-shadow: 0 0 0 2px rgba(240, 138, 120, 0.35), 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.recurso-alerta .recurso-elige { color: #f08a78; }
+
+/* --- Segundo paso de la pantalla de inicio: mapa, rivales y dificultad --- */
+.rivales-cabeza {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+  padding-bottom: 8px;
+  border-bottom: 4px solid var(--color-pueblo, #c9822f);
+}
+.opciones {
+  margin: 14px 0;
+}
+.opciones-titulo {
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.75;
+}
+.opciones-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.opcion {
+  flex: 1 1 0;
+  min-width: 96px;
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 2px solid rgba(246, 231, 207, 0.2);
+  border-radius: 14px;
+  background: rgba(246, 231, 207, 0.07);
+  color: var(--texto);
+  font: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.opcion:active { background: rgba(246, 231, 207, 0.16); }
+.opcion-elegida {
+  border-color: #f2c94c;
+  background: rgba(242, 201, 76, 0.16);
+}
+.opcion-nombre {
+  font-size: 22px;
+  font-weight: 800;
+}
+.opcion-detalle {
+  font-size: 13px;
+  opacity: 0.75;
+  text-align: center;
+}
+.rivales-empezar {
+  flex: 2 1 0;
+  min-height: 60px;
+  font-size: 20px;
+}
+
+/* --- Emblemas extra --- */
+.emblema-caracter {
+  width: 56px;
+  height: 56px;
+}
+.emblema-desconocido {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(246, 231, 207, 0.12);
+  font-weight: 800;
+  font-size: 18px;
+}
+
+/* --- Diplomacia --- */
+.pantalla-diplomacia,
+.pantalla-progreso {
+  align-items: center;
+}
+.diplomacia-hoja,
+.progreso-hoja {
+  max-height: 100%;
+}
+.diplomacia-cabeza {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 10px;
+  border-bottom: 4px solid var(--color-pueblo, #c9822f);
+}
+.diplomacia-titulo {
+  flex: 1;
+  min-width: 0;
+}
+.diplomacia-pueblo {
+  font-size: 28px;
+  font-weight: 800;
+}
+.diplomacia-lider {
+  font-size: 16px;
+  opacity: 0.8;
+}
+.diplomacia-caracter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 110px;
+  text-align: center;
+}
+.diplomacia-caracter-nombre {
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.diplomacia-frase {
+  margin: 14px 0 8px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--color-pueblo, #c9822f);
+  border-radius: 0 12px 12px 0;
+  background: rgba(246, 231, 207, 0.07);
+  font-size: 19px;
+  font-style: italic;
+  line-height: 1.35;
+}
+.diplomacia-estado {
+  display: inline-block;
+  margin: 10px 0 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 17px;
+}
+.diplomacia-paz { background: rgba(124, 207, 90, 0.2); color: #c8f0a8; }
+.diplomacia-tregua { background: rgba(143, 208, 240, 0.2); color: #cdeefc; }
+.diplomacia-guerra { background: rgba(178, 58, 42, 0.45); color: #ffd6cc; }
+.diplomacia-alerta {
+  margin: 6px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #f08a78;
+  color: #ffd6cc;
+}
+.diplomacia-botones {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.diplomacia-botones .boton {
+  align-items: center;
+  text-align: center;
+  margin: 0;
+}
+.diplomacia-cerrar {
+  margin-top: 16px;
+  align-items: center;
+}
+
+/* --- Camino a la victoria --- */
+.progreso-via {
+  margin: 8px 0 14px;
+}
+.progreso-explica {
+  font-size: 15px;
+  opacity: 0.75;
+  margin-bottom: 4px;
+}
+.progreso-fila {
+  display: grid;
+  grid-template-columns: 36px minmax(90px, 0.8fr) 2fr;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.progreso-nombre {
+  font-weight: 700;
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.progreso-barra { margin: 4px 0; }
+.progreso-barra .barra-llena { background: var(--color-pueblo, #7ccf5a); opacity: 0.75; }
+.progreso-oculta .barra-texto { opacity: 0.6; }
+.progreso-marca {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.progreso-cerca { background: #b23a2a; color: #fff; }
+.progreso-ganada { background: #f2c94c; color: #23160f; }
+.progreso-fuera { background: rgba(246, 231, 207, 0.2); }
+.progreso-etapas {
+  margin: 4px 0 12px;
+  padding-left: 22px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.progreso-etapas li { margin: 4px 0; opacity: 0.8; }
+.progreso-etapa-hecha { opacity: 1; color: #f2c94c; }
+
+/* --- Avisos con botones y resumen del turno rival (varias líneas) --- */
+.aviso-pregunta {
+  white-space: pre-line;
+  text-align: left;
+  max-width: 560px;
+}
+.aviso-botones {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  white-space: normal;
+}
+.aviso-botones .boton {
+  margin: 0;
+  align-items: center;
+}
+
+/* --- Banda del turno rival (abajo a la derecha, sobre el botón de turno) --- */
+.banda-rival {
+  position: fixed;
+  right: calc(var(--seguro-derecha) + 16px);
+  bottom: calc(var(--seguro-abajo) + 104px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 16px;
+  border-left: 8px solid var(--color-pueblo, #8a8f99);
+  background: rgba(38, 27, 21, 0.94);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  font-size: 17px;
+  font-weight: 700;
+  z-index: 20;
+}
+.banda-rival[hidden] { display: none; }
+.banda-rival-saltar {
+  width: auto;
+  min-width: 96px;
+  margin: 0;
+  align-items: center;
+}
+
+/* --- Final con todos los pueblos y anuncio de victoria --- */
+.fin-ganador {
+  margin: 6px 0 12px;
+  font-size: 22px;
+  font-weight: 800;
+}
+.fin-gane { color: #f2c94c; }
+.fin-tabla { margin: 8px 0 14px; }
+.fin-fila {
+  display: grid;
+  grid-template-columns: 36px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+.fin-fila-mia { background: rgba(242, 201, 76, 0.12); }
+.fin-nombre { font-weight: 700; }
+.fin-medallas { font-size: 13px; opacity: 0.8; }
+.fin-puntos-fila { font-size: 18px; color: #f2c94c; }
+.anuncio-cabeza {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 8px 0;
+}
+.anuncio-titulo { font-size: 30px; margin: 0; }
+/* Segundo paso: "Otro pueblo" y "Empezar" reparten el ancho (1 : 2). */
+.rivales-volver { flex: 1 1 0; }
+.rivales-empezar { flex: 2 1 0; }

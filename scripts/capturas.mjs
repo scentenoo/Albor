@@ -60,6 +60,14 @@ const VISTAS = [
   { nombre: 'g-mejoras-aveli', url: '?pueblo=aveli&semilla=7&vitrina=mejoras&revelar=1&vista=media&fps=1', ancho: 1024, alto: 768, escala: 2 },
   { nombre: 'g-niveles', url: '?pueblo=tarqa&semilla=42&vitrina=niveles&revelar=1&vista=cerca&fps=1', ancho: 1280, alto: 800, escala: 1 },
   { nombre: 'g-niveles-media', url: '?pueblo=kauri&semilla=7&vitrina=niveles&revelar=1&vista=media&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  // (h) etapa 5: elegir rivales y dificultad (pantalla de inicio, sin mapa todavía: se toca el primer
+  //     pueblo), diplomacia y camino a la victoria a mitad de partida (?panel=), y el turno rival
+  //     con su resumen (se toca "Terminar turno" y se espera a que jueguen los rivales).
+  { nombre: 'h-rivales', url: '?semilla=42', ancho: 1024, alto: 768, escala: 2, sinMapa: true, clics: ['.pueblo'] },
+  { nombre: 'h-diplomacia', url: '?pueblo=tarqa&semilla=42&demo=mitad&panel=diplomacia&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  { nombre: 'h-victorias', url: '?pueblo=tarqa&semilla=42&demo=mitad&panel=victorias&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  { nombre: 'h-resumen', url: '?pueblo=kauri&semilla=42&rivales=2&dificultad=normal&fps=1', ancho: 1024, alto: 768, escala: 2, clics: ['.boton-turno'], espera: 50 },
+  { nombre: 'h-mitad-rivales', url: '?pueblo=aveli&tamano=mediano&semilla=42&demo=mitad&fps=1', ancho: 1024, alto: 768, escala: 2 },
 ].filter((v) => soloVistas === null || soloVistas.includes(v.nombre));
 
 const NAVEGADORES = [
@@ -92,14 +100,26 @@ try {
       pagina.on('pageerror', (e) => errores.push(String(e)));
       await pagina.goto(base + v.url);
       let listo = true;
-      try {
-        await pagina.waitForSelector('canvas[data-ready="1"]', { timeout: 30000 });
-      } catch {
-        listo = false;
+      let modelos = 'sin mapa';
+      if (v.sinMapa === true) {
+        // Pantalla de inicio: no hay mapa hasta elegir; basta con que aparezcan las tarjetas.
+        listo = await pagina.waitForSelector('.pueblo', { timeout: 30000 }).then(() => true, () => false);
+      } else {
+        try {
+          await pagina.waitForSelector('canvas[data-ready="1"]', { timeout: 30000 });
+        } catch {
+          listo = false;
+        }
+        // Los modelos .glb llegan después del primer cuadro: se espera la señal (o 10 s).
+        modelos = await pagina.waitForSelector('canvas[data-modelos]', { timeout: 10000 }).then(() => pagina.evaluate(() => document.querySelector('canvas')?.dataset.modelos ?? '?'), () => 'sin señal');
       }
-      // Los modelos .glb llegan después del primer cuadro: se espera la señal (o 10 s).
-      const modelos = await pagina.waitForSelector('canvas[data-modelos]', { timeout: 10000 }).then(() => pagina.evaluate(() => document.querySelector('canvas')?.dataset.modelos ?? '?'), () => 'sin señal');
       await pagina.waitForTimeout(1500); // que pasen varios cuadros (y el contador de fps se llene)
+      // Toques en elementos (selector CSS), en orden, como el dedo: p. ej. un pueblo o "Terminar turno".
+      for (const sel of v.clics ?? []) {
+        await pagina.click(sel, { timeout: 10000 }).catch((e) => errores.push(`no pude tocar ${sel}: ${String(e).split('\n')[0]}`));
+        await pagina.waitForTimeout(400);
+      }
+      if (v.espera !== undefined) await pagina.waitForTimeout(v.espera);
       if (v.toque !== undefined) {
         // Un toque en la pantalla (fracción del ancho y alto), como el dedo: abre la tarjeta de ahí.
         await pagina.mouse.click(v.ancho * v.toque[0], v.alto * v.toque[1]);

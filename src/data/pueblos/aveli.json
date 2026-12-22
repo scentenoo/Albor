@@ -16,6 +16,7 @@
     "unidadesIniciales": ["colono", "guerrero", "canoa-de-balancin"],
     "unidadesUnicas": ["canoa-de-balancin", "nave-de-escolta", "nave-ferrada"],
     "edificiosUnicos": ["casa-de-la-sal", "lonja-de-las-mareas"],
+    "lider": { "nombre": "Marisol Ondara", "titulo": "Capitana de la Bahía" },
     "cumbre": "el-gran-faro",
     "nombresCiudades": [
       "Marenta", "Puerto Salobre", "Coralina", "Isla Alba", "Velamar",

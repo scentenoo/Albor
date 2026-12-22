@@ -5,6 +5,7 @@
 import { capitalDe, nivelCamino, tienePuerto } from '../engine/caminos.ts';
 import { igualHex, indiceDeHex } from '../engine/hex.ts';
 import { costoCompra, rendimientoCasilla, rendimientoCiudad, vidaMaxCiudad } from '../engine/rendimiento.ts';
+import { etapasHorizonteDe } from '../engine/victorias.ts';
 import type {
   Accion,
   Casilla,
@@ -256,6 +257,8 @@ export function contenidoCiudad(ctx: Contexto, c: SoloLectura<Ciudad>): { nodos:
     }
   }
 
+  salida.push(...seccionHorizonte(ctx, c));
+
   // Compras: todo lo que existe, apagado lo que hoy no se puede (al tocarlo dice por qué).
   const limite = datos.reglas.comprasPorCiudadPorTurno;
   const yaCompro = c.comprasEsteTurno >= limite;
@@ -271,6 +274,32 @@ export function contenidoCiudad(ctx: Contexto, c: SoloLectura<Ciudad>): { nodos:
     salida.push(boton('Expandir frontera', `${costo} de cultura · radio ${c.radioTerritorio + 1}`, esValida(ctx.validas, accion), () => ctx.hacer(accion)));
   }
   return { nodos: salida, trabajadas: r.casillasTrabajadas };
+}
+
+/**
+ * Etapa 5: Proyecto Horizonte (victoria por Ciencia) en una Academia propia: la etapa siguiente con su
+ * nombre, lo que es y su costo, y "Comprar etapa" (de accionesValidas; si no, el motivo del motor).
+ * Fuera de una Academia no se muestra nada (la tarjeta queda corta).
+ */
+function seccionHorizonte(ctx: Contexto, c: SoloLectura<Ciudad>): Node[] {
+  const { datos, estado, yo } = ctx;
+  if (c.especializacion !== 'academia' || !estado.config.victoriasActivas.includes('ciencia')) return [];
+  const h = datos.reglas.horizonte;
+  const meta = datos.reglasPorTamano[estado.tamano].etapasHorizonte;
+  const hechas = etapasHorizonteDe(estado, yo);
+  const salida: Node[] = [seccion(`${h.nombre} · ${hechas} de ${meta}`)];
+  if (c.etapasHorizonte > 0) salida.push(fila('Aquí', plural(c.etapasHorizonte, 'etapa construida', 'etapas construidas')));
+  if (hechas >= meta) {
+    salida.push(el('div', 'tarjeta-nota', 'Completo: ganaste por Ciencia.'));
+    return salida;
+  }
+  const etapa = h.etapas[hechas];
+  const costo = h.costoOroPorEtapa[hechas] ?? 0;
+  const accion: Accion = { tipo: 'comprar-etapa-horizonte', jugador: yo, ciudad: c.id };
+  const vale = esValida(ctx.validas, accion);
+  if (etapa !== undefined) salida.push(el('div', 'tarjeta-nota', `Sigue: ${etapa.nombre}. ${etapa.descripcion}`));
+  salida.push(boton(`Comprar etapa (${costo} oro)`, vale ? `etapa ${hechas + 1} de ${meta}` : (ctx.motivo(accion) ?? 'no se puede ahora'), vale, () => ctx.hacer(accion), 'boton-principal'));
+  return salida;
 }
 
 // --- Previsión de combate --------------------------------------------------------------------

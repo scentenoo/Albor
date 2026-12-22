@@ -1,6 +1,6 @@
 # Contratos entre módulos
 
-**Versión de formato actual: 5** (2026-12-21, etapa 4c: caminos, puertos y asentamientos). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
+**Versión de formato actual: 6** (2026-12-22, etapa 5: rivales y victorias; ver "Rivales y victorias"). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
 corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 
 ## Flujo
@@ -71,7 +71,9 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 | `SugerenciaInvestigacion` | El consejero: 3 tecnologías con motivo | motor | UI (árbol), IA |
 | `ProgresoVictorias` | Qué tan cerca está cada uno de cada vía | motor | UI (panel), IA |
 | `Motor`, `CrearMotor` | La API pública | motor | UI, IA, simulador, pruebas |
-| `JugarTurnoIA` | Turno completo de un rival | IA | UI (tras terminar turno), simulador |
+| ~~`JugarTurnoIA`~~ → `ApiIA` (formato 6: `decidirTurno`, `jugarTurno`, `OpcionesIA`, `TurnoIA`) | Turno completo de un rival | IA (`src/engine/ai/index.ts`) | UI (tras terminar turno), simulador, pruebas |
+| `ApiDiplomacia`, `ApiVictorias`, `ApiEventos` (formato 6) | Relación y tregua, progreso de victorias, qué evento ve cada jugador (`diplomacia.ts`, `victorias.ts`, `eventos.ts`) | motor | motor, IA, UI, pruebas |
+| `DefPersonalidad`, `FactorIA`, `FrasesPersonalidad`, `DefDificultadIA` (formato 6) | Pesos y frases de cada personalidad; cómo juega cada dificultad | datos-pueblos (`personalidades.json`, `reglas.json`) | IA, UI (tarjeta de diplomacia) |
 | `DatosJuego`, `Def*`, `Efecto`, `Reglas*` | Contenido y números del juego | datos-pueblos (JSON) | motor, UI (nombres, colores) |
 | `SoloLectura<T>` | Versión de solo lectura profunda de un tipo | — | firmas de la API |
 | `AspectoTerreno` (en `DefTerreno.aspecto?`) | Color y relieve de la casilla en 3D | datos-pueblos (`terrenos.json`) | render (el motor lo ignora) |
@@ -91,8 +93,9 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
   mismo índice: `0` nunca visto, `1` visto antes, `2` visible ahora. Las funciones de conversión las
   da el motor (`hex.ts`); nadie calcula índices a mano.
 - **Turnos:** uno tras otro (`jugadorActivo`). El humano manda `terminar-turno`; luego la UI llama a
-  `JugarTurnoIA` por cada rival en orden. Cuando termina el último de `ordenJugadores`, se guarda un
-  `RegistroTurno` y sube `turno`. **Desde formato 3 los ingresos se cobran al cerrar el turno de cada
+  la IA por cada rival en orden. Cuando termina el último de `ordenJugadores`, se guarda un
+  `RegistroTurno` y sube `turno`. (Formato 6: la UI llama a `decidirTurno` de `ApiIA`; ver "Rivales y victorias".)
+  **Desde formato 3 los ingresos se cobran al cerrar el turno de cada
   jugador** (dentro de su `terminar-turno`, evento `ingresos`); orden exacto en "Turnos y ciudades".
 - **Datos al motor:** `crearMotor(datos)` se llama una vez; el `Motor` guarda los datos y sus funciones
   tienen la firma corta pedida (`aplicarAccion(estado, accion)`, etc.). Los datos no viajan en el
@@ -105,14 +108,14 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 - **Dominio:** controlar todas las ciudades con `esCapitalOriginal` (usa `Jugador.capitalOriginal`).
 - **Seguir jugando:** la primera victoria pasa `final` a `'ganada'`; se sigue hasta el límite sumando
   victorias a `victorias`. Con `seguirTrasVictoria: false` (simulador) pasa directo a `'terminada'`.
-- **Diplomacia:** en el MVP solo `guerra` y `paz`; las partidas empiezan en paz. `tregua` y `alianza`
-  ya existen en la unión para no cambiar el formato después.
-- **IA y niebla:** la IA no usa casillas con niebla `0` para ese jugador; sí puede leer datos
-  públicos (puntos, progreso de victorias, diplomacia). Su azar se deriva de `rng + jugador + turno`
-  sin tocar `estado.rng`.
+- **Diplomacia:** formato 6: `paz`, `guerra` y `tregua`; las partidas empiezan en paz. `alianza` sigue
+  reservada. Reglas en "Rivales y victorias".
+- **IA y niebla:** la IA no usa casillas con niebla `0` para ese jugador ni unidades ajenas sin niebla 2;
+  sí puede leer datos públicos (puntos, progreso de victorias, diplomacia). Su azar es un generador
+  local derivado de `rng + jugador + turno` (fórmula en `ApiIA`), sin tocar `estado.rng`.
 - **Efectos:** ventajas de pueblo, edificios, tecnologías y especializaciones usan la misma unión
   `Efecto`. Si un dato necesita un efecto nuevo, se pide aquí; no se inventa en el JSON.
-- **Puertas abiertas:** `TamanoMapa`, `Dificultad`, `Personalidad`, `Especializacion`, `Era`,
+- **Puertas abiertas:** `TamanoMapa`, `Dificultad`, `Personalidad`, `FactorIA`, `Especializacion`, `Era`,
   `ViaVictoria` (`ViaVictoriaFutura` ya listada), `CategoriaRecurso` (`natural-unico`),
   `Mundo.clase`, `EstadoDiplomatico`, `Evento`, `Efecto`, `CondicionAparicion` y
   `EstadoTecnologia` son uniones que se amplían. Doctrinas: aún no existen (ver P4-8). Al ampliar una,
@@ -370,7 +373,7 @@ y turno. Si es `'en-curso'`, gana quien tenga más `puntos` (empate: el primero 
   porTecnologia + casillas con dueño X (todos los mundos) × porCasilla + Σ etapasHorizonte ×
   porEtapaHorizonte + victorias de X × porVictoria)`.
 - En la etapa 3 el motor **no** revisa victorias Dominio ni Ciencia (etapa 5): con 1 jugador, Dominio
-  sería instantáneo. La config de la etapa 3 en la UI usa `victoriasActivas: ['puntuacion']`.
+  sería instantáneo. **Formato 6:** las revisa (ver "Victorias"; con 1 jugador, Dominio nunca se cumple). La config de la etapa 3 en la UI usa `victoriasActivas: ['puntuacion']`.
 - `RegistroTurno.porJugador[X]`: `ciencia/oro/cultura` = `ultimoIngreso`; `tesoro` = `oro`; `poblacion`,
   `ciudades`, `tecnologias`, `territorio` (casillas con dueño X), `puntos`; `fuerzaMilitar` =
   `redondear(S × 10) / 10` con S = Σ `fuerza × vida / vidaUnidad` de sus unidades que no son `civil` ni
@@ -522,7 +525,7 @@ la que era 2 y ya no se ve → 1; 0 queda 0 si no se ve. (Lo que solo se veía p
   que no está en la lista da `ok: false`). Orden fijo: por `tipo` en el orden de la unión `Accion`, luego
   unidad/ciudad por id numérico, luego casilla por índice, luego id de datos en orden alfabético.
   `terminar-turno` siempre está (si la partida no terminó). Etapa 3: no lista diplomacia ni
-  `comprar-etapa-horizonte` (dan `ok: false`, "Llega en la etapa 5"). Unidades `naval`: desde la etapa 4
+  `comprar-etapa-horizonte` (dan `ok: false`, "Llega en la etapa 5"). **Formato 6: sí las lista** (ver "Rivales y victorias"). Unidades `naval`: desde la etapa 4
   se compran, mueven y atacan (ver "Barcos"); el rechazo "Los barcos llegan en la etapa 4." se quita.
 - **UI, resaltar casillas:** al tocar una unidad, `accionesValidas(estado, yo)` filtrado por
   `tipo === 'mover-unidad' && unidad === id` (destinos) y `tipo === 'atacar'` (objetivos).
@@ -730,7 +733,7 @@ motor; solo `?semilla`, `?tamano` y `?pueblo` cambian la config de `crearPartida
 | `?olas=0`, `?sombras=0` | Apagan oleaje/animación del shader y sombras del sol | No |
 | `?fps=1\|max` | Contador de fps (etapa 4c: arrastre y reposo por separado). `max` además dibuja todos los cuadros aunque nada cambie (mide cuánto aguanta el iPad) | No |
 | `?dpr=1\|1.5\|2`, `?aa=0\|1`, `?niebla=1\|2\|3` | Medir y comparar en el iPad | No |
-| `?vitrina=unidades\|base\|barcos\|ciudad\|caminos` (`caminos`, etapa 4c: dos ciudades unidas por un camino recto que cruza un río con puente, una placita suelta y un guerrero; pone `camino: true` y `dueno` en casillas **de la copia**) | Arma con `structuredClone` una **copia de muestra** del estado (unidades y ciudades de ejemplo) que solo se pasa a `crearMapa`; no se guarda en `partida.ts`, no va al motor y no se arranca el juego (`crearJuego` no se llama) | No: es la **única excepción** a "solo el motor crea estados", permitida porque esa copia nunca se juega ni se guarda |
+| `?vitrina=unidades\|base\|barcos\|ciudad\|caminos\|niveles\|mejoras` (`caminos`, etapa 4c: dos ciudades unidas por un camino recto que cruza un río con puente, una placita suelta y un guerrero; pone `camino: true` y `dueno` en casillas **de la copia**. `niveles`, etapa 4d: tres líneas de 4 casillas con camino, cada una de un jugador distinto de la copia con tecnologías agregadas en la copia (solo tierra; + Gremios de Oficio = piedra; + Ruedas Dentadas = tren), de preferencia cruzando un río. `mejoras`, etapa 4d: las 7 mejoras con escena, cada una en la casilla más cercana que la admite; si no hay, **cambia el `terreno`** de esa casilla en la copia, y pone `mejora`, `recurso` y `dueno`; la granja lleva un camino que la cruza) | Arma con `structuredClone` una **copia de muestra** del estado (unidades y ciudades de ejemplo) que solo se pasa a `crearMapa`; no se guarda en `partida.ts`, no va al motor y no se arranca el juego (`crearJuego` no se llama) | No: es la **única excepción** a "solo el motor crea estados", permitida porque esa copia nunca se juega ni se guarda |
 
 ### Mínimo de datos desde la etapa 4
 | Archivo | Qué |
@@ -906,6 +909,10 @@ conexión con la capital ni su +1 de oro. Barcos: sin cambio.
 1. Si la casilla no `tieneCamino` (o está fuera del mapa) → `null`.
 2. `d = casilla.dueno`. Si `d === null` o `d` no está en `jugadores` → el primer nivel (`'tierra'`).
 3. Si no: el **último** nivel de la lista cuya `tecnologia` es `null` o está en `jugadores[d].tecnologiasConocidas`.
+- **Dueño eliminado (caso explícito, cierre de la 4d):** no se da. Un jugador eliminado no tiene ciudades, y por la
+  invariante 11 y la regla de territorio cada casilla con dueño pertenece a una ciudad de ese dueño (al perder la
+  última ciudad, sus casillas pasan con ella al captor). Así que ninguna casilla tiene `dueno` = un eliminado. Si
+  apareciera, vale el paso 3 sin regla especial (el jugador eliminado sigue en `jugadores` con sus tecnologías).
 - Manda el **dueño de la casilla**, no el de la unidad: cualquier unidad de tierra, de cualquier dueño, usa el nivel
   de la casilla (como hoy usa el camino). Si la casilla cambia de dueño, toma el nivel del nuevo (puede bajar); si
   queda sin dueño, tierra. El centro de una ciudad tiene `dueno` = dueño de la ciudad.
@@ -931,16 +938,215 @@ conexión con la capital ni su +1 de oro. Barcos: sin cambio.
   Tren y luego salir del camino a pradera: 21 restantes − 12 = 9 → al terminar ahí, 0 (los 9 se pierden).
 
 ### Render y UI (4d)
-- `nivelCamino` para la tarjeta: "Camino de tierra", "Calzada de piedra" o "Vía de tren" (con río: "Puente de …").
+- `nivelCamino` para la tarjeta: "Camino de tierra", "Calzada de piedra" o "Vía de tren"; con río, el puente por
+  nivel: **"Puente de madera"** (tierra), **"Puente de piedra"** (piedra), **"Puente de hierro"** (tren) (textos reales
+  de `src/ui/textos.ts`; en 3D: tablero con baranda, pretiles con pilar, vigas en celosía con vía, `caminos3d.ts`).
+  El centro de una ciudad con río no dibuja puente (van las casas encima); para el movimiento sigue siendo camino.
+- `caminos3d.ts` ordena los niveles con su lista fija `NIVELES_CAMINO = ['tierra', 'piedra', 'tren']`, que coincide con
+  el orden de `reglas.caminos.niveles` (lo revisa la prueba de datos). Si algún día se agrega un nivel, el render debe
+  leer el orden de las reglas.
 - Dibujo por tramo con el **menor** nivel de sus dos casillas: tierra = huella de tierra; piedra = adoquines; tren =
   rieles con durmientes (la placita sola usa el nivel de su casilla). Solo niebla 2, como en la 4c.
 - Aviso opcional al completar una tecnología de `niveles` con `jugador === yo`: "Tus caminos ahora son de piedra".
+- **Mejoras con escena** (`mejoras3d.ts`, 4d): la escena de la mejora reemplaza la flora y, si la escena ya muestra el
+  recurso, el recurso no se dibuja aparte. La mejora **no** es "lo recordado" (etapa 2): escena, cerca y flora ralea
+  solo con **niebla 2**; con niebla 1 la casilla se dibuja con su flora y recurso normales. *(Al cerrar la 4d,
+  `mapa3d.ts` dibuja escena y cerca también con niebla 1: pendiente de UI, ver etapa 5 en `docs/plan.md`.)*
 
 ### Mínimo de datos desde la etapa 4d
 | Archivo | Qué |
 | --- | --- |
 | `reglas.json` | `caminos.niveles`: `[{ "nivel": "tierra", "tecnologia": null, "costo": { "tipo": "terreno", "fracciones": 6 } }, { "nivel": "piedra", "tecnologia": "gremios-de-oficio", "costo": { "tipo": "terreno", "fracciones": 4 } }, { "nivel": "tren", "tecnologia": "ruedas-dentadas", "costo": { "tipo": "fijo", "fracciones": 3 } }]`. `src/data/index.ts` lo revisa con una función (como los efectos), porque `satisfies` no sirve con uniones de texto de un JSON |
 | `tecnologias-tronco.json` | descripciones de Caminos de Piedra (caminos de tierra), Gremios de Oficio (calzadas de piedra) y Ruedas Dentadas (vías de tren) |
+
+## Rivales y victorias (formato 6, etapa 5)
+
+Samir aceptó P5-1…P5-13 de `docs/propuesta-etapa5.md` sin cambios (21 dic). Lo que la propuesta no fijaba lo decidió
+el arquitecto en piloto automático (22 dic) y va marcado **(A)**: Samir lo revisa (ver "Decisiones a revisar", 12).
+Los huecos que el motor encontró al implementar los decidió el integrador en piloto automático (22 dic) y van
+marcados **(I)**; lo que solo se anota (el motor ya lo hacía y no cambia el juego) dice "anotado".
+
+### Qué cambia en el estado (formato 6)
+- `Dificultad` = `'facil' | 'normal' | 'dificil'`; `Personalidad` = `'guerrera' | 'constructora' | 'exploradora'`
+  (se quita `'equilibrada'`). `ConfigJugador.personalidad: Personalidad | null` (nuevo, obligatorio).
+- `RelacionDiplomatica`: + `avisoGuerraPor`, `avisoDesdeTurno` (los dos `null` al crear). `tregua` pasa a usarse.
+- `Jugador`: + `conocidos: IdJugador[]` (vacío al crear) y `cercaDeGanar: ViaVictoriaMVP[]` (vacío).
+- Acción nueva `avisar-guerra`. Eventos nuevos `guerra-avisada`, `tregua-terminada`, `jugador-conocido`,
+  `cerca-de-ganar`; `paz-rechazada` + `automatica`.
+- `ProgresoVia.cerca` (no está en el estado, pero cambia lo que devuelve `progresoVictorias`).
+- `VERSION_FORMATO = 6` (`partida.ts`). Un guardado de formato 5 no se carga (aún no hay guardado: etapa 6).
+
+### Rivales y dificultad (P5-1, P5-2, P5-3)
+- **Cuántos:** la UI ofrece de `reglasPorTamano.rivalesMinimo` a `.rivales` (pequeño 1–2, mediano 2–4; por defecto el
+  máximo). El motor sigue aceptando de 0 a `rivales` (0 = partida de 1 jugador, para pruebas) y lanza `Error` si son más.
+  Puede haber 0 humanos (simulador). Más de 1 humano: aceptado por el motor, no lo ofrece la UI.
+- **Dificultad:** una para todos los rivales (`config.dificultad`). No da bonos; solo cambia `reglas.ia[dificultad]`:
+  | | `probError` | `frenaLider` | `coordina` |
+  | --- | --- | --- | --- |
+  | `facil` | 0.35 | no | no |
+  | `normal` | 0.1 | sí | no |
+  | `dificil` | 0 | sí | sí |
+- **Personalidad:** `ConfigJugador.personalidad`. Humano: debe ser `null` (si no, `Error`). Rival con `null` **(A)**: la
+  sortea el motor con un generador **aparte** `g = rngDesdeSemilla((semilla ^ 0x5bd1e995) >>> 0)`: por cada rival con
+  `null`, en el orden de `config.jugadores`, `enteroAleatorio(g, 0, 2)` → `['guerrera', 'constructora', 'exploradora']`.
+  `personalidad` ausente (`undefined`, p. ej. una config vieja) cuenta como `null` (anotado: lo hace el motor).
+  `estado.rng` no cambia (el mapa de una semilla sigue siendo el mismo). `Jugador.personalidad` de un rival nunca es `null`.
+  Personalidad desconocida o dificultad desconocida → `Error`.
+- **La UI al empezar** (después de elegir pueblo): número de rivales (botones), dificultad (Fácil / Normal / Difícil,
+  por defecto Normal **(A)**), y los rivales con personalidad `null` (sorteada, se descubre al conocerlos, P5-4) y
+  pueblos sorteados por la UI entre los que no son `soloPruebas` (se repiten si hacen falta). `victoriasActivas` =
+  las tres, `seguirTrasVictoria: true`.
+
+### Diplomacia (P5-5, P5-6, P5-7)
+Un registro por par (como siempre); clave con `claveDiplomacia`. Todo va por acciones de quien tiene el turno.
+**Comunes a las cuatro acciones** (en este orden; el primero que falla da el motivo):
+1. el otro existe y no es uno mismo ("Ese pueblo no existe.");
+2. el otro no está eliminado ("Ese pueblo ya no está en la partida.");
+3. lo conoces (`conocidos` lo incluye) ("Aún no conoces a ese pueblo.").
+
+| Acción | Además pide | Efecto | Evento |
+| --- | --- | --- | --- |
+| `avisar-guerra` (contra) | estado `paz` ("Solo se avisa estando en paz."); sin aviso tuyo vigente ("Ya avisaste a {nombre}."); sin aviso vigente del otro contra ti, `avisoGuerraPor === contra` ("{nombre} ya te avisó.") **(I)** | `avisoGuerraPor = X`, `avisoDesdeTurno = turno` | `guerra-avisada` (`jugador` = contra) |
+| `declarar-guerra` (contra) | no `guerra` ("Ya están en guerra."); no `tregua` ("Hay tregua con {nombre} {n} turnos más."); si X **no es humano**: aviso suyo con `turno ≥ avisoDesdeTurno + turnosAviso` ("Primero hay que avisar.") | `guerra`, `desdeTurno = turno`, aviso y `pazPropuestaPor` a `null` | `guerra-declarada` |
+| `proponer-paz` (a) | `guerra` ("No están en guerra."); `pazPropuestaPor === null` ("Ya hay una propuesta de paz esperando.") | `pazPropuestaPor = X` | `paz-propuesta` (`jugador` = a) |
+| `responder-paz` (de, acepta) | `acepta` booleano ("Hay que decir si se acepta o no."); `pazPropuestaPor === de` ("{nombre} no te propuso la paz.") | acepta: `tregua`, `desdeTurno = turno`, `pazPropuestaPor = null`; no: `pazPropuestaPor = null` | `paz-firmada` / `paz-rechazada` (`automatica: false`) |
+
+- La columna "Además pide" va en su orden, después de los 3 comunes. **(I)** Avisar estando el otro avisado contra ti se
+  rechaza porque hay un solo campo de aviso: aceptarlo borraría el aviso del otro (y una IA a la que le borran el aviso
+  cada turno nunca puede declarar). Quien ya fue avisado puede declarar sin aviso si es humano, o esperar a que venza.
+- **`jugador` y `lugar` de los eventos de diplomacia** (lo hizo el motor, queda fijo): `guerra-avisada` y
+  `guerra-declarada` → `contra`; `paz-propuesta` → `a`; `paz-firmada` y `paz-rechazada` (manual o automática) → quien
+  propuso; `tregua-terminada` → `null`; `jugador-conocido` → el que conoce (uno por cada lado). `lugar` es `null` en
+  todos ellos. `paz-firmada.entre` y `tregua-terminada.entre` van en el orden de `ordenJugadores` (el de la clave).
+- El humano declara sin aviso; la IA siempre avisa antes (P5-6), y el motor lo exige a todo jugador con `esHumano: false`.
+- **Atacar sin guerra:** `preverCombate`/`atacar` contra unidad o ciudad de alguien que no está en `guerra` con X →
+  `{ posible: false, motivo: 'No estás en guerra con {nombre}.' }` (paz y tregua igual). Los asentamientos libres siguen
+  sin combatirse (formato 5: "se toman entrando"); moverse por territorio ajeno en paz se permite (no hay fronteras cerradas).
+- **Al terminar su turno sin responder** (paso 0 del cierre, nuevo): cada relación con `pazPropuestaPor` ≠ null en que X es
+  el que la recibió → `pazPropuestaPor = null`, evento `paz-rechazada` (`por` = X, `a` = quien propuso, `automatica: true`).
+- **Al dar la vuelta la ronda** (paso 5(a) del cierre, que quedó libre en el formato 5), por clave en orden alfabético:
+  tregua con `turno − desdeTurno + 1 ≥ turnosTregua` → `paz`, `desdeTurno = turno + 1`, evento `tregua-terminada`
+  (firmada en el turno 10 con 5: tregua 10–14, paz desde el 15). Aviso con `turno ≥ avisoDesdeTurno + vigenciaAviso`
+  → los dos a `null`, sin evento (con 1 y 3: avisa en el 10, puede declarar en 11, 12 o 13).
+- `turnosDeTregua` = `max(0, desdeTurno + turnosTregua − turno)` si `tregua`, si no 0.
+- **Conocer a otro** (después de recalcular la niebla en cada acción aceptada; en `crearPartida` igual pero sin
+  eventos, porque no devuelve eventos): para cada par X, Y no
+  eliminados en `ordenJugadores`, si X ve con niebla 2 una unidad o ciudad de Y y Y no está en `X.conocidos`, se agrega
+  (y Y conoce a X a la vez: se agregan los dos), con un evento `jugador-conocido` para cada uno (`jugador` = X, `otro` = Y).
+- `accionesValidas` lista las cuatro (orden de la unión; dentro, por orden de `ordenJugadores`; `responder-paz` primero
+  `acepta: true`). `avisar-guerra` se lista también para el humano (la UI no lo ofrece).
+
+**Cuándo acepta la IA la paz (P5-7)** (la IA decide; el motor no lo revisa): acepta si su fuerza cerca del frente es menor
+que la del otro, o si lleva `guerra.turnosParaAceptarPaz` o más turnos en guerra; da la frase `aceptaPazPerdiendo`,
+`aceptaPazCansancio` o `rechazaPaz`. "Fuerza cerca del frente" **(A)**: Σ `fuerza × vida / vidaUnidad` de las unidades
+militares (no `civil` ni `exploracion`) de cada uno a distancia ≤ 5 de alguna ciudad de cualquiera de los dos (las del
+otro, solo las que la IA ve con niebla 2).
+
+### Victorias (P5-8, P5-9)
+Se revisan **después de cada acción aceptada**, tras la conexión con la capital y la niebla/conocidos, para cada jugador no
+eliminado en `ordenJugadores`, solo las vías de `victoriasActivas` que ese jugador aún no tiene en `victorias`:
+- **Dominio:** hay ≥ 2 ciudades con `esCapitalOriginal`; **todas** tienen `dueno === X`; y todo otro jugador no eliminado
+  tiene `capitalOriginal !== null` (si alguien aún no fundó, no se puede ganar por dominio). Con 1 jugador, nunca.
+  Progreso: `controla / total` de `capitalesControladas`, "2 de 3 capitales"; con `total < 2`: 0 y "Aún sin rivales con capital".
+- **Ciencia (Proyecto Horizonte):** `etapasHorizonteDe(X) ≥ reglasPorTamano.etapasHorizonte` (2 pequeño, 3 mediano).
+  Progreso: etapas / meta, "1 de 2 etapas".
+- **Puntuación:** solo al límite (como hasta ahora). Progreso: `puntos / puntos del líder` (líder con 0: 0), "{p} puntos (líder: {q})".
+- **Al cumplirse:** se agrega a `victorias`, evento `victoria` (público). Si `final` era `'en-curso'` → `'ganada'` (o
+  `'terminada'` + `partida-terminada` si `seguirTrasVictoria` es false). Si ya era `'ganada'`, es una **medalla**: queda
+  en `victorias` y suma `porVictoria` a sus puntos, pero el ganador no cambia (P5-9).
+- **"Cerca de ganar"** (`ProgresoVia.cerca`; P5-11), con `u = redondear(umbralCerca × 100)` y cuentas enteras: dominio
+  `controla × 100 ≥ u × total` (y `total ≥ 2`); ciencia `etapas × 100 ≥ u × meta`; puntuación: es el líder (empate: el
+  primero en `ordenJugadores`) y `turno × 100 ≥ u × limiteTurnos`. Una vía ya ganada también tiene `cerca: true`. Justo
+  después de revisar victorias, si `cerca` y la vía no está en `X.cercaDeGanar` → se agrega y evento `cerca-de-ganar`
+  (`jugador` = X, `quien` = X, `lugar` = null). Una sola vez por vía y partida.
+- **Comprar una etapa** (`comprar-etapa-horizonte`), en este orden: la ciudad existe ("Esa ciudad no existe.",
+  anotado: lo hace el motor); ciudad propia ("Esa ciudad no es tuya."); conoce
+  `horizonte.tecnologiaRequerida` ("Hace falta {nombre}."); `especializacion === 'academia'` ("Solo en una Academia.");
+  `etapasHorizonteDe(X) < meta` ("El Proyecto Horizonte ya está completo."); `comprasEsteTurno < comprasPorCiudadPorTurno`
+  ("Esta ciudad ya compró este turno."); `oro ≥ costoOroPorEtapa[etapasHorizonteDe(X)]` sin descuentos ("Te falta oro: la
+  etapa cuesta {n}."). Efecto: `etapasHorizonte + 1` en esa ciudad, oro, `comprasEsteTurno + 1`, evento `compra` (`que:
+  'etapa-horizonte'`, `id` = ciudad). Perder la Academia es perder sus etapas (y su dueño nuevo las suma).
+- **Qué es el Horizonte (datos):** `reglas.horizonte.nombre` "Proyecto Horizonte", `descripcion` y una `etapas[k]` con
+  nombre y descripción por cada costo (D los escribe: un observatorio, un faro de señales y una nave al alba, con nombres
+  propios). La tarjeta de la Academia muestra la etapa siguiente con su nombre y costo.
+- **Todos los humanos eliminados** **(A)** (si había al menos uno): fin como al límite en ese momento (si `'ganada'` →
+  `'terminada'`; si no, gana el de más puntos), para no dejar a la IA jugando sola en el iPad.
+- **Orden de eventos de una acción (reemplaza al de la 4c):** los de la acción → eliminados → conexión → conocidos →
+  victorias → cerca de ganar → fin por humanos eliminados → aparición → inspiración. **(I)** El fin por humanos va
+  después de victorias y cerca: si la captura que elimina al último humano da Dominio, primero se anota la victoria
+  (el final sale `'terminada'` con ese ganador). `cerca-de-ganar` también sale en la acción que termina la partida
+  (una victoria con `seguirTrasVictoria: false` da `victoria`, `partida-terminada` y luego sus `cerca-de-ganar`).
+- **Seguir jugando (UI, P5-9):** al primer `victoria` con `final.estado === 'ganada'`: aviso grande "{nombre} ganó por
+  {vía}" con "Ver final" (resumen simple de puntos y medallas hasta que llegue la crónica en la etapa 6) y "Seguir jugando"
+  (se cierra y se sigue hasta el límite). Ver el final no cambia el estado; se puede volver.
+
+### Eventos públicos y avisos (P5-11, `eventoVisiblePara`)
+`eventoVisiblePara(datos, estado, evento, yo)` es true si:
+1. **Público** (todos): `guerra-declarada`, `paz-firmada`, `tregua-terminada`, `victoria`, `partida-terminada`,
+   `cerca-de-ganar`, `jugador-eliminado`, y `tecnologia-completada` de una tecnología con `esCumbre` ("cumbre terminada").
+2. **Personal** (sin mirar niebla): `jugador === yo`; o `guerra-avisada`/`paz-propuesta` con `contra`/`a` = yo, o con
+   `por === yo` (quien avisa o propone también ve lo suyo) **(I)**;
+   `paz-rechazada` con `a` = yo; `ciudad-capturada` con `deJugador === yo` ("ciudad perdida").
+3. **A la vista:** cualquier otro con `lugar` en niebla 2 para `yo` en el estado dado (para `unidad-movida`, si alguna
+   casilla de `camino` está en niebla 2).
+4. Si no, false. (Los públicos que el humano no conoce salen con el nombre del pueblo igual: son noticias del mundo.)
+La UI muestra un aviso a la vez, abajo al centro (cola), solo de eventos visibles; los de 1 y 2 siempre, los de 3 solo en la
+reproducción del turno rival.
+
+### API de la IA (`src/engine/ai/`, `ApiIA`)
+- `decidirTurno(motor, estado, jugador, opciones?) → { acciones, razones }`: pura y determinista (mismo estado = mismas
+  acciones, en Node y Safari). La última acción es `terminar-turno`; aplicadas en orden desde ese estado todas dan
+  `ok: true`. `jugarTurno` = decidir + aplicar (lanza `Error` si una falla). Reglas de azar, niebla y presupuesto en el
+  comentario de `ApiIA` (`types.ts`). Error si el jugador no es el activo o es humano.
+- **Cómo piensa:** puntúa cada candidata de `accionesValidas` (recortadas: por unidad, a lo sumo ~12 destinos que más
+  valen) con `valor × pesos[factor]` de su personalidad; elige la mejor; con probabilidad `probError` (generador local)
+  elige la 2.ª o 3.ª. Aplica en una copia y repite hasta `terminar-turno` o `maxAcciones`.
+- **Orden sugerido del turno:** responder paz → avisar/declarar/proponer paz → investigar (`sugerirInvestigacion` +
+  pesos) → especializar (Academia si va a Ciencia o es constructora; Forja si es guerrera) → atacar (solo si
+  `preverCombate` le conviene, salvo para tomar una ciudad) → mover (tomar asentamientos, vestigios, sitios para fundar,
+  explorar, defender) → fundar → comprar → mejoras, caminos y puerto → etapas del Horizonte → expandir frontera → terminar.
+- **Caminos, puertos, mejoras y asentamientos:** (1) **asentamientos libres:** cualquier unidad de tierra cerca entra a
+  tomarlo (destino de `mover-unidad`; nunca `atacar`); la exploradora lo pone primero. (2) **caminos:** solo para unir
+  una ciudad suya a la capital (la ruta más corta por su territorio; `ciudadesConectadas` dice si ya está) y, si es
+  guerrera, hacia la frontera con quien está en guerra; tope 2 por turno y sin bajar de `reservaOro`. Mueve por caminos
+  porque la búsqueda ya los usa (en piedra y tren llega más lejos: lo tiene en cuenta al medir distancias). (3) **puerto:**
+  en ciudades con agua si quiere barcos o así se conecta a la capital (Avelí casi siempre). (4) **mejoras:** primero en
+  casillas trabajadas con recurso de su mejora, luego las de mayor rendimiento.
+- **Frenar al líder:** con `frenaLider`, si otro tiene `cerca` en dominio o ciencia, sube `frenar-lider` contra él
+  (avisar y declarar, atacar su Academia o capitales). Con `coordina`, toda IA que lo conozca lo hace a la vez.
+- **Avisar guerra:** a un vecino conocido cuando su fuerza cerca del frente ≥ `ventajaParaAvisar ×` la del otro (o al
+  frenar al líder); declara en un turno siguiente si sigue conviniendo, si no deja vencer el aviso.
+- **Frases:** la UI elige la frase de `DefPersonalidad.frases` según el evento (`jugador-conocido` → `saludo`,
+  `guerra-avisada` → `aviso`, `guerra-declarada` → `declara`, `paz-propuesta` → `proponePaz`, respuesta a la paz →
+  `aceptaPaz…`/`rechazaPaz`; para elegir entre las dos de aceptar, la UI usa la misma regla de P5-7 con lo que ve).
+
+### Simulador (`scripts/sim.ts`, P5-13)
+`npm run sim -- --partidas N --mapa pequeno|mediano [--desde S] [--dificultad dificil]` (Node quita los tipos solo, como
+`scripts/mapa.ts`). Partida k (k = 0…N−1): `semilla = S + k` (S = 1 por defecto); jugadores = `1 + rivales` (3 pequeño, 5
+mediano), **todos IA**, dificultad `dificil`, personalidad `null` (las sortea el motor); pueblos por asiento con un
+mulberry32 del script sembrado con la semilla: en pequeño una permutación de los 3 pueblos reales; en mediano los 3 más 2
+sorteados, en orden sorteado. `victoriasActivas` las tres, `seguirTrasVictoria: false`. Juega con `jugarTurno` hasta
+`'terminada'`. Una excepción o una acción rechazada cuenta en `errores` y corta esa partida (se sigue con la próxima).
+- **CSV** `docs/balance/sim-{mapa}-{N}.csv` (una fila por partida, `,` como separador, punto decimal, vacío si no aplica):
+  `semilla, mapa, jugadores, dificultad, pueblo_0…pueblo_4, personalidad_0…personalidad_4, puntos_0…puntos_4,
+  ganador_asiento, ganador_pueblo, ganador_personalidad, via, turno_victoria, llego_limite (0/1), turno_final,
+  guerras, pazes, cumbre_turno_0…cumbre_turno_4, errores, ms_ia_media, ms_ia_max`. Todas son deterministas salvo
+  `ms_ia_*` (se miden con `performance.now()` en el script, nunca en el motor ni la IA).
+- **Resumen** `docs/balance/sim-{mapa}-{N}-resumen.md`: por pueblo, apariciones n, victorias, p̂ = victorias / n y su
+  **IC 95 % de Wilson** (z = 1,96: centro `(p̂ + z²/2n) / (1 + z²/n)`, medio ancho `z·√(p̂(1−p̂)/n + z²/4n²) / (1 + z²/n)`);
+  lo mismo por asiento y por personalidad; proporción de cada vía; partidas decididas antes del límite; turno medio de
+  la cumbre por pueblo; errores; `ms_ia` media y p95.
+- **Criterio (P5-13 b):** con J jugadores por partida la meta es 1/J (pequeño 1/3; mediano, contando por aparición, 1/5)
+  **(A: en mediano)**; balanceado si el IC entero de cada pueblo cae en `[1/J − 0,10, 1/J + 0,10]`. Avisos: un asiento con
+  p̂ > 1/J + 0,10, una vía con > 70 % de las victorias, menos de 1 de cada 10 partidas decididas antes del límite. 0 errores.
+
+### Mínimo de datos desde la etapa 5
+| Archivo | Qué |
+| --- | --- |
+| `personalidades.json` (nuevo) | Las 3 `DefPersonalidad` con los 13 pesos, `guerra`, `reservaOro`, `emblema` y las 7 frases (sin copiar frases de otros juegos) |
+| `reglas.json` | `diplomacia { turnosTregua: 5, turnosAviso: 1, vigenciaAviso: 3 }`, `victorias { umbralCerca: 0.75 }`, `ia` (tabla de dificultad), `horizonte.nombre/descripcion/etapas` (3); `reglasPorTamano.*.rivalesMinimo` (1 y 2) |
+| `pueblos/*.json` | `lider { nombre, titulo }` en los 3 pueblos reales |
+| `index.ts` | junta `personalidades` en `DatosJuego` y revisa con una función los ids y los 13 factores |
 
 ## Viniendo de Python
 
@@ -963,12 +1169,23 @@ conexión con la capital ni su +1 de oro. Barcos: sin cambio.
 6. Estabilidad **fuera** del contrato del MVP. *Confirmada por Samir (21 dic).*
 7. ~~Asentamientos libres se suman por `cultura` u `oro`, o se conquistan atacando.~~ *Cambiada por Samir (21 dic, formato 5): se toman con solo entrar con una unidad de tierra; solo se pelea contra ciudades de otro jugador.*
 8. Río como **sí/no por casilla**, no por bordes entre casillas.
-9. Personalidad única `equilibrada`; dificultades `facil` / `dificil`.
+9. ~~Personalidad única `equilibrada`; dificultades `facil` / `dificil`.~~ *Cambiada por Samir (P5-2, P5-3): 3
+   personalidades y 3 dificultades (formato 6).*
 10. Límite de compras por ciudad y turno (`comprasEsteTurno`), para que el oro no compre un ejército entero en un turno.
 11. Caminos por niveles (4d): piedra con **Gremios de Oficio** y tren con **Ruedas Dentadas**; el tren cuesta **un cuarto
     de punto fijo** (8 casillas con 2 de movimiento, 16 con 4); el nivel lo pone el **dueño de la casilla**. La tecnología
     "Caminos de Piedra" da caminos de tierra: ¿se le cambia el nombre (p. ej. "Senderos Apisonados")? *Decidido por el
     integrador en piloto automático (21 dic); Samir lo revisa.*
+12. Etapa 5, lo marcado **(A)** en "Rivales y victorias" (arquitecto en piloto automático, 22 dic; Samir lo revisa):
+    dificultad por defecto Normal; personalidad `null` sorteada con un generador aparte; diplomacia solo con pueblos
+    conocidos; el motor exige el aviso a toda IA (el humano declara sin aviso); una propuesta de paz sin responder al
+    terminar el turno cuenta como rechazo; el aviso dura 3 turnos; "fuerza cerca del frente" = unidades a ≤ 5 de alguna
+    ciudad de los dos; Dominio pide que todos los vivos tengan capital; "cerca de ganar" en Puntuación = ser líder con
+    75 % de los turnos jugados; si caen todos los humanos, la partida termina; en el simulador mediano la meta es 1/5
+    por aparición; "Ver final" simple hasta la crónica de la etapa 6.
+13. Etapa 5, lo marcado **(I)** (integrador en piloto automático, 22 dic; Samir lo revisa): no se puede avisar la guerra a
+    quien ya te avisó ("{nombre} ya te avisó."); quien avisa o propone la paz ve su propio aviso; si cae el último
+    humano con una captura que da Dominio, gana el que capturó.
 
 ## Cuándo sube `versionFormato`
 
@@ -995,3 +1212,6 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-21 | 5 | `Casilla.camino`, `Ciudad.conectada`; acción `construir-camino`; eventos `camino-construido`, `ciudad-conectada`, `ciudad-desconectada`; `DefEdificio.puerto?`; `ReglasGenerales.caminos` y `.movimiento.extraRio`; `ApiCaminos` (`caminos.ts`); movimiento en medios puntos (camino = mitad, río = +1 salvo puente); conexión con la capital por BFS + salto entre puertos (+1 de oro); barcos solo en ciudades con puerto y puerto con Pesca. Asentamientos libres se toman entrando: se quitan `AsentamientoLibre.vida`, `sumar-asentamiento`, `ViaSumarAsentamiento`, el combate contra asentamientos y sus reglas (`costoSumarAsentamiento`, `distanciaSumarAsentamiento`, `vidaAsentamiento`, `curacion.asentamiento`, `combate.fuerzaAsentamiento`) | Pedidos de Samir del 21 dic (caminos comprados con oro, puertos, "cualquiera se para y lo domina"); detalles con libertad dada al integrador | motor (mover, caminos.ts, conexión, compras, combate, cierre, generador, `VERSION_FORMATO`), datos-pueblos, interfaz-arte, pruebas-balance; ia-rivales en la etapa 5 |
 | 2026-12-21 | 5 (sin cambio) | Cierre de la 4c: inicio con agua en el paso 6 del generador (ya hecho por motor); conexión solo en el mundo de la capital (varios mundos, explícito); textos reales de la UI ("Conectada a la capital (+1 oro)", "Sin conexión", "Entra con una unidad para tomarlo.", avisos); parámetros `?fps=1\|max`, `?demo=mitad`, `?vista=lejos`, `?vitrina=caminos`; `miniaturas.ts` no toca el estado | Revisión de cierre de la etapa 4c (pedido del integrador) | nadie (solo documenta lo hecho); pruebas-balance puede probar la regla del agua (ya la prueba `mapa.test.ts`) |
 | 2026-12-21 | 5 (sin cambio) | Caminos por niveles: `NivelCamino`, `CostoPasoCamino`, `DefNivelCamino`, `ReglasGenerales.caminos.niveles`, `ApiCaminos.nivelCamino`; movimiento en **12 avos de punto** (tierra 6 × c, piedra 4 × c, tren 3 fijo); nivel = el más alto que conoce el dueño de la casilla, tramo = el menor de sus dos casillas. Sin campo nuevo en el estado | Pedido de Samir (21 dic: suben solos al investigar, cada vez más rápido); etapa 4d, paso 1 (OK del integrador) | motor (`caminos.ts`, `mover.ts`), datos-pueblos (`reglas.json`, `index.ts`, descripciones), interfaz-arte (tarjeta y dibujo por nivel), pruebas-balance; ia-rivales en la etapa 5 |
+| 2026-12-22 | 5 (sin cambio) | Cierre de la 4d: `?vitrina=niveles\|mejoras` (qué cambian en la copia, incluido el `terreno` en `mejoras`); nombres de puente por nivel (madera, piedra, hierro) y centro de ciudad sin puente; caso "dueño eliminado" de `nivelCamino` (no se da por la invariante 11); orden fijo `NIVELES_CAMINO` del render; mejoras con escena solo con niebla 2 | Revisión de cierre de la etapa 4d (pedido del integrador) | interfaz-arte (corregir escena y cerca con niebla 1 en `mapa3d.ts`), pruebas-balance |
+| 2026-12-22 | 6 | `Dificultad` + `'normal'`; `Personalidad` = guerrera/constructora/exploradora (− `equilibrada`); `FactorIA`; `ConfigJugador.personalidad`; `RelacionDiplomatica.avisoGuerraPor/avisoDesdeTurno`; `Jugador.conocidos/cercaDeGanar`; acción `avisar-guerra`; eventos `guerra-avisada`, `tregua-terminada`, `jugador-conocido`, `cerca-de-ganar`, `paz-rechazada.automatica`; `ProgresoVia.cerca`; `JugarTurnoIA` → `ApiIA` (`decidirTurno`, `jugarTurno`, `OpcionesIA`, `TurnoIA`); `ApiDiplomacia`, `ApiVictorias`, `ApiEventos`; datos: `DatosJuego.personalidades`, `DefPersonalidad`, `FrasesPersonalidad`, `DefDificultadIA`, `DefPueblo.lider?`, `ReglasPorTamano.rivalesMinimo`, `reglas.diplomacia/victorias/ia`, `reglas.horizonte.nombre/descripcion/etapas`. Sección "Rivales y victorias" (rivales y dificultad, diplomacia con tregua y aviso, victorias y cerca de ganar, etapa del Horizonte, eventos visibles, IA, simulador con CSV e IC de Wilson) | Etapa 5 con P5-1…P5-13 aceptadas por Samir (21 dic); detalles (A) del arquitecto en piloto automático, OK del integrador | motor (diplomacia, victorias, eventos, partida, cierre, combate, `VERSION_FORMATO`), datos-pueblos, ia-rivales, interfaz-arte, pruebas-balance, `scripts/mapa.ts` |
+| 2026-12-22 | 6 (sin cambio) | Huecos de la etapa 5: `avisar-guerra` rechaza con "{nombre} ya te avisó." si `avisoGuerraPor === contra` (último rechazo de la acción); `eventoVisiblePara` paso 2 suma `por === yo` en `guerra-avisada`/`paz-propuesta`; `jugador`/`lugar` de los eventos de diplomacia; orden de eventos con eliminados y fin por humanos tras victorias y cerca; `cerca-de-ganar` también en la acción que termina la partida. Anotados: `personalidad` ausente = `null`; "Esa ciudad no existe." antes de los 6 rechazos de la etapa; `responder-paz` con `acepta` no booleano → "Hay que decir si se acepta o no." (tras los comunes). `types.ts` sin cambio | Revisión de pruebas-balance (7 huecos + 1); decisión del integrador en piloto automático | motor (rechazo nuevo en `validarAvisarGuerra`, `por === yo` en `eventos.ts`), pruebas-balance (quitar el `it.todo` del hueco 3, probar el rechazo nuevo), ia-rivales (no avisar a quien ya avisó), interfaz-arte (mostrar al humano su propio aviso/propuesta) |

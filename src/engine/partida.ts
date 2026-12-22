@@ -1,7 +1,8 @@
-// crearPartida: valida la config, genera el mapa y arma el estado del turno 1 (formato 4).
+// crearPartida: valida la config, genera el mapa y arma el estado del turno 1 (formato 6).
 // docs/contratos.md: "Generación del mapa", "Partida de 1 jugador" y "Unidades iniciales".
-import { rngDesdeSemilla } from './aleatorio.ts';
+import { enteroAleatorio, rngDesdeSemilla } from './aleatorio.ts';
 import { revisarAparicionEInspiracion } from './aparicion.ts';
+import { revisarConocidos } from './diplomacia.ts';
 import { agregarUnidad, esNaval, experienciaInicial, movimientoMaximo, sirveParaBarcoNuevo, sirveParaUnidadNueva } from './comun.ts';
 import { generarMundo } from './generador.ts';
 import { hexesEnRadio } from './hex.ts';
@@ -16,16 +17,19 @@ import type {
   Hex,
   IdJugador,
   Jugador,
+  Personalidad,
   RelacionDiplomatica,
   SoloLectura,
   ViaVictoriaMVP,
 } from './types.ts';
 
 /** Versión del formato del estado que produce este motor (docs/contratos.md). */
-export const VERSION_FORMATO = 5;
+export const VERSION_FORMATO = 6;
 
 // Listas cerradas del contrato (para validar la config que llega desde la UI o el simulador).
-const DIFICULTADES: readonly Dificultad[] = ['facil', 'dificil'];
+const DIFICULTADES: readonly Dificultad[] = ['facil', 'normal', 'dificil'];
+// Orden fijo del sorteo de personalidades (contrato): índice 0, 1, 2 del generador aparte.
+const PERSONALIDADES: readonly Personalidad[] = ['guerrera', 'constructora', 'exploradora'];
 const VIAS_MVP: readonly ViaVictoriaMVP[] = ['dominio', 'ciencia', 'puntuacion'];
 
 // ---------------------------------------------------------------------------
@@ -56,6 +60,12 @@ function validarConfig(datos: Datos, config: ConfigPartida): void {
       throw new Error(`El jugador ${k} pide el pueblo '${String(j.pueblo)}', que no existe en los datos.`);
     }
     if (typeof j.esHumano !== 'boolean') throw new Error(`El jugador ${k} debe decir esHumano: true o false.`);
+    // Formato 6. Sin el campo (undefined, configs viejas) cuenta como null.
+    const personalidad: unknown = j.personalidad ?? null;
+    if (j.esHumano && personalidad !== null) throw new Error(`El jugador ${k} es humano: su personalidad debe ser null.`);
+    if (personalidad !== null && !PERSONALIDADES.includes(personalidad as Personalidad)) {
+      throw new Error(`El jugador ${k} pide la personalidad '${String(personalidad)}', que no existe.`);
+    }
     const pueblo = datos.pueblos[j.pueblo]!;
     for (const t of pueblo.terrenosOrigen) {
       if (!tiene(datos.terrenos, t)) throw new Error(`El pueblo '${pueblo.id}' tiene el terreno de origen '${t}', que no existe.`);
@@ -105,6 +115,7 @@ function crearJugador(
   pueblo: SoloLectura<DefPueblo>,
   esHumano: boolean,
   dificultad: Dificultad,
+  personalidad: Personalidad | null,
   vuelta: number,
   inicio: Hex,
 ): Jugador {
@@ -129,7 +140,7 @@ function crearJugador(
     color,
     esHumano,
     dificultad: esHumano ? null : dificultad,
-    personalidad: esHumano ? null : 'equilibrada',
+    personalidad: esHumano ? null : personalidad,
     oro: datos.reglas.oroInicial,
     cultura: datos.reglas.culturaInicial,
     ultimoIngreso: { comida: 0, oro: 0, ciencia: 0, cultura: 0 },
@@ -141,7 +152,29 @@ function crearJugador(
     inicio: { mundo: MUNDO_ORIGEN, hex: { q: inicio.q, r: inicio.r } },
     capitalOriginal: null,
     eliminado: false,
+    // Formato 6: crearPartida llena los conocidos iniciales (sin eventos) al final.
+    conocidos: [],
+    cercaDeGanar: [],
   };
+}
+
+/**
+ * Personalidad de cada asiento (contrato, "Rivales y dificultad", (A)): humano null; rival con la
+ * elegida, o si es null, sorteada con un generador APARTE g = rngDesdeSemilla((semilla ^ 0x5bd1e995) >>> 0)
+ * (enteroAleatorio(g, 0, 2) por cada rival sin personalidad, en el orden de config.jugadores).
+ * Así estado.rng no cambia y el mapa de una semilla sigue siendo el mismo.
+ */
+function personalidadesDeRivales(config: ConfigPartida): (Personalidad | null)[] {
+  // `^` es XOR de 32 bits y `>>> 0` lo deja sin signo (como en Python: (semilla ^ 0x5bd1e995) & 0xffffffff).
+  let g = rngDesdeSemilla((config.semilla ^ 0x5bd1e995) >>> 0);
+  return config.jugadores.map((j) => {
+    if (j.esHumano) return null;
+    const elegida = j.personalidad ?? null;
+    if (elegida !== null) return elegida;
+    const s = enteroAleatorio(g, 0, PERSONALIDADES.length - 1);
+    g = s.rng;
+    return PERSONALIDADES[s.valor]!;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -162,20 +195,21 @@ export function crearPartida(datos: Datos, config: ConfigPartida): EstadoJuego {
   );
   const { mundo, inicios } = generado;
 
+  const personalidades = personalidadesDeRivales(config);
   const jugadores: Record<IdJugador, Jugador> = {};
   const vecesPueblo: Record<string, number> = {};
   ids.forEach((id, k) => {
     const pueblo = pueblos[k]!;
     const vuelta = vecesPueblo[pueblo.id] ?? 0; // `??` ≈ "si es None/undefined usa 0"
     vecesPueblo[pueblo.id] = vuelta + 1;
-    jugadores[id] = crearJugador(datos, id, pueblo, config.jugadores[k]!.esHumano, config.dificultad, vuelta, inicios[k]!);
+    jugadores[id] = crearJugador(datos, id, pueblo, config.jugadores[k]!.esHumano, config.dificultad, personalidades[k]!, vuelta, inicios[k]!);
   });
 
   // Todas las parejas empiezan en paz. Clave "jA|jB" con A antes que B en ordenJugadores.
   const diplomacia: Record<string, RelacionDiplomatica> = {};
   for (let a = 0; a < ids.length; a++) {
     for (let b = a + 1; b < ids.length; b++) {
-      diplomacia[`${ids[a]!}|${ids[b]!}`] = { estado: 'paz', desdeTurno: 1, pazPropuestaPor: null };
+      diplomacia[`${ids[a]!}|${ids[b]!}`] = { estado: 'paz', desdeTurno: 1, pazPropuestaPor: null, avisoGuerraPor: null, avisoDesdeTurno: null };
     }
   }
 
@@ -186,7 +220,7 @@ export function crearPartida(datos: Datos, config: ConfigPartida): EstadoJuego {
     config: {
       semilla: config.semilla,
       tamano: config.tamano,
-      jugadores: config.jugadores.map((j) => ({ pueblo: j.pueblo, esHumano: j.esHumano })),
+      jugadores: config.jugadores.map((j) => ({ pueblo: j.pueblo, esHumano: j.esHumano, personalidad: j.personalidad ?? null })),
       dificultad: config.dificultad,
       victoriasActivas: [...config.victoriasActivas],
       seguirTrasVictoria: config.seguirTrasVictoria,
@@ -230,5 +264,7 @@ export function crearPartida(datos: Datos, config: ConfigPartida): EstadoJuego {
   sumarVision(datos, estado);
   // Aparición de ramas e inspiración con lo que ya se ve, sin eventos (contrato, formato 4).
   revisarAparicionEInspiracion(datos, estado, null);
+  // Formato 6: quién ya se ve con quién desde el inicio (sin eventos: crearPartida no los devuelve).
+  revisarConocidos(estado, null);
   return estado;
 }
