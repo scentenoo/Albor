@@ -12,13 +12,15 @@ import type { Accion, EstadoJuego, Evento, IdCiudad, IdPueblo, IdUnidad, Lugar, 
 import type { Escena } from '../render/escena.ts';
 import { jugadorPantalla } from '../render/jugadorPantalla.ts';
 import type { MapaDibujado } from '../render/mapa3d.ts';
+import { crearMiniaturas } from '../render/miniaturas.ts';
+import { detalleUnidad } from '../render/piezas.ts';
 import { crearAvisos } from './avisos.ts';
 import { crearBotonTurno } from './botonTurno.ts';
 import { contenidoCasilla, contenidoCiudad, contenidoPrevision, contenidoUnidad, opcionesUnidad, type Contexto } from './contenidos.ts';
 import { crearEtiquetas } from './etiquetas.ts';
 import { crearPantallaFin } from './fin.ts';
 import { crearPantallaInvestigacion } from './investigacion.ts';
-import { alCambiar, enviar, motor, nuevaPartida, partidaActual, sortearSemilla } from './partida.ts';
+import { alCambiar, enviar, motivoRechazo, motor, nuevaPartida, partidaActual, sortearSemilla } from './partida.ts';
 import { crearLineaRecursos } from './recursos.ts';
 import { crearTarjeta } from './tarjeta.ts';
 import { textoEvento } from './textos.ts';
@@ -80,8 +82,19 @@ export function crearJuego(
     });
   });
 
+  // Miniaturas 3D de la cuadrícula de compras: se dibujan una vez con el renderer del mapa (caché).
+  const miniaturas = crearMiniaturas(esc.renderer);
+  function miniatura(que: 'unidad' | 'edificio', id: string, alListo: (url: string) => void): string | null {
+    const j = estado.jugadores[yo];
+    const color = j?.color ?? '#ffffff';
+    if (que === 'edificio') return miniaturas.edificio(id, color, alListo);
+    const def = datos.unidades[id];
+    if (def === undefined) return null;
+    return miniaturas.unidad(def, detalleUnidad(datos.pueblos[j?.pueblo ?? '']?.aspecto.detalleUnidad), color, alListo);
+  }
+
   function contexto(): Contexto {
-    return { datos, estado, yo, validas, hacer };
+    return { datos, estado, yo, validas, hacer, motivo: motivoRechazo, miniatura };
   }
 
   /** Manda la acción; si el motor la rechaza, el motivo va a un aviso. Devuelve si se hizo. */
@@ -97,9 +110,10 @@ export function crearJuego(
       sel = nueva !== undefined && nueva.tipo === 'ciudad-fundada' ? { tipo: 'ciudad', id: nueva.ciudad } : null;
     } else if (accion.tipo === 'atacar') {
       sel = estado.unidades[accion.unidad] !== undefined ? { tipo: 'unidad', id: accion.unidad } : null;
-    } else if (accion.tipo === 'sumar-asentamiento') {
-      const suma = r.eventos.find((e) => e.tipo === 'asentamiento-sumado');
-      sel = suma !== undefined && suma.tipo === 'asentamiento-sumado' ? { tipo: 'ciudad', id: suma.ciudad } : sel;
+    } else if (accion.tipo === 'mover-unidad') {
+      // Formato 5: entrar a un asentamiento libre lo toma; se abre la ciudad nueva.
+      const toma = r.eventos.find((e) => e.tipo === 'asentamiento-sumado');
+      if (toma !== undefined && toma.tipo === 'asentamiento-sumado') sel = { tipo: 'ciudad', id: toma.ciudad };
     } else if (accion.tipo === 'investigar') {
       investigacion.cerrar();
     }
@@ -224,16 +238,16 @@ export function crearJuego(
         const u = estado.unidades[s.id];
         const i = u === undefined ? null : indiceDe(u.posicion);
         if (u === undefined || i === null || nieblaEn(i) !== 2) return cerrarTarjeta();
-        const op = u.dueno === yo ? opcionesUnidad(ctx, u) : { mover: [], atacar: [] };
+        const op = u.dueno === yo ? opcionesUnidad(ctx, u) : { mover: [], atacar: [], tomar: [] };
         if (u.dueno === yo && !tarjetaDeUnidad) {
           // Solo selección y resaltes, sin tarjeta.
           indiceTarjeta = null;
           tarjeta.cerrar();
           mapa.seleccionar(i);
-          mapa.resaltar({ mover: op.mover, atacar: op.atacar, trabajadas: [] });
+          mapa.resaltar({ mover: op.mover, atacar: op.atacar, tomar: op.tomar, trabajadas: [] });
           return;
         }
-        mostrarEn(i, contenidoUnidad(ctx, u), { mover: op.mover, atacar: op.atacar, trabajadas: [] });
+        mostrarEn(i, contenidoUnidad(ctx, u), { mover: op.mover, atacar: op.atacar, tomar: op.tomar, trabajadas: [] });
         return;
       }
       case 'ciudad': {
@@ -314,7 +328,7 @@ export function crearJuego(
         sel = { tipo: 'prevision', unidad: elegida.id, indice: i };
         return refrescarSeleccion();
       }
-      if (op.mover.includes(i)) {
+      if (op.mover.includes(i) || op.tomar.includes(i)) {
         hacer({ tipo: 'mover-unidad', jugador: yo, unidad: elegida.id, destino: { q: casilla.hex.q, r: casilla.hex.r } });
         return;
       }

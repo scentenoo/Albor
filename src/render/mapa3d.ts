@@ -59,6 +59,8 @@ import {
   type TipoVolador,
 } from './fauna.ts';
 import { IDS_MODELO, cargarModelos, geometriaModelo, type IdModelo } from './modelos.ts';
+import { crearTrozos, type Alcance, type Trozos } from './trozos.ts';
+import { geometriasCamino, piezasDeCaminos, type Caminos, type PiezaCamino } from './caminos3d.ts';
 import { COLOR_CATEGORIA, ESCALA_RECURSO, G_ARO, G_CERCA, G_ESPUMA_PECES, LUGAR_RECURSO, figuraRecurso, olvidarFiguras } from './recursos3d.ts';
 import type { Escena } from './escena.ts';
 import { jugadorPantalla } from './jugadorPantalla.ts';
@@ -109,6 +111,7 @@ const COLOR_RESALTE = '#fff1c4';
 const COLOR_MOVER = '#fff1c4';
 const COLOR_ATACAR = '#e0503a';
 const COLOR_TRABAJADA = '#f2c94c';
+const COLOR_TOMAR = '#ffcf4a';
 /** Base de las unidades propias que todavía pueden hacer algo este turno. */
 const COLOR_LISTA = '#fff1c4';
 const COLOR_PIEDRA = '#b9ae98';
@@ -190,6 +193,8 @@ interface Evento {
 export interface Resaltes {
   readonly mover: readonly number[];
   readonly atacar: readonly number[];
+  /** Destinos que son un asentamiento libre (entrar lo toma): aro dorado. */
+  readonly tomar?: readonly number[];
   readonly trabajadas: readonly number[];
 }
 
@@ -408,7 +413,56 @@ export function crearMapa(
 
   const grupo = new Group(); // todo lo que depende del estado; se rearma en actualizar()
   const grupoResaltes = new Group(); // destinos y objetivos: cambian sin rearmar el mapa
-  esc.escena.add(grupo, grupoResaltes);
+  // Caminos y puentes: en su propio grupo, porque solo se rearman cuando cambian (ver mallasCaminos).
+  const grupoCaminos = new Group();
+  esc.escena.add(grupo, grupoCaminos, grupoResaltes);
+  /** Mallas de caminos ya armadas, con sus matrices originales (trozos.ts reordena el búfer al recortar). */
+  let caminosHechos: { clave: string; mallas: { malla: InstancedMesh; matrices: Float32Array; colores: Float32Array | null; cuantas: number }[] } | null = null;
+
+  /**
+   * Mallas de caminos para este rearmado. Si lo dibujado no cambió (misma clave), se reusan las de
+   * antes: solo se les devuelven sus instancias originales para registrarlas en los trozos nuevos.
+   */
+  function mallasCaminos(c: Caminos): InstancedMesh[] {
+    if (caminosHechos !== null && caminosHechos.clave === c.clave) {
+      for (const h of caminosHechos.mallas) {
+        (h.malla.instanceMatrix.array as Float32Array).set(h.matrices);
+        h.malla.count = h.cuantas;
+        h.malla.visible = h.cuantas > 0;
+        h.malla.instanceMatrix.clearUpdateRanges();
+        h.malla.instanceMatrix.needsUpdate = true;
+        if (h.malla.instanceColor !== null && h.colores !== null) {
+          (h.malla.instanceColor.array as Float32Array).set(h.colores);
+          h.malla.instanceColor.clearUpdateRanges();
+          h.malla.instanceColor.needsUpdate = true;
+        }
+      }
+      return caminosHechos.mallas.map((h) => h.malla);
+    }
+    libera(grupoCaminos);
+    const g = geometriasCamino();
+    const blanco = (p: PiezaCamino): Color => new Color(1, 1, 1).multiplyScalar(0.92 + 0.1 * azarDecorativo(p.indice, estado.semilla, 41));
+    const tramo = (p: PiezaCamino): Pieza => ({ x: p.x, y: p.y, z: p.z, rotY: p.rotY, color: blanco(p), escala: new Vector3(p.largo, 1, 1) });
+    const nudo = (p: PiezaCamino): Pieza => ({ x: p.x, y: p.y, z: p.z, rotY: p.rotY, color: blanco(p), escala: new Vector3(p.largo, 1, p.largo) });
+    const mallas = [
+      instanciar(g.tramo, mats.quieto, c.tramos.map(tramo)),
+      instanciar(g.nudo, mats.quieto, c.nudos.map(nudo)),
+      instanciar(g.puente, mats.quieto, c.puentes.map(tramo), true),
+      instanciar(g.nudoPuente, mats.quieto, c.nudosPuente.map(nudo)),
+    ];
+    for (const m of mallas) m.receiveShadow = false;
+    grupoCaminos.add(...mallas);
+    caminosHechos = {
+      clave: c.clave,
+      mallas: mallas.map((m) => ({
+        malla: m,
+        matrices: (m.instanceMatrix.array as Float32Array).slice(),
+        colores: m.instanceColor === null ? null : (m.instanceColor.array as Float32Array).slice(),
+        cuantas: m.count,
+      })),
+    };
+    return mallas;
+  }
 
   // Resaltado de la casilla tocada: un anillo hexagonal que se dibuja encima de todo.
   const anillo = new Mesh(
@@ -427,6 +481,9 @@ export function crearMapa(
   let resaltes: Resaltes | null = null;
 
   let limites = calcularLimites(mundo);
+  // Recorte por trozos del mapa: solo se copian a la GPU las piezas de lo que la cámara ve.
+  let trozos: Trozos = crearTrozos(limites);
+  esc.antesDeDibujar = () => trozos.actualizar(esc.camara.camara, esc.renderer.shadowMap.needsUpdate);
 
   // Modelos 3D en segundo plano: el mapa ya se dibuja con las figuras de código; cuando llegan,
   // se rearma una vez con los modelos. Si fallan, queda todo como está (sin errores).
@@ -447,6 +504,7 @@ export function crearMapa(
   function construir(eventos: readonly Evento[] = []): void {
     animador.limpiar();
     libera(grupo);
+    trozos = crearTrozos(limites);
     const jugador = jugadorPantalla(estado);
     mundo = obtenerMundo(estado, idMundo);
     const niebla = mundo.niebla[jugador.id] ?? [];
@@ -486,12 +544,19 @@ export function crearMapa(
 
     // Manchas de sombra bajo todo lo que está de pie (las llenan las funciones de abajo).
     const manchas: Pieza[] = [];
-    grupo.add(...construirRios(mundo, nivel, esAguaVisible, alturas));
-    grupo.add(construirEspuma(mundo, nivel, esAguaVisible));
-    grupo.add(...construirRecursos(estado, idMundo, mundo, nivel, alturas, datos, mats, manchas));
-    grupo.add(...construirDecorado(estado, idMundo, mundo, nivel, alturas, esAguaVisible, manchas, mats));
-    grupo.add(...construirAsentamientosYVestigios(mundo, nivel, alturas, estado.semilla, datos, manchas));
-    grupo.add(construirFronteras(estado, mundo, nivel, alturas));
+    // Todo lo repartido por el mapa va por trozos (ver trozos.ts). Las ciudades y unidades no:
+    // son pocas y el animador las toca por índice de instancia.
+    // Caminos (formato 5): se calculan antes del decorado para que los árboles les dejen paso.
+    const caminos = piezasDeCaminos(estado, idMundo, mundo, nivel, alturas, datos);
+    const repartidas: InstancedMesh[] = [
+      ...construirRios(mundo, nivel, esAguaVisible, alturas),
+      construirEspuma(mundo, nivel, esAguaVisible),
+      ...construirRecursos(estado, idMundo, mundo, nivel, alturas, datos, mats, manchas),
+      ...construirDecorado(estado, idMundo, mundo, nivel, alturas, esAguaVisible, manchas, mats, caminos.angulos),
+      ...construirAsentamientosYVestigios(mundo, nivel, alturas, estado.semilla, manchas),
+      construirFronteras(estado, mundo, nivel, alturas),
+    ];
+    grupo.add(...repartidas);
     const banderas: PiezaBandera[] = [];
     indices.unidades.clear();
     indices.edificios.clear();
@@ -509,6 +574,10 @@ export function crearMapa(
     const sombras = instanciar(G_MANCHA, materialManchas, manchas);
     sombras.renderOrder = 1; // después del suelo y antes de los resaltes
     grupo.add(sombras);
+    trozos.registrar(casillas);
+    trozos.registrar(sombras);
+    for (const m of repartidas) trozos.registrar(m, (m.userData['alcance'] as Alcance | undefined) ?? 'todo');
+    for (const m of mallasCaminos(caminos)) trozos.registrar(m);
     // La bandera grande marca dónde empezar; cuando ya hay una ciudad propia, sobra.
     const tieneCiudad = Object.values(estado.ciudades).some((c) => c.dueno === jugador.id);
     if (!tieneCiudad) {
@@ -645,9 +714,14 @@ export function crearMapa(
     const mover = instanciar(G_RESALTE_MOVER, MATERIAL_RESALTE, piezas(resaltes.mover, COLOR_MOVER, 0.02));
     const atacar = instanciar(G_RESALTE_ATACAR, MATERIAL_RESALTE, piezas(resaltes.atacar, COLOR_ATACAR, 0.05));
     const trabajadas = instanciar(G_RESALTE_TRABAJADA, MATERIAL_RESALTE, piezas(resaltes.trabajadas, COLOR_TRABAJADA, 0.02));
+    // Asentamiento al alcance: disco claro como destino + aro dorado (se lee "entra y es tuyo").
+    const tomar = resaltes.tomar ?? [];
+    const tomarDisco = instanciar(G_RESALTE_MOVER, MATERIAL_RESALTE, piezas(tomar, COLOR_MOVER, 0.02));
+    const tomarAro = instanciar(G_RESALTE_ATACAR, MATERIAL_RESALTE, piezas(tomar, COLOR_TOMAR, 0.05));
     // Los objetivos de ataque se dibujan al final y encima de todo: tienen que leerse siempre.
     atacar.renderOrder = 5;
-    grupoResaltes.add(mover, trabajadas, atacar);
+    tomarAro.renderOrder = 5;
+    grupoResaltes.add(mover, trabajadas, tomarDisco, atacar, tomarAro);
     esc.pedirDibujo();
   }
 
@@ -657,7 +731,11 @@ export function crearMapa(
       const rayo = esc.camara.prepararRayo(px, py, ancho, alto);
       const golpe = rayo.intersectObject(casillas, false)[0];
       // instanceId = índice de la casilla (se armaron en el mismo orden que mundo.casillas).
-      if (golpe?.instanceId !== undefined && golpe.instanceId < mundo.casillas.length) return golpe.instanceId;
+      // Con el recorte por trozos, la instancia k del búfer no es la casilla k: trozos lo traduce.
+      if (golpe?.instanceId !== undefined) {
+        const i = trozos.original(casillas, golpe.instanceId);
+        if (i < mundo.casillas.length) return i;
+      }
     }
     // Respaldo (si el dedo cayó en la ranura entre dos casillas): plano del llano + pixelAHex.
     const punto = esc.camara.puntoEnMesa(px, py, ancho, alto);
@@ -704,6 +782,8 @@ export function crearMapa(
       limites = calcularLimites(mundo);
       inicio = hexAPixel(jugadorPantalla(nuevo).inicio.hex, TAMANO);
       seleccion = null;
+      libera(grupoCaminos); // mapa nuevo: los caminos de antes no sirven
+      caminosHechos = null;
       resaltes = null;
       construir();
       esc.pedirDibujo();
@@ -846,6 +926,8 @@ function construirDecorado(
   esAguaVisible: readonly boolean[],
   manchas: Pieza[],
   mats: MaterialesModelo,
+  /** Ángulos de los tramos de camino por casilla (caminos3d.ts): el decorado les deja paso. */
+  angulosCamino: ReadonlyMap<number, readonly number[]>,
 ): InstancedMesh[] {
   // Map de tipo → lista de piezas (≈ defaultdict(list)).
   const animales = new Map<IdModelo, Pieza[]>(IDS_MODELO.map((m) => [m, []]));
@@ -890,6 +972,7 @@ function construirDecorado(
       centroOcupado: visible && (conUnidad.has(clave) || c.asentamiento !== null || c.vestigio !== null),
       recurso: c.recurso !== null,
       rios,
+      caminos: angulosCamino.get(i) ?? null,
     };
     const y = alturas[i] ?? 0;
     const piezasDecorado = decoradoDeCasilla(c.terreno, i, estado.semilla, ocupacion);
@@ -920,19 +1003,41 @@ function construirDecorado(
   const mallas: InstancedMesh[] = [];
   for (const t of TIPOS_DECORADO) {
     const piezas = porTipo.get(t)!;
-    if (piezas.length > 0) mallas.push(instanciar(geometriaDecorado(t), MATERIAL_PLANO, piezas, DECORADO_CON_SOMBRA.has(t)));
+    if (piezas.length === 0) continue;
+    const malla = instanciar(geometriaDecorado(t), MATERIAL_PLANO, piezas, DECORADO_CON_SOMBRA.has(t));
+    malla.userData['alcance'] = ALCANCE_DECORADO[t] ?? 'todo';
+    mallas.push(malla);
   }
   // Animales: un InstancedMesh por especie; no proyectan sombra real (llevan mancha).
-  for (const [m, piezas] of animales) if (piezas.length > 0) mallas.push(instanciar(geometriaModelo(m), mats.respira, piezas));
+  for (const [m, piezas] of animales) {
+    if (piezas.length === 0) continue;
+    const malla = instanciar(geometriaModelo(m), mats.respira, piezas);
+    malla.userData['alcance'] = 'fauna'; // de lejos, la fauna no se distingue: solo cerca de la cámara
+    mallas.push(malla);
+  }
   for (const [t, piezas] of voladores) {
     if (piezas.length === 0) continue;
     const malla = instanciar(geometriaVolador(t), mats.vuelo[t], piezas);
-    // Vuelan lejos de su punto (el shader los mueve): que no los descarte por estar "fuera de cámara".
-    malla.frustumCulled = false;
+    // Vuelan alrededor de su punto (el shader los mueve): el margen de cada trozo los cubre.
+    malla.userData['alcance'] = 'fauna';
     mallas.push(malla);
   }
   return mallas;
 }
+
+/**
+ * Hasta dónde se dibuja cada pieza del decorado (trozos.ts). La flora chica y las piedritas solo
+ * cerca de la cámara: con el zoom normal del juego se ve toda; de lejos medirían 1 o 2 píxeles.
+ */
+const ALCANCE_DECORADO: Partial<Record<TipoDecorado, Alcance>> = {
+  pasto: 'chico',
+  flor: 'chico',
+  junco: 'chico',
+  charco: 'chico',
+  'tronco-caido': 'chico',
+  arbusto: 'fauna',
+  roca: 'fauna',
+};
 
 /**
  * Recursos (docs/biblia-arte.md §4.2): la figura de cada recurso (un InstancedMesh por tipo) y, en
@@ -1002,14 +1107,12 @@ function construirAsentamientosYVestigios(
   nivel: (i: number) => EstadoNiebla,
   alturas: readonly number[],
   semilla: number,
-  datos: SoloLectura<DatosJuego>,
   manchas: Pieza[],
 ): InstancedMesh[] {
+  // Formato 5: los asentamientos ya no tienen vida (se toman entrando): sin barra.
   const paredes: Pieza[] = [];
   const techos: Pieza[] = [];
   const piedras: Pieza[] = [];
-  const fondos: Pieza[] = [];
-  const llenas: Pieza[] = [];
   const colorPared = new Color('#d8bd8f');
   const colorTecho = new Color('#7a4a2e');
   const colorPiedra = new Color('#cfc6ae');
@@ -1033,8 +1136,6 @@ function construirAsentamientosYVestigios(
         manchas.push(mancha(px, y, pz, 0.42));
         techos.push({ x: px, y: y + 0.2, z: pz, color: colorTecho, rotY: giro + Math.PI / 4 });
       }
-      const max = datos.reglas.vidaAsentamiento;
-      if (max > 0 && c.asentamiento.vida < max) barraVida(x, y + 0.62, z, c.asentamiento.vida / max, fondos, llenas);
     }
     if (c.vestigio !== null) {
       for (let k = 0; k < 3; k++) {
@@ -1047,8 +1148,6 @@ function construirAsentamientosYVestigios(
     instanciar(G_CHOZA, MATERIAL_PLANO, paredes, true),
     instanciar(G_TECHO_CHOZA, MATERIAL_PLANO, techos, true),
     instanciar(G_PIEDRA, MATERIAL_PLANO, piedras, true),
-    instanciar(G_BARRA, MATERIAL_PLANO, fondos),
-    instanciar(G_BARRA, MATERIAL_PLANO, llenas),
   ];
 }
 

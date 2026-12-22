@@ -1,9 +1,13 @@
-// comprar-unidad, comprar-edificio, comprar-mejora (docs/contratos.md → "Comprar").
+// comprar-unidad, comprar-edificio, comprar-mejora (docs/contratos.md → "Comprar") y
+// construir-camino (formato 5, "Caminos, puertos y asentamientos").
 // Límite: comprasPorCiudadPorTurno por ciudad; las mejoras solo cuentan si mejorasCuentanComoCompra (P-5).
+// El camino nunca cuenta como compra.
+import { tienePuerto } from '../caminos.ts';
 import {
   agregarUnidad,
   casillaEn,
   casillaMut,
+  ciudadEn,
   evento,
   experienciaInicial,
   movimientoMaximo,
@@ -18,6 +22,7 @@ import type {
   AccionComprarEdificio,
   AccionComprarMejora,
   AccionComprarUnidad,
+  AccionConstruirCamino,
   Ciudad,
   EstadoJuego,
   Evento,
@@ -100,6 +105,8 @@ export function validarComprarUnidad(datos: Datos, estado: Estado, a: AccionComp
   const r = revisarOroYLimite(datos, estado, a.jugador, c, costo, true);
   if (r !== null) return r;
   if (def.clase === 'naval') {
+    // Formato 5: los barcos se compran solo en ciudades con puerto (la canoa inicial de Avelí no pasa por aquí).
+    if (!tienePuerto(datos, c)) return 'Hace falta un puerto en esta ciudad para comprar barcos.';
     if (lugarParaUnidad(datos, estado, c, true) === null) return 'La ciudad no tiene agua libre en su territorio.';
   } else if (lugarParaUnidad(datos, estado, c, false) === null) {
     return `No hay lugar libre en ${c.nombre} para la unidad nueva.`;
@@ -147,7 +154,15 @@ export function validarComprarEdificio(datos: Datos, estado: Estado, a: AccionCo
     }
   }
   const costo = costoCompra(datos, estado, a.jugador, c.id, 'edificio', a.edificio)!;
-  return revisarOroYLimite(datos, estado, a.jugador, c, costo, true);
+  const r = revisarOroYLimite(datos, estado, a.jugador, c, costo, true);
+  if (r !== null) return r;
+  // Formato 5: un puerto pide agua en el territorio de la ciudad (se revisa después de lo de siempre).
+  if (def.puerto === true) {
+    const m = estado.mundos[c.mundo]!;
+    const hayAgua = m.casillas.some((cas) => cas.ciudadDuena === c.id && terrenoDe(datos, cas)?.esAgua === true);
+    if (!hayAgua) return 'Para un puerto la ciudad necesita agua en su territorio.';
+  }
+  return null;
 }
 
 export function ejecutarComprarEdificio(datos: Datos, estado: EstadoJuego, a: AccionComprarEdificio, eventos: Evento[]): void {
@@ -202,4 +217,41 @@ export function casillasPropias(estado: Estado, jugador: IdJugador, mundo: strin
     if (c.dueno === jugador && indiceDeHex(m, c.hex) === i) salida.push(i);
   });
   return salida;
+}
+
+// ---------------------------------------------------------------------------
+// Camino (formato 5)
+// ---------------------------------------------------------------------------
+
+/** Los 7 rechazos del contrato, en su orden (el primero que falla da el motivo). */
+export function validarConstruirCamino(datos: Datos, estado: Estado, a: AccionConstruirCamino): string | null {
+  if (!esLugar(a.lugar)) return 'Esa casilla no está en el mapa.';
+  // 1. En el mapa de ese mundo.
+  const cas = casillaEn(estado, a.lugar.mundo, a.lugar.hex);
+  if (cas === null) return 'Esa casilla no está en el mapa.';
+  // 2. Conoce la tecnología de los caminos.
+  const tec = datos.reglas.caminos.tecnologia;
+  if (!conoce(estado, a.jugador, tec)) {
+    return `Hace falta ${tiene(datos.tecnologias, tec) ? datos.tecnologias[tec]!.nombre : tec} para construir caminos.`;
+  }
+  // 3. Territorio propio.
+  if (cas.dueno !== a.jugador) return 'Solo puedes construir caminos en tu territorio.';
+  // 4. Tierra (un terreno que no está en los datos se trata como agua: nunca pasa con datos válidos).
+  if (terrenoDe(datos, cas)?.esAgua ?? true) return 'No se construyen caminos en el agua.';
+  // 5. El centro de una ciudad ya cuenta como camino.
+  if (ciudadEn(estado, a.lugar.mundo, a.lugar.hex) !== null) return 'La ciudad ya cuenta como camino.';
+  // 6. Sin camino todavía.
+  if (cas.camino) return 'Esa casilla ya tiene camino.';
+  // 7. Oro (fijo, sin descuentos).
+  const costo = datos.reglas.caminos.costoOro;
+  if (estado.jugadores[a.jugador]!.oro < costo) return `Te falta oro: el camino cuesta ${costo}.`;
+  return null;
+}
+
+export function ejecutarConstruirCamino(datos: Datos, estado: EstadoJuego, a: AccionConstruirCamino, eventos: Evento[]): void {
+  const costo = datos.reglas.caminos.costoOro;
+  const cas = casillaMut(estado, a.lugar.mundo, a.lugar.hex)!;
+  cas.camino = true;
+  estado.jugadores[a.jugador]!.oro -= costo; // no toca comprasEsteTurno
+  eventos.push(evento(estado, a.jugador, a.lugar, { tipo: 'camino-construido', costo }));
 }

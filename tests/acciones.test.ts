@@ -1,10 +1,10 @@
 // Acciones de la etapa 3 en casos armados (docs/contratos.md → "Moverse", "Vestigios", "Fundar",
-// "Comprar", "sumar-asentamiento", "Niebla") y rendimiento de casillas y ciudades.
+// "Comprar", "Niebla"; tomar asentamientos y caminos están en caminos.test.ts) y rendimiento de casillas y ciudades.
 import { describe, expect, it } from 'vitest';
 import { distancia, hexDeIndice, hexesEnRadio, igualHex, indiceDeHex, vecinos } from '../src/engine/hex.ts';
 import { crearMotor } from '../src/engine/motor.ts';
 import * as rendimiento from '../src/engine/rendimiento.ts';
-import type { ApiRendimiento, EstadoJuego, Hex, SoloLectura, Unidad } from '../src/engine/types.ts';
+import type { ApiRendimiento, EstadoJuego, Hex, SoloLectura } from '../src/engine/types.ts';
 import {
   aplicar,
   casilla,
@@ -22,60 +22,13 @@ import {
   tableroLimpio,
   terminar,
 } from './utiles/partidas.ts';
-import { problemasNiebla } from './utiles/revisar.ts';
+import { alcanceEsperado, problemasNiebla } from './utiles/revisar.ts';
 
 // Contrato de rendimiento.ts comprobado por tsc (puede exportar más cosas; estas deben estar).
 const api: ApiRendimiento = rendimiento;
 
-// -----------------------------------------------------------------------------
-// Búsqueda de camino del contrato, escrita aparte (oráculo)
-// -----------------------------------------------------------------------------
-
-/**
- * Por casilla: mayor movimiento restante con que se llega y de dónde (contrato, "Camino"): se expande
- * la abierta con más restante (empate: menor índice); vecinas en el orden de `vecinos`; solo se
- * reemplaza si se llega con MÁS restante. Entrar cuesta costoMovimiento; restante = max(0, r − costo).
- */
-function alcanceEsperado(e: SoloLectura<EstadoJuego>, u: SoloLectura<Unidad>) {
-  const m = e.mundos['origen']!;
-  const n = m.casillas.length;
-  const restante: (number | null)[] = new Array(n).fill(null);
-  const padre: (number | null)[] = new Array(n).fill(null);
-  const cerrada: boolean[] = new Array(n).fill(false);
-  const ajena = (i: number) =>
-    Object.values(e.unidades).some((o) => o.id !== u.id && o.dueno !== u.dueno && indiceDeHex(m, o.posicion) === i) ||
-    Object.values(e.ciudades).some((c) => c.dueno !== u.dueno && indiceDeHex(m, c.posicion) === i);
-  const inicio = indiceDeHex(m, u.posicion)!;
-  restante[inicio] = u.movimientosRestantes;
-  const abiertas = [inicio];
-  while (abiertas.length > 0) {
-    abiertas.sort((a, b) => restante[b]! - restante[a]! || a - b);
-    const x = abiertas.shift()!;
-    cerrada[x] = true;
-    if (restante[x]! <= 0) continue;
-    for (const h of vecinos(m.casillas[x]!.hex)) {
-      const j = indiceDeHex(m, h);
-      if (j === null || cerrada[j]) continue;
-      const c = m.casillas[j]!;
-      const t = datos.terrenos[c.terreno]!;
-      if (!t.transitable || t.esAgua || c.asentamiento !== null || ajena(j)) continue;
-      const nuevo = Math.max(0, restante[x]! - t.costoMovimiento);
-      if (restante[j] === null || nuevo > restante[j]!) {
-        if (restante[j] === null) abiertas.push(j);
-        restante[j] = nuevo;
-        padre[j] = x;
-      }
-    }
-  }
-  const propia = (i: number) => Object.values(e.unidades).some((o) => o.id !== u.id && o.dueno === u.dueno && indiceDeHex(m, o.posicion) === i);
-  const destinos = restante.flatMap((r, i) => (r !== null && i !== inicio && !propia(i) ? [i] : []));
-  const camino = (i: number): Hex[] => {
-    const salida: Hex[] = [];
-    for (let k: number | null = i; k !== null && padre[k] !== null; k = padre[k]!) salida.unshift(hexDeIndice(m, k));
-    return salida;
-  };
-  return { restante, destinos, camino };
-}
+// La búsqueda de movimiento del contrato (formato 5, en medios puntos) escrita aparte está en
+// utiles/revisar.ts (alcanceEsperado): la usan estas pruebas, caminos.test.ts y las partidas al azar.
 
 /** Destinos de mover que lista accionesValidas para una unidad (índices de casilla). */
 function destinosListados(e: SoloLectura<EstadoJuego>, unidad: string): number[] {
@@ -117,7 +70,7 @@ describe('mover-unidad', () => {
     expect(mover(e2, 'u1', M).estado.unidades['u1']!.movimientosRestantes).toBe(0);
   });
 
-  it('una unidad por casilla (P-3): pasa por una propia, no termina ahí; no pasa por ajenas ni asentamientos', () => {
+  it('una unidad por casilla (P-3): pasa por una propia, no termina ahí; no pasa por ajenas; asentamiento solo como destino', () => {
     const e = tableroLimpio({ jugadores: 2, guerra: false });
     // Pasillo: fila 8 de tierra entre columnas 5..9, el resto de alrededor agua.
     for (let col = 3; col <= 11; col++) for (const fila of [7, 9]) pintar(e, hexCF(e, col, fila), 'costa');
@@ -131,10 +84,10 @@ describe('mover-unidad', () => {
     const conAjena = structuredClone(e);
     ponerUnidad(conAjena, 'u3', 'guerrero', 'j1', c7);
     expect(rechazo(conAjena, { tipo: 'mover-unidad', jugador: 'j0', unidad: 'u1', destino: c8 })).not.toBeNull();
-    // Asentamiento en c7: igual.
+    // Asentamiento en c7 (formato 5): se puede terminar ahí (se toma), pero no pasar por encima.
     const conAsent = structuredClone(e);
-    casilla(conAsent, c7).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2, vida: 100 };
-    expect(rechazo(conAsent, { tipo: 'mover-unidad', jugador: 'j0', unidad: 'u1', destino: c7 })).not.toBeNull();
+    casilla(conAsent, c7).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2 };
+    expect(rechazo(conAsent, { tipo: 'mover-unidad', jugador: 'j0', unidad: 'u1', destino: c7 })).toBeNull();
     expect(rechazo(conAsent, { tipo: 'mover-unidad', jugador: 'j0', unidad: 'u1', destino: c8 })).not.toBeNull();
     // Ciudad ajena en c7: igual. Ciudad propia vacía: sí se entra.
     const conCiudad = structuredClone(e);
@@ -176,7 +129,7 @@ describe('mover-unidad', () => {
           const r = mover(e, u.id, hexDeIndice(e.mundos['origen']!, i));
           const ev = eventosDe(r.eventos, 'unidad-movida')[0]!;
           if (JSON.stringify(ev.camino) !== JSON.stringify(esp.camino(i))) fallas.push(`semilla ${s} ${u.id} → ${i}: camino`);
-          if (r.estado.unidades[u.id]!.movimientosRestantes !== esp.restante[i]) fallas.push(`semilla ${s} ${u.id} → ${i}: restante`);
+          if (r.estado.unidades[u.id]!.movimientosRestantes !== esp.movimientoFinal[i]) fallas.push(`semilla ${s} ${u.id} → ${i}: restante`);
         }
       }
     }
@@ -338,7 +291,7 @@ describe('fundar-ciudad (P-10)', () => {
     expect(estado.ciudades[id]).toEqual({
       id, nombre, dueno: 'j0', fundador: 'j0', esCapitalOriginal: true, mundo: 'origen', posicion: A,
       poblacion: reglas.poblacionInicialCiudad, comida: 0, nivel: 1, radioTerritorio: 1, edificios: [],
-      especializacion: null, etapasHorizonte: 0, vida: reglas.vidaCiudadBase, comprasEsteTurno: 0,
+      especializacion: null, etapasHorizonte: 0, vida: reglas.vidaCiudadBase, comprasEsteTurno: 0, conectada: false,
     });
     expect(estado.jugadores['j0']!.capitalOriginal).toBe(id);
     for (const h of hexesEnRadio(A, 1)) expect(casilla(estado, h)).toMatchObject({ dueno: 'j0', ciudadDuena: id });
@@ -381,7 +334,7 @@ describe('fundar-ciudad (P-10)', () => {
     ponerCiudad(justo, 'c1', 'j0', hexCF(e, 7 + d, 8));
     expect(rechazo(justo, { tipo: 'fundar-ciudad', jugador: 'j0', unidad: 'u1' })).toBeNull();
     const asent = structuredClone(e);
-    casilla(asent, hexCF(e, 7 + d - 1, 8)).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2, vida: 100 };
+    casilla(asent, hexCF(e, 7 + d - 1, 8)).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2 };
     expect(rechazo(asent, { tipo: 'fundar-ciudad', jugador: 'j0', unidad: 'u1' })).not.toBeNull();
   });
 
@@ -507,43 +460,7 @@ describe('compras y su límite', () => {
   });
 });
 
-describe('sumar-asentamiento (P-11)', () => {
-  function caso() {
-    const e = tableroLimpio({ jugadores: 1 });
-    const S = hexCF(e, 7, 8);
-    casilla(e, S).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2, vida: 100 };
-    ponerUnidad(e, 'u1', 'explorador', 'j0', vecinos(S)[0]!);
-    return { e, S };
-  }
-  const sumar = (S: Hex, via: 'cultura' | 'oro') => ({ tipo: 'sumar-asentamiento', jugador: 'j0', lugar: { mundo: 'origen', hex: S }, via }) as const;
-
-  it('con cultura: se vuelve ciudad (fundador null, nombre y población del asentamiento) y es la capital', () => {
-    const { e, S } = caso();
-    e.jugadores['j0']!.cultura = reglas.costoSumarAsentamiento.cultura + 3;
-    const { estado, eventos } = aplicar(e, sumar(S, 'cultura'));
-    expect(estado.jugadores['j0']!.cultura).toBe(3);
-    const c = Object.values(estado.ciudades)[0]!;
-    expect(c).toMatchObject({ dueno: 'j0', fundador: null, nombre: 'Ormel', poblacion: 2, nivel: 1, radioTerritorio: 1, vida: reglas.vidaCiudadBase, esCapitalOriginal: true });
-    expect(casilla(estado, S)).toMatchObject({ asentamiento: null, dueno: 'j0', ciudadDuena: c.id });
-    expect(eventosDe(eventos, 'asentamiento-sumado')).toEqual([expect.objectContaining({ asentamiento: 'a1', ciudad: c.id })]);
-    expect(estado.cronica.hitos.some((h) => h.tipo === 'asentamiento-sumado')).toBe(true);
-  });
-
-  it('con oro; sin alcanzar no; sin unidad cerca no; sin verlo (niebla ≠ 2) no', () => {
-    const { e, S } = caso();
-    e.jugadores['j0']!.oro = reglas.costoSumarAsentamiento.oro;
-    expect(aplicar(e, sumar(S, 'oro')).estado.jugadores['j0']!.oro).toBe(0);
-    e.jugadores['j0']!.oro = reglas.costoSumarAsentamiento.oro - 1;
-    expect(rechazo(e, sumar(S, 'oro'))).not.toBeNull();
-    e.jugadores['j0']!.oro = 1000;
-    const lejos = structuredClone(e);
-    lejos.unidades['u1']!.posicion = hexCF(e, 7 + reglas.distanciaSumarAsentamiento + 1, 8);
-    expect(rechazo(lejos, sumar(S, 'oro'))).not.toBeNull();
-    const ciego = structuredClone(e);
-    ciego.mundos['origen']!.niebla['j0']![indiceDeHex(ciego.mundos['origen']!, S)!] = 1;
-    expect(rechazo(ciego, sumar(S, 'oro'))).not.toBeNull();
-  });
-});
+// sumar-asentamiento (P-11) se quitó en el formato 5: ahora se toman entrando (caminos.test.ts).
 
 describe('rendimiento (ApiRendimiento)', () => {
   const vacia = () => tableroLimpio({ jugadores: 1 });

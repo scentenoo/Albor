@@ -134,7 +134,7 @@ describe('movimiento-extra: movimiento máximo = movimiento + Σ extra (de su cl
   it('al comprar: con unidadCompradaPuedeActuar true llega con el máximo (con el extra); con false, con 0', () => {
     const conCiudad = (m = motor) => {
       const e = puerto(['navegacion']);
-      ponerCiudad(e, 'c1', 'j0', hexCF(e, 9, 7));
+      ponerCiudad(e, 'c1', 'j0', hexCF(e, 9, 7), { edificios: ['puerto'] }); // formato 5: barcos solo con puerto
       e.jugadores['j0']!.oro = 500;
       const r = m.aplicarAccion(e, { tipo: 'comprar-unidad', jugador: 'j0', ciudad: 'c1', tipoUnidad: 'barca' });
       if (!r.ok) throw new Error(r.motivo);

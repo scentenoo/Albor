@@ -1,6 +1,6 @@
 // Combate determinista (docs/contratos.md → "Combate"). `calcularCombate` es LA función: la usan
 // preverCombate (para la UI y la IA) y la acción 'atacar'. Lo previsto es exactamente lo que pasa.
-import { casillaEn, casillaMut, ciudadEn, crearCiudad, enGuerra, evento, rangoDeExperiencia, terrenoDe, unidadEn } from './comun.ts';
+import { casillaEn, ciudadEn, enGuerra, evento, rangoDeExperiencia, terrenoDe, unidadEn } from './comun.ts';
 import { distancia, igualHex } from './hex.ts';
 import { nivelNiebla } from './niebla.ts';
 import { efectosDeCiudad, efectosDeJugador, vidaMaxCiudad } from './rendimiento.ts';
@@ -113,12 +113,13 @@ export function calcularCombate(datos: Datos, estado: Estado, atacanteId: IdUnid
   // ¿Qué hay en la casilla? Si hay unidad y ciudad, defiende la unidad.
   const uD = unidadEn(estado, a.mundo, objetivo);
   const cD = ciudadEn(estado, a.mundo, objetivo);
-  const asent = casObj.asentamiento;
+  // Formato 5: los asentamientos libres no se atacan (se toman entrando con mover-unidad).
+  if (casObj.asentamiento !== null) return no('Los asentamientos libres se toman entrando con una unidad.');
   let objetivoP: PrevisionCombatePosible['objetivo'];
   let fD: number;
   let vidaD: number;
   let defensorSinFuerza = false;
-  let esPlaza = false; // ciudad o asentamiento (lo que se captura)
+  let esPlaza = false; // ciudad (lo que se captura)
   if (uD !== null) {
     if (uD.dueno === a.dueno) return no('No puedes atacar a tus propias unidades.');
     if (!enGuerra(estado, a.dueno, uD.dueno)) return no('Solo puedes atacar a jugadores con los que estás en guerra.');
@@ -137,15 +138,6 @@ export function calcularCombate(datos: Datos, estado: Estado, atacanteId: IdUnid
     objetivoP = { clase: 'ciudad', ciudad: cD.id };
     fD = fuerzaCiudad(datos, estado, cD);
     vidaD = cD.vida;
-    esPlaza = true;
-  } else if (asent !== null) {
-    const cb = datos.reglas.combate;
-    objetivoP = { clase: 'asentamiento', asentamiento: asent.id };
-    fD =
-      cb.fuerzaAsentamiento *
-      factorTerreno(datos, estado, a.mundo, objetivo) *
-      factorHeridas(datos, asent.vida, datos.reglas.vidaAsentamiento);
-    vidaD = asent.vida;
     esPlaza = true;
   } else {
     return no('No hay nada que atacar en esa casilla.');
@@ -177,8 +169,7 @@ export function calcularCombate(datos: Datos, estado: Estado, atacanteId: IdUnid
   const vidaFinalAtacante = a.vida - danoRecibido;
   const vidaFinalDefensor = vidaD - danoHecho;
   const muereDefensor = vidaFinalDefensor <= 0;
-  // Avanza si gana cuerpo a cuerpo y la casilla queda sin unidad: casilla vacía, ciudad o asentamiento
-  // en 0. Si cae una unidad dentro de una ciudad (vida > 0), no avanza.
+  // Avanza si gana cuerpo a cuerpo y la casilla queda sin unidad: casilla vacía o ciudad en 0. Si cae una unidad dentro de una ciudad (vida > 0), no avanza.
   const atacanteAvanza = muereDefensor && !aDistancia && (uD === null || cD === null);
   return {
     posible: true,
@@ -244,21 +235,9 @@ export function ejecutarAtaque(datos: Datos, estado: EstadoJuego, atacanteId: Id
         for (const cas of m.casillas) if (cas.ciudadDuena === c.id) cas.dueno = a.dueno;
       }
       c.vida = redondear(vidaMaxCiudad(datos, c) * cb.fraccionVidaTrasCaptura);
+      // Formato 5: al cambiar de dueño pierde la conexión SIN evento; aplicarAccion la recalcula al final.
+      c.conectada = false;
       eventos.push(evento(estado, a.dueno, donde, { tipo: 'ciudad-capturada', ciudad: c.id, deJugador: anterior }));
-    }
-  } else {
-    const cas = casillaMut(estado, mundo, objetivo)!;
-    const asent = cas.asentamiento!;
-    asent.vida = p.vidaFinalDefensor;
-    if (p.muereDefensor && p.atacanteAvanza) {
-      // Asentamiento vencido → ciudad del atacante, con su población (P-9).
-      const ciudad = crearCiudad(datos, estado, a.dueno, mundo, objetivo, {
-        fundador: null,
-        nombre: asent.nombre,
-        poblacion: asent.poblacion,
-        fraccionVida: cb.fraccionVidaTrasCaptura,
-      });
-      eventos.push(evento(estado, a.dueno, donde, { tipo: 'asentamiento-sumado', asentamiento: asent.id, ciudad: ciudad.id }));
     }
   }
 

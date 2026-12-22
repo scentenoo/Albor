@@ -230,18 +230,14 @@ describe('curación (P-7) y movimiento al cerrar', () => {
     expect(terminar(llena).estado.ciudades['c1']!.vida).toBe(reglas.vidaCiudadBase);
   });
 
-  it('asentamientos curan +curacion.asentamiento al cerrar la RONDA (tras el último jugador)', () => {
+  it('formato 5: el cierre de la ronda no toca los asentamientos libres (ya no tienen vida ni se curan)', () => {
     const e = tableroLimpio({ jugadores: 2 });
     ponerUnidad(e, 'u1', 'guerrero', 'j0', hexCF(e, 2, 2));
     ponerUnidad(e, 'u2', 'guerrero', 'j1', hexCF(e, 12, 12));
     const A = hexCF(e, 7, 8);
-    casilla(e, A).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2, vida: 50 };
-    const tras0 = terminar(e).estado;
-    expect(casilla(tras0, A).asentamiento!.vida).toBe(50); // j0 cerró, falta j1
-    const tras1 = terminar(tras0).estado;
-    expect(casilla(tras1, A).asentamiento!.vida).toBe(50 + reglas.curacion.asentamiento);
-    casilla(tras1, A).asentamiento!.vida = reglas.vidaAsentamiento - 1;
-    expect(casilla(terminar(terminar(tras1).estado).estado, A).asentamiento!.vida).toBe(reglas.vidaAsentamiento);
+    casilla(e, A).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2 };
+    const tras = terminar(terminar(e).estado).estado;
+    expect(casilla(tras, A).asentamiento).toEqual({ id: 'a1', nombre: 'Ormel', poblacion: 2 });
   });
 
   it('solo se cierran las unidades y ciudades del jugador que termina', () => {
@@ -487,7 +483,7 @@ describe('frontera (expandir-frontera)', () => {
   it('no toma casillas con asentamiento libre', () => {
     const e = conCiudad(1);
     const h = hexCF(e, 9, 8);
-    casilla(e, h).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2, vida: 100 };
+    casilla(e, h).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2 };
     e.jugadores['j0']!.cultura = 100;
     const { estado } = aplicar(e, { tipo: 'expandir-frontera', jugador: 'j0', ciudad: 'c1' });
     expect(casilla(estado, h).dueno).toBeNull();

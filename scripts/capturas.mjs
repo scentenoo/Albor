@@ -35,6 +35,11 @@ const VISTAS = [
   { nombre: 'b-recursos', url: '?pueblo=tarqa&semilla=42&demo=ciudad&vista=media&revelar=1&fps=1', ancho: 1280, alto: 800, escala: 1 },
   // (c) proporción del iPad (4:3) con pixel ratio 2, como en Safari (Avelí)
   { nombre: 'c-ipad', url: '?pueblo=aveli&semilla=7&demo=ciudad&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  // (e) mitad de partida (?demo=mitad juega sola ~24 turnos con acciones legales), en proporción iPad
+  //     con pixel ratio 2: la vista normal del juego, una más lejos y el peor caso con todo revelado.
+  { nombre: 'e-mitad', url: '?pueblo=tarqa&tamano=mediano&semilla=42&demo=mitad&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  { nombre: 'e-mitad-lejos', url: '?pueblo=tarqa&tamano=mediano&semilla=42&demo=mitad&vista=lejos&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  { nombre: 'e-mitad-revelado', url: '?pueblo=tarqa&tamano=mediano&semilla=42&demo=mitad&revelar=1&fps=1', ancho: 1024, alto: 768, escala: 2 },
   // (d) vitrina de arte (src/ui/vitrina.ts, copia de muestra que no se juega):
   //     unidades de los 3 pueblos juntas, las 10 de tierra base, barcos y ciudades grandes con edificios
   { nombre: 'd-unidades', url: '?pueblo=tarqa&semilla=42&vitrina=unidades&revelar=1&vista=media&fps=1', ancho: 1280, alto: 800, escala: 1 },
@@ -42,6 +47,12 @@ const VISTAS = [
   { nombre: 'd-barcos', url: '?pueblo=aveli&semilla=7&vitrina=barcos&revelar=1&vista=media&fps=1', ancho: 1280, alto: 800, escala: 1 },
   { nombre: 'd-ciudad', url: '?pueblo=tarqa&semilla=42&vitrina=ciudad&revelar=1&vista=cerca&fps=1', ancho: 1280, alto: 800, escala: 1 },
   { nombre: 'd-ciudades', url: '?pueblo=aveli&semilla=7&vitrina=ciudad&revelar=1&vista=media&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  // (f) etapa 4c: caminos que se unen con un puente sobre el río (vitrina) y la cuadrícula de compras
+  //     de una ciudad recién fundada (se toca la ciudad, en el centro de la pantalla).
+  { nombre: 'f-caminos', url: '?pueblo=tarqa&semilla=42&vitrina=caminos&revelar=1&vista=cerca&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  { nombre: 'f-caminos-ipad', url: '?pueblo=kauri&semilla=7&vitrina=caminos&revelar=1&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  { nombre: 'f-compras', url: '?pueblo=aveli&semilla=7&demo=ciudad&fps=1', ancho: 1024, alto: 768, escala: 2, toque: [0.5, 0.5], mirar: '.compras' },
+  { nombre: 'f-compras-tarqa', url: '?pueblo=tarqa&semilla=42&demo=ciudad&fps=1', ancho: 1280, alto: 800, escala: 1, toque: [0.5, 0.5], mirar: '.ficha' },
 ].filter((v) => soloVistas === null || soloVistas.includes(v.nombre));
 
 const NAVEGADORES = [
@@ -82,6 +93,13 @@ try {
       // Los modelos .glb llegan después del primer cuadro: se espera la señal (o 10 s).
       const modelos = await pagina.waitForSelector('canvas[data-modelos]', { timeout: 10000 }).then(() => pagina.evaluate(() => document.querySelector('canvas')?.dataset.modelos ?? '?'), () => 'sin señal');
       await pagina.waitForTimeout(1500); // que pasen varios cuadros (y el contador de fps se llene)
+      if (v.toque !== undefined) {
+        // Un toque en la pantalla (fracción del ancho y alto), como el dedo: abre la tarjeta de ahí.
+        await pagina.mouse.click(v.ancho * v.toque[0], v.alto * v.toque[1]);
+        await pagina.waitForTimeout(600);
+        if (v.mirar !== undefined) await pagina.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: 'start' }), v.mirar);
+        await pagina.waitForTimeout(300);
+      }
       const medidas = await pagina.evaluate(() => {
         const c = document.querySelector('canvas');
         const caja = document.querySelector('.fps');

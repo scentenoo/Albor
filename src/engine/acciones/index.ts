@@ -5,6 +5,7 @@
 // accionesValidas arma candidatas y las pasa por el mismo `validar` (más la regla de combate),
 // así la lista coincide exactamente con lo que aplicarAccion acepta.
 import { revisarAparicionEInspiracion } from '../aparicion.ts';
+import { recalcularConexiones } from '../conexion.ts';
 import { calcularCombate, ejecutarAtaque } from '../combate.ts';
 import { hexDeIndice, hexesEnRadio, indiceDeHex } from '../hex.ts';
 import { terminarTurno, revisarEliminados } from '../turno.ts';
@@ -17,21 +18,21 @@ import {
   ejecutarComprarEdificio,
   ejecutarComprarMejora,
   ejecutarComprarUnidad,
+  ejecutarConstruirCamino,
+  validarConstruirCamino,
   casillasPropias,
 } from './comprar.ts';
 import {
   ejecutarEspecializar,
   ejecutarExpandir,
   ejecutarInvestigar,
-  ejecutarSumar,
   validarEspecializar,
   validarExpandir,
   validarInvestigar,
-  validarSumar,
 } from './ciudad.ts';
 import { ejecutarFundar, validarFundar } from './fundar.ts';
 import { destinosPosibles, ejecutarMover, validarMover } from './mover.ts';
-import type { Accion, Especializacion, EstadoJuego, Evento, IdJugador, ResultadoAccion, TipoEvento, ViaSumarAsentamiento } from '../types.ts';
+import type { Accion, Especializacion, EstadoJuego, Evento, IdJugador, ResultadoAccion, TipoEvento } from '../types.ts';
 
 /** Eventos que también van a cronica.hitos (contrato). */
 const HITOS: readonly TipoEvento[] = [
@@ -50,7 +51,6 @@ const HITOS: readonly TipoEvento[] = [
 const TODAS_ESPECIALIZACIONES = { academia: true, forja: true } as const satisfies Record<Especializacion, true>;
 // Object.keys devuelve string[]; el cast es seguro porque las claves salen del Record de arriba.
 const ESPECIALIZACIONES = clavesAlfabeticas(TODAS_ESPECIALIZACIONES) as readonly Especializacion[];
-const VIAS_SUMAR: readonly ViaSumarAsentamiento[] = ['cultura', 'oro']; // orden alfabético
 
 /** Revisión común: partida en curso, jugador que existe y tiene el turno. */
 function revisarComun(estado: Estado, accion: unknown): string | null {
@@ -86,14 +86,14 @@ export function validarAccion(datos: Datos, estado: Estado, accion: Accion): str
       return validarComprarEdificio(datos, estado, accion);
     case 'comprar-mejora':
       return validarComprarMejora(datos, estado, accion);
+    case 'construir-camino':
+      return validarConstruirCamino(datos, estado, accion);
     case 'investigar':
       return validarInvestigar(datos, estado, accion);
     case 'especializar':
       return validarEspecializar(datos, estado, accion);
     case 'expandir-frontera':
       return validarExpandir(datos, estado, accion);
-    case 'sumar-asentamiento':
-      return validarSumar(datos, estado, accion);
     case 'terminar-turno':
       return null;
     case 'comprar-etapa-horizonte':
@@ -128,14 +128,14 @@ function ejecutar(datos: Datos, e: EstadoJuego, accion: Accion, eventos: Evento[
       return ejecutarComprarEdificio(datos, e, accion, eventos);
     case 'comprar-mejora':
       return ejecutarComprarMejora(datos, e, accion, eventos);
+    case 'construir-camino':
+      return ejecutarConstruirCamino(datos, e, accion, eventos);
     case 'investigar':
       return ejecutarInvestigar(datos, e, accion);
     case 'especializar':
       return ejecutarEspecializar(datos, e, accion, eventos);
     case 'expandir-frontera':
       return ejecutarExpandir(datos, e, accion, eventos);
-    case 'sumar-asentamiento':
-      return ejecutarSumar(datos, e, accion, eventos);
     case 'terminar-turno':
       return terminarTurno(datos, e, accion.jugador, eventos);
     default:
@@ -150,6 +150,8 @@ export function aplicarAccion(datos: Datos, estado: Estado, accion: Accion): Res
   const eventos: Evento[] = [];
   ejecutar(datos, e, accion, eventos);
   revisarEliminados(datos, e, eventos);
+  // Formato 5: Ciudad.conectada al día (sus eventos van después de los de la acción, antes de la niebla).
+  recalcularConexiones(datos, e, eventos);
   recalcularNiebla(datos, e);
   // Formato 4: justo después de la niebla, aparición de ramas e inspiración (sus eventos van al final).
   revisarAparicionEInspiracion(datos, e, eventos);
@@ -204,16 +206,16 @@ export function accionesValidas(datos: Datos, estado: Estado, jugador: IdJugador
       }
     }
   }
+  // construir-camino (formato 5): una por casilla propia, por índice; validar descarta las que no.
+  for (const mundoId of Object.keys(estado.mundos).sort()) {
+    const m = estado.mundos[mundoId]!;
+    for (const i of casillasPropias(estado, jugador, mundoId)) {
+      candidatas.push({ tipo: 'construir-camino', jugador, lugar: lugar(mundoId, hexDeIndice(m, i)) });
+    }
+  }
   for (const t of clavesAlfabeticas(datos.tecnologias)) candidatas.push({ tipo: 'investigar', jugador, tecnologia: t });
   for (const c of ciudades) for (const esp of ESPECIALIZACIONES) candidatas.push({ tipo: 'especializar', jugador, ciudad: c, especializacion: esp });
   for (const c of ciudades) candidatas.push({ tipo: 'expandir-frontera', jugador, ciudad: c });
-  for (const mundoId of Object.keys(estado.mundos).sort()) {
-    const m = estado.mundos[mundoId]!;
-    m.casillas.forEach((cas, i) => {
-      if (cas.asentamiento === null) return;
-      for (const via of VIAS_SUMAR) candidatas.push({ tipo: 'sumar-asentamiento', jugador, lugar: lugar(mundoId, hexDeIndice(m, i)), via });
-    });
-  }
   candidatas.push({ tipo: 'terminar-turno', jugador });
   return candidatas.filter((a) => validarAccion(datos, estado, a) === null);
 }

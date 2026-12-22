@@ -1,15 +1,13 @@
-// expandir-frontera, especializar, investigar y sumar-asentamiento
+// expandir-frontera, especializar e investigar
 // (docs/contratos.md → "Frontera, especialización, investigación, asentamientos").
-import { casillaEn, crearCiudad, evento, tomarTerritorio, unidadEn } from '../comun.ts';
-import { distancia } from '../hex.ts';
+// Formato 5: 'sumar-asentamiento' ya no existe; el asentamiento se toma entrando (mover.ts).
+import { evento, tomarTerritorio } from '../comun.ts';
 import { infoTecnologia } from '../investigacion.ts';
-import { nivelNiebla } from '../niebla.ts';
-import { esLugar, idsOrdenados, tiene, type Datos, type Estado } from '../util.ts';
+import { tiene, type Datos, type Estado } from '../util.ts';
 import type {
   AccionEspecializar,
   AccionExpandirFrontera,
   AccionInvestigar,
-  AccionSumarAsentamiento,
   EstadoJuego,
   Evento,
   RadioTerritorio,
@@ -83,45 +81,4 @@ export function validarInvestigar(datos: Datos, estado: Estado, a: AccionInvesti
 export function ejecutarInvestigar(_datos: Datos, estado: EstadoJuego, a: AccionInvestigar): void {
   // Cambiar no pierde nada (P-13): la barra de ciencia es una sola.
   estado.jugadores[a.jugador]!.investigacionActual = a.tecnologia;
-}
-
-// ---------------------------------------------------------------------------
-// Sumar asentamiento (P-11)
-// ---------------------------------------------------------------------------
-
-export function validarSumar(datos: Datos, estado: Estado, a: AccionSumarAsentamiento): string | null {
-  if (!esLugar(a.lugar)) return 'El lugar no es una casilla válida.';
-  if (a.via !== 'cultura' && a.via !== 'oro') return 'Solo se suma con cultura o con oro.';
-  const cas = casillaEn(estado, a.lugar.mundo, a.lugar.hex);
-  if (cas === null) return 'Esa casilla está fuera del mapa.';
-  if (cas.asentamiento === null) return 'No hay un asentamiento libre en esa casilla.';
-  if (nivelNiebla(estado, a.jugador, a.lugar) !== 2) return 'No ves ese asentamiento.';
-  const alcance = datos.reglas.distanciaSumarAsentamiento;
-  const cerca = idsOrdenados(estado.unidades).some((id) => {
-    const u = estado.unidades[id]!;
-    return u.dueno === a.jugador && u.mundo === a.lugar.mundo && distancia(u.posicion, a.lugar.hex) <= alcance;
-  });
-  if (!cerca) return `Hace falta una unidad tuya a distancia ${alcance} o menos del asentamiento.`;
-  const costo = datos.reglas.costoSumarAsentamiento[a.via];
-  const j = estado.jugadores[a.jugador]!;
-  const tengo = a.via === 'oro' ? j.oro : j.cultura;
-  if (tengo < costo) return `No alcanza ${a.via === 'oro' ? 'el oro' : 'la cultura'}: cuesta ${costo} y tienes ${tengo}.`;
-  // Resguardo: la casilla del asentamiento nunca tiene unidad (no se puede entrar), pero se revisa.
-  if (unidadEn(estado, a.lugar.mundo, a.lugar.hex) !== null) return 'Hay una unidad en esa casilla.';
-  return null;
-}
-
-export function ejecutarSumar(datos: Datos, estado: EstadoJuego, a: AccionSumarAsentamiento, eventos: Evento[]): void {
-  const j = estado.jugadores[a.jugador]!;
-  const costo = datos.reglas.costoSumarAsentamiento[a.via];
-  if (a.via === 'oro') j.oro -= costo;
-  else j.cultura -= costo;
-  const asent = casillaEn(estado, a.lugar.mundo, a.lugar.hex)!.asentamiento!;
-  const ciudad = crearCiudad(datos, estado, a.jugador, a.lugar.mundo, a.lugar.hex, {
-    fundador: null,
-    nombre: asent.nombre,
-    poblacion: asent.poblacion,
-    fraccionVida: 1,
-  });
-  eventos.push(evento(estado, a.jugador, a.lugar, { tipo: 'asentamiento-sumado', asentamiento: asent.id, ciudad: ciudad.id }));
 }

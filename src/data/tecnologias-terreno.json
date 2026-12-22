@@ -54,8 +54,8 @@
     "id": "pesca", "nombre": "Pesca", "era": "aldeas", "capa": "terreno",
     "costo": 10, "requisitos": ["fogon-comun"],
     "apareceCon": { "tipo": "terreno-visto", "terrenos": ["costa"] },
-    "desbloquea": { "unidades": ["barca"], "mejoras": ["pesqueria"] },
-    "descripcion": "Anzuelos de hueso y barcas de tronco. Abre las barcas de pesca y la barca."
+    "desbloquea": { "unidades": ["barca"], "mejoras": ["pesqueria"], "edificios": ["puerto"] },
+    "descripcion": "Anzuelos de hueso, muelles de troncos y barcas. Abre la pesquería, el puerto (pide agua en el territorio de la ciudad) y la barca, que se compra en una ciudad con puerto."
   },
   "recoleccion": {
     "id": "recoleccion", "nombre": "Recolección", "era": "aldeas", "capa": "terreno",

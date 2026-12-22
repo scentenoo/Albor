@@ -28,7 +28,7 @@
     "id": "caminos-de-piedra", "nombre": "Caminos de Piedra", "era": "caminos", "capa": "tronco",
     "costo": 25, "requisitos": ["surcos-y-semillas"],
     "desbloquea": { "edificios": ["mercado"] },
-    "descripcion": "Senderos empedrados que unen aldeas. Por ellos llegan carretas, noticias y el primer mercado."
+    "descripcion": "Senderos empedrados que unen aldeas. Permite construir caminos con oro en tu territorio: por ellos se anda el doble de rápido, cruzan los ríos como puentes y cada ciudad unida a la capital da +1 de oro. Abre el mercado."
   },
   "cuerdas-anudadas": {
     "id": "cuerdas-anudadas", "nombre": "Cuerdas Anudadas", "era": "caminos", "capa": "tronco",
@@ -52,8 +52,11 @@
   "cascos-y-velas": {
     "id": "cascos-y-velas", "nombre": "Cascos y Velas", "era": "velas", "capa": "tronco",
     "costo": 50, "requisitos": ["caminos-de-piedra"],
-    "desbloquea": { "unidades": ["velero-armado"], "edificios": ["puerto"] },
-    "descripcion": "Quillas largas y velas de lona: los caminos siguen por el agua. Puerto y velero armado."
+    "desbloquea": {
+      "unidades": ["velero-armado"],
+      "efectos": [{ "tipo": "rendimiento-terreno", "terreno": "costa", "extra": { "oro": 1 } }]
+    },
+    "descripcion": "Quillas largas y velas de lona: el comercio sigue por el agua. Velero armado y costa con +1 de oro."
   },
   "gremios-de-oficio": {
     "id": "gremios-de-oficio", "nombre": "Gremios de Oficio", "era": "velas", "capa": "tronco",

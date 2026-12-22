@@ -2,7 +2,8 @@
 // Nada se calcula a mano: lo que se puede hacer sale de `accionesValidas`, los precios de
 // `costoCompra`, lo que rinde de `rendimientoCasilla`/`rendimientoCiudad` y el combate de
 // `preverCombate`. Un botón apagado se puede tocar: el motor dice por qué no (aviso).
-import { distancia, hexesEnRadio, igualHex, indiceDeHex } from '../engine/hex.ts';
+import { capitalDe, tieneCamino, tienePuerto } from '../engine/caminos.ts';
+import { igualHex, indiceDeHex } from '../engine/hex.ts';
 import { costoCompra, rendimientoCasilla, rendimientoCiudad, vidaMaxCiudad } from '../engine/rendimiento.ts';
 import type {
   Accion,
@@ -18,10 +19,10 @@ import type {
   PrevisionCombatePosible,
   SoloLectura,
   Unidad,
-  ViaSumarAsentamiento,
 } from '../engine/types.ts';
 import { barra, boton, chipsRendimiento, el, fila, plural, porcentaje } from './dom.ts';
-import { nombreTecnologia, nombreUnidad } from './textos.ts';
+import { cuadriculaCompras } from './compras.ts';
+import { nombreUnidad } from './textos.ts';
 
 /** Todo lo que necesita una tarjeta para armarse. */
 export interface Contexto {
@@ -32,6 +33,13 @@ export interface Contexto {
   readonly validas: readonly Accion[];
   /** Manda la acción al motor; si la rechaza, se muestra el motivo. */
   hacer(accion: Accion): void;
+  /** Por qué el motor rechazaría la acción (sin cambiar nada); null = la aceptaría. */
+  motivo(accion: Accion): string | null;
+  /**
+   * Miniatura (data URL) de la figura 3D de una unidad o edificio del jugador. Si aún no está
+   * dibujada devuelve null y llama a `alListo` cuando lo esté (se dibujan unas pocas por cuadro).
+   */
+  miniatura?(que: 'unidad' | 'edificio', id: string, alListo: (url: string) => void): string | null;
 }
 
 /** Record con todas las categorías: si la unión crece, tsc avisa aquí. */
@@ -42,7 +50,6 @@ const TEXTO_CATEGORIA: Record<CategoriaRecurso, string> = {
   'natural-unico': 'Único',
 };
 
-const VIAS: readonly ViaSumarAsentamiento[] = ['cultura', 'oro'];
 const ESPECIALIZACIONES: readonly Especializacion[] = ['forja', 'academia'];
 
 /** Igualdad profunda sin importar el orden de las claves (las acciones son JSON chico). */
@@ -65,16 +72,6 @@ function seccion(titulo: string): HTMLElement {
   return el('h3', 'tarjeta-seccion', titulo);
 }
 
-/** Botones para sumar un asentamiento (por cultura o por oro). */
-function botonesSumar(ctx: Contexto, mundo: string, hex: Hex): HTMLElement[] {
-  const costos = ctx.datos.reglas.costoSumarAsentamiento;
-  return VIAS.map((via) => {
-    const accion: Accion = { tipo: 'sumar-asentamiento', jugador: ctx.yo, lugar: { mundo, hex: { q: hex.q, r: hex.r } }, via };
-    const precio = via === 'cultura' ? `${costos.cultura} de cultura` : `${costos.oro} de oro`;
-    return boton('Sumar asentamiento', precio, esValida(ctx.validas, accion), () => ctx.hacer(accion));
-  });
-}
-
 export function contenidoCasilla(ctx: Contexto, mundo: string, indice: number, niebla: Exclude<EstadoNiebla, 0>): Node[] {
   const { datos, estado } = ctx;
   const m = estado.mundos[mundo];
@@ -92,7 +89,7 @@ export function contenidoCasilla(ctx: Contexto, mundo: string, indice: number, n
     salida.push(fila('Defensa', porcentaje(t.defensa)));
     salida.push(fila('Movimiento', t.transitable ? `cuesta ${t.costoMovimiento}` : 'no se puede entrar'));
   }
-  if (c.rio) salida.push(fila('Río', '+1 comida'));
+  if (c.rio) salida.push(fila('Río', '+1 comida · cruzarlo cuesta +1 mov.'));
   if (c.recurso !== null) {
     const r = datos.recursos[c.recurso];
     salida.push(fila('Recurso', r !== undefined ? `${r.nombre} (${TEXTO_CATEGORIA[r.categoria]})` : c.recurso));
@@ -109,14 +106,26 @@ export function contenidoCasilla(ctx: Contexto, mundo: string, indice: number, n
     if (unidad !== undefined && unidad.dueno !== ctx.yo) {
       salida.push(fila(nombreUnidad(datos, unidad.tipo), `vida ${unidad.vida}`));
     }
+    // Camino (o puente, si la casilla tiene río). El centro de una ciudad cuenta como camino.
+    const esAgua = t?.esAgua ?? true;
+    const lugar = { mundo, hex: { q: c.hex.q, r: c.hex.r } };
+    if (ciudad === undefined && !esAgua && tieneCamino(estado, lugar)) {
+      salida.push(fila(c.rio ? 'Puente' : 'Camino', 'moverse por él cuesta la mitad'));
+    }
+    // Asentamiento libre: se toma entrando (sin botones).
     if (c.asentamiento !== null) {
       salida.push(seccion(`Asentamiento ${c.asentamiento.nombre}`));
       salida.push(fila('Población', String(c.asentamiento.poblacion)));
-      salida.push(fila('Vida', `${c.asentamiento.vida}/${datos.reglas.vidaAsentamiento}`));
-      salida.push(
-        el('div', 'tarjeta-nota', `Acerca una unidad (a ${datos.reglas.distanciaSumarAsentamiento} casilla) para sumarlo, o atácalo.`),
-      );
-      salida.push(...botonesSumar(ctx, mundo, c.hex));
+      salida.push(el('div', 'tarjeta-nota', 'Entra con una unidad para tomarlo.'));
+    }
+    // Construir camino: en casilla propia de tierra sin camino (ni ciudad). Si el motor no la
+    // acepta, el botón queda apagado con su motivo.
+    if (c.dueno === ctx.yo && ciudad === undefined && !esAgua && !c.camino) {
+      const accion: Accion = { tipo: 'construir-camino', jugador: ctx.yo, lugar };
+      const costo = datos.reglas.caminos.costoOro;
+      const vale = esValida(ctx.validas, accion);
+      const detalle = vale ? (c.rio ? 'puente: sin costo extra por el río' : 'moverse cuesta la mitad y une ciudades') : (ctx.motivo(accion) ?? 'no se puede ahora');
+      salida.push(boton(`Construir camino (${costo} oro)`, detalle, vale, () => ctx.hacer(accion)));
     }
     // Mejoras en casillas propias (no en el centro de una ciudad).
     if (c.dueno === ctx.yo && ciudad === undefined && c.mejora === null) {
@@ -137,26 +146,32 @@ export function contenidoCasilla(ctx: Contexto, mundo: string, indice: number, n
 
 // --- Unidad ----------------------------------------------------------------------------------
 
-/** Destinos y objetivos de una unidad, tomados de accionesValidas (índices de casilla). */
-export function opcionesUnidad(ctx: Contexto, u: SoloLectura<Unidad>): { mover: number[]; atacar: number[] } {
+/**
+ * Destinos y objetivos de una unidad, tomados de accionesValidas (índices de casilla).
+ * `tomar` = los destinos que son un asentamiento libre (entrar ahí lo toma; formato 5).
+ */
+export function opcionesUnidad(ctx: Contexto, u: SoloLectura<Unidad>): { mover: number[]; atacar: number[]; tomar: number[] } {
   const m = ctx.estado.mundos[u.mundo];
   const mover: number[] = [];
   const atacar: number[] = [];
-  if (m === undefined) return { mover, atacar };
+  const tomar: number[] = [];
+  if (m === undefined) return { mover, atacar, tomar };
   for (const a of ctx.validas) {
     if (a.tipo === 'mover-unidad' && a.unidad === u.id) {
       const i = indiceDeHex(m, a.destino);
-      if (i !== null) mover.push(i);
+      if (i === null) continue;
+      if (m.casillas[i]?.asentamiento != null) tomar.push(i);
+      else mover.push(i);
     } else if (a.tipo === 'atacar' && a.unidad === u.id) {
       const i = indiceDeHex(m, a.objetivo);
       if (i !== null) atacar.push(i);
     }
   }
-  return { mover, atacar };
+  return { mover, atacar, tomar };
 }
 
 export function contenidoUnidad(ctx: Contexto, u: SoloLectura<Unidad>): Node[] {
-  const { datos, estado } = ctx;
+  const { datos } = ctx;
   const def = datos.unidades[u.tipo];
   const salida: Node[] = [];
   const titulo = el('h2', 'tarjeta-titulo', def?.nombre ?? u.tipo);
@@ -176,9 +191,10 @@ export function contenidoUnidad(ctx: Contexto, u: SoloLectura<Unidad>): Node[] {
 
   if (u.dueno !== ctx.yo) return salida;
 
-  const { mover, atacar } = opcionesUnidad(ctx, u);
+  const { mover, atacar, tomar } = opcionesUnidad(ctx, u);
   const pistas: string[] = [];
   if (mover.length > 0) pistas.push('toca una casilla clara para moverte');
+  if (tomar.length > 0) pistas.push('una dorada para tomar el asentamiento');
   if (atacar.length > 0) pistas.push('una roja para atacar');
   if (pistas.length > 0) {
     const texto = pistas.join(', o ');
@@ -190,18 +206,6 @@ export function contenidoUnidad(ctx: Contexto, u: SoloLectura<Unidad>): Node[] {
   if (def?.puedeFundar === true) {
     const accion: Accion = { tipo: 'fundar-ciudad', jugador: ctx.yo, unidad: u.id };
     salida.push(boton('Fundar ciudad', 'aquí mismo', esValida(ctx.validas, accion), () => ctx.hacer(accion), 'boton-principal'));
-  }
-  // Asentamientos al alcance de esta unidad (y visibles): sumarlos sin pelear.
-  const m = estado.mundos[u.mundo];
-  if (m !== undefined) {
-    for (const h of hexesEnRadio(u.posicion, datos.reglas.distanciaSumarAsentamiento)) {
-      const i = indiceDeHex(m, h);
-      if (i === null || (m.niebla[ctx.yo]?.[i] ?? 0) !== 2) continue;
-      const cas = m.casillas[i];
-      if (cas?.asentamiento == null || distancia(h, u.posicion) === 0) continue;
-      salida.push(seccion(`Asentamiento ${cas.asentamiento.nombre}`));
-      salida.push(...botonesSumar(ctx, u.mundo, h));
-    }
   }
   return salida;
 }
@@ -228,6 +232,13 @@ export function contenidoCiudad(ctx: Contexto, c: SoloLectura<Ciudad>): { nodos:
   salida.push(chipsRendimiento(r.total, true));
   const vidaMax = vidaMaxCiudad(datos, c);
   if (c.vida < vidaMax) salida.push(barra(c.vida / vidaMax, `Vida ${c.vida}/${vidaMax}`, 'barra-vida'));
+  // Conexión con la capital (formato 5): la da el motor en Ciudad.conectada.
+  if (capitalDe(estado, yo) !== c.id) {
+    const oro = datos.reglas.caminos.oroPorCiudadConectada;
+    salida.push(fila('Capital', c.conectada ? `Conectada a la capital (+${oro} oro)` : 'Sin conexión'));
+    if (!c.conectada) salida.push(el('div', 'tarjeta-nota', 'Une la ciudad a la capital con caminos por tu territorio, o con puertos en las dos.'));
+  }
+  if (tienePuerto(datos, c)) salida.push(fila('Puerto', 'compra barcos y une por mar'));
   if (c.edificios.length > 0) {
     salida.push(fila('Edificios', c.edificios.map((b) => datos.edificios[b]?.nombre ?? b).join(', ')));
   }
@@ -249,32 +260,8 @@ export function contenidoCiudad(ctx: Contexto, c: SoloLectura<Ciudad>): { nodos:
   const limite = datos.reglas.comprasPorCiudadPorTurno;
   const yaCompro = c.comprasEsteTurno >= limite;
   salida.push(seccion(yaCompro ? 'Comprar · ya compró hoy' : `Comprar · ${limite} por turno`));
-  const pueblo = estado.jugadores[yo]?.pueblo;
-  const conocidas = estado.jugadores[yo]?.tecnologiasConocidas ?? [];
-  const requiere = (tec: string | undefined): string | null =>
-    tec !== undefined && !conocidas.includes(tec) ? `requiere ${nombreTecnologia(datos, tec)}` : null;
-
-  for (const def of Object.values(datos.unidades)) {
-    if (def.pueblo !== undefined && def.pueblo !== pueblo) continue;
-    const accion: Accion = { tipo: 'comprar-unidad', jugador: yo, ciudad: c.id, tipoUnidad: def.id };
-    const precio = costoCompra(datos, estado, yo, c.id, 'unidad', def.id) ?? def.costoOro;
-    const detalle = requiere(def.requiereTecnologia) ?? `${precio} de oro · fuerza ${def.fuerzaDistancia ?? def.fuerza}`;
-    salida.push(boton(def.nombre, detalle, esValida(ctx.validas, accion), () => ctx.hacer(accion)));
-  }
-  for (const def of Object.values(datos.edificios)) {
-    if (c.edificios.includes(def.id)) continue;
-    if (def.pueblo !== undefined && def.pueblo !== pueblo) continue;
-    if (def.especializacion !== undefined && def.especializacion !== c.especializacion) continue;
-    const accion: Accion = { tipo: 'comprar-edificio', jugador: yo, ciudad: c.id, edificio: def.id };
-    const precio = costoCompra(datos, estado, yo, c.id, 'edificio', def.id) ?? def.costoOro;
-    const da = [
-      ...Object.entries(def.rendimiento ?? {}).map(([k, v]) => `+${v} ${k}`),
-      ...(def.efectos ?? []).filter((e) => e.tipo === 'defensa-ciudad').map((e) => ('extra' in e ? `+${String(e.extra)} defensa` : '')),
-    ].join(', ');
-    const detalle = requiere(def.requiereTecnologia) ?? `${precio} de oro${da !== '' ? ` · ${da}` : ''}`;
-    salida.push(boton(def.nombre, detalle, esValida(ctx.validas, accion), () => ctx.hacer(accion)));
-  }
-  salida.push(el('div', 'tarjeta-nota', 'Mejoras: toca una casilla de tu territorio.'));
+  salida.push(...cuadriculaCompras(ctx, c));
+  salida.push(el('div', 'tarjeta-nota', 'Mejoras y caminos: toca una casilla de tu territorio.'));
 
   // Frontera: sube el radio con cultura.
   if (c.radioTerritorio < 3) {
@@ -303,17 +290,11 @@ export function contenidoPrevision(
   if (o.clase === 'unidad') {
     const d = estado.unidades[o.unidad];
     nombreD = d === undefined ? 'unidad' : nombreUnidad(datos, d.tipo);
-  } else if (o.clase === 'ciudad') {
+  } else {
+    // Formato 5: solo unidades y ciudades (los asentamientos ya no se atacan).
     const c = estado.ciudades[o.ciudad];
     nombreD = c?.nombre ?? 'ciudad';
     vidaMaxD = c === undefined ? datos.reglas.vidaCiudadBase : vidaMaxCiudad(datos, c);
-  } else {
-    nombreD = `asentamiento`;
-    vidaMaxD = datos.reglas.vidaAsentamiento;
-    for (const m of Object.values(estado.mundos)) {
-      const cas = m.casillas.find((x) => x.asentamiento?.id === o.asentamiento);
-      if (cas?.asentamiento != null) nombreD = cas.asentamiento.nombre;
-    }
   }
   const salida: Node[] = [el('h2', 'tarjeta-titulo', p.aDistancia ? 'Ataque a distancia' : 'Ataque')];
   const versus = el('div', 'versus');

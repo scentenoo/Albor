@@ -1,5 +1,6 @@
 // Reglas de las capas de pantalla (docs/contratos.md, "Mapa en pantalla: render y UI"):
-// - src/render solo importa types.ts, hex.ts, niebla.ts, investigacion.ts (etapa 4), Three.js y otros archivos de src/render.
+// - src/render solo importa types.ts, hex.ts, niebla.ts, investigacion.ts (etapa 4), caminos.ts (etapa 4c), Three.js
+//   y otros archivos de src/render.
 // - src/ui (y src/main.ts) además pueden importar motor.ts, rendimiento.ts (desde la etapa 3, para las
 //   tarjetas de ciudad y los precios) y src/data/index.ts (y sus .css). src/render NO importa rendimiento.ts.
 // - Ni render ni UI cambian campos del estado: solo el motor crea estados nuevos.
@@ -35,7 +36,8 @@ function resolverImport(archivo: string, ruta: string): string {
 const esThree = (r: string): boolean => r === 'three' || r.startsWith('three/');
 // Etapa 4 (decisión del integrador): investigacion.ts es de solo lectura y lo pueden importar
 // render (eraDeJugador para techos y unidades) y UI (pantalla del árbol).
-const PERMITIDOS_RENDER = ['src/engine/types', 'src/engine/hex', 'src/engine/niebla', 'src/engine/investigacion'];
+// Etapa 4c (contratos.md, "Render y UI" del formato 5): caminos.ts también (tieneCamino, tienePuerto…).
+const PERMITIDOS_RENDER = ['src/engine/types', 'src/engine/hex', 'src/engine/niebla', 'src/engine/investigacion', 'src/engine/caminos'];
 const PERMITIDOS_UI_EXTRA = ['src/engine/motor', 'src/engine/rendimiento', 'src/data/index', 'src/data'];
 
 function importPermitido(capa: 'render' | 'ui', r: string): boolean {
@@ -182,9 +184,12 @@ describe('el revisor de render/UI detecta casos', () => {
       `import { X } from 'three/addons/x.js';`,
       `import { malla } from './casillas.ts';`,
       `import { eraDeJugador } from '../engine/investigacion.ts';`,
+      `import { tieneCamino } from '../engine/caminos.ts';`,
     ].join('\n');
     expect(importsProhibidos('render', R, bien)).toEqual([]);
     expect(importsProhibidos('ui', U, `import { infoTecnologia, tecnologiasDelArbol } from '../engine/investigacion.ts';`)).toEqual([]);
+    expect(importsProhibidos('ui', U, `import { capitalDe, ciudadesConectadas, tienePuerto } from '../engine/caminos.ts';`)).toEqual([]);
+    expect(importsProhibidos('ui', U, `import { recalcularConexiones } from '../engine/conexion.ts';`)).toHaveLength(1);
     expect(importsProhibidos('ui', U, `import { sugerir } from '../engine/consejero.ts';`)).toHaveLength(1);
     expect(importsProhibidos('render', R, `import { revisarAparicionEInspiracion } from '../engine/aparicion.ts';`)).toHaveLength(1);
     expect(importsProhibidos('render', R, `import { crearMotor } from '../engine/motor.ts';`)).toHaveLength(1);

@@ -31,8 +31,13 @@ export interface Escena {
   tamano(): { ancho: number; alto: number };
   /** Pide un dibujo en el próximo cuadro (varios pedidos en el mismo cuadro = un solo dibujo). */
   pedirDibujo(): void;
-  /** Se llama justo después de cada dibujo (la UI mueve la tarjeta y cuenta fps). */
-  alDibujar: (() => void) | null;
+  /** Se llama justo antes de cada dibujo (el mapa elige qué trozos copiar a la GPU). */
+  antesDeDibujar: (() => void) | null;
+  /**
+   * Se llama justo después de cada dibujo (la UI mueve la tarjeta y cuenta fps).
+   * `soloAnimacion` = cuadro del oleaje a ~30 fps (nada más cambió); false = cámara, selección o estado.
+   */
+  alDibujar: ((soloAnimacion: boolean) => void) | null;
   /**
    * Animación continua (oleaje): recibe los segundos desde el inicio y devuelve si sigue activa.
    * Mientras devuelva true se dibuja a ~30 fps aunque nada más cambie. null = sin animación.
@@ -46,7 +51,7 @@ export interface Escena {
 }
 
 export interface OpcionesEscena {
-  /** Dibuja todos los cuadros aunque nada cambie (lo usa `?fps=1` para medir de verdad). */
+  /** Dibuja todos los cuadros aunque nada cambie (lo usa `?fps=max` para medir cuánto aguanta). */
   readonly continuo: boolean;
   /** Pixel ratio fijo (`?dpr=1|1.5|2`); null = automático (máx. 2, baja a 1.5 si no llega a 55 fps). */
   readonly pixelRatioFijo: number | null;
@@ -63,6 +68,12 @@ const PIXEL_RATIO_REDUCIDO = 1.5;
 const FPS_MINIMO = 55;
 /** Cuadros seguidos que se promedian antes de decidir (≈ 1 s de arrastre). */
 const CUADROS_MUESTRA = 60;
+/**
+ * Un cuadro que tarda más que esto no es "el iPad no llega": es un tirón suelto (rearmar el tablero
+ * tras una acción, recalcular sombras, el recolector de basura). No cuenta para bajar el pixel ratio:
+ * antes, un solo rearmado de 150 ms dentro de un arrastre bajaba el promedio de 60 cuadros a < 55.
+ */
+const TIRON_MS = 100;
 
 /**
  * Si no es `continuo`, solo dibuja cuando la cámara o la selección cambian: ahorra batería en el iPad.
@@ -119,6 +130,7 @@ export function crearEscena(canvas: HTMLCanvasElement, opciones: OpcionesEscena)
     pedirDibujo: () => {
       sucio = true;
     },
+    antesDeDibujar: null,
     alDibujar: null,
     animar: null,
     conSombras,
@@ -143,6 +155,10 @@ export function crearEscena(canvas: HTMLCanvasElement, opciones: OpcionesEscena)
       c.updateProjectionMatrix();
       renderer.shadowMap.needsUpdate = true;
       sucio = true;
+      // El próximo cuadro es pesado a propósito (tablero nuevo + sombras): la medición empieza de cero.
+      anterior = -1;
+      suma = 0;
+      cuenta = 0;
     },
     detener: () => {
       reloj.dispose();
@@ -174,7 +190,7 @@ export function crearEscena(canvas: HTMLCanvasElement, opciones: OpcionesEscena)
   let cuenta = 0;
   function medir(ahora: number): void {
     if (!adaptar || pixelRatio <= PIXEL_RATIO_REDUCIDO) return;
-    if (anterior >= 0 && ignorar-- <= 0) {
+    if (anterior >= 0 && ignorar-- <= 0 && ahora - anterior < TIRON_MS) {
       suma += ahora - anterior;
       cuenta++;
       if (cuenta >= CUADROS_MUESTRA) {
@@ -206,13 +222,14 @@ export function crearEscena(canvas: HTMLCanvasElement, opciones: OpcionesEscena)
     sucio = false;
     ultimoDibujo = tiempo;
     if (api.animar !== null && !api.animar(reloj.getElapsed())) api.animar = null;
+    api.antesDeDibujar?.();
     renderer.render(escena, camara.camara);
     // Señal para scripts/capturas.mjs (Playwright): ya hay un cuadro dibujado.
     if (canvas.dataset['ready'] !== '1') canvas.dataset['ready'] = '1';
     // Los cuadros a 30 fps del oleaje no cuentan para bajar el pixel ratio (no son lentitud).
     if (soloAnimacion) anterior = -1;
     else medir(tiempo);
-    api.alDibujar?.();
+    api.alDibujar?.(soloAnimacion);
   });
 
   return api;

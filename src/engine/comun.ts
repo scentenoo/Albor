@@ -282,6 +282,8 @@ export function crearCiudad(
     etapasHorizonte: 0,
     vida: 0,
     comprasEsteTurno: 0,
+    // Formato 5: nace sin conexión; el motor la recalcula al final de la acción (caminos.ts).
+    conectada: false,
   };
   ciudad.vida = redondear(vidaMaxCiudad(datos, ciudad) * op.fraccionVida);
   if (esCapital) jugador.capitalOriginal = id;

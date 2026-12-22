@@ -2,7 +2,7 @@
 // 11 y 12, "Mínimo de datos para crearPartida"). Cierre de la etapa 1: 100 semillas por tamaño.
 import { describe, expect, it } from 'vitest';
 import { datos } from '../src/data/index.ts';
-import { distancia, hexDeIndice, hexesEnRadio, indiceDeHex, vecinosEnMapa } from '../src/engine/hex.ts';
+import { distancia, hexDeIndice, hexesEnRadio, indiceDeHex, vecinos, vecinosEnMapa } from '../src/engine/hex.ts';
 import { crearMotor } from '../src/engine/motor.ts';
 import * as niebla from '../src/engine/niebla.ts';
 import { movimientoMaximoEsperado } from './utiles/revisar.ts';
@@ -89,7 +89,10 @@ describe('forma del estado inicial', () => {
   it.each(TAMANOS)('%s: versiones, turno, límite, jugadores y diplomacia', (tamano) => {
     const t = datos.reglasPorTamano[tamano];
     for (const e of partidas[tamano]) {
-      expect(e.versionFormato).toBe(4);
+      expect(e.versionFormato).toBe(5);
+      // Formato 5: ningún camino al generar; asentamientos sin vida (se toman entrando).
+      expect(origen(e).casillas.filter((c) => c.camino !== false)).toEqual([]);
+      for (const c of origen(e).casillas) if (c.asentamiento !== null) expect(Object.keys(c.asentamiento).sort()).toEqual(['id', 'nombre', 'poblacion']);
       expect(e.versionDatos).toBe(datos.version);
       expect(e.turno).toBe(1);
       expect(e.limiteTurnos).toBe(t.limiteTurnos);
@@ -384,7 +387,7 @@ describe('partida de 1 jugador (formato 3)', () => {
       const m = origen(e);
       expect(m.casillas.filter((c) => c.vestigio !== null)).toHaveLength(t.vestigios);
       expect(m.casillas.filter((c) => c.asentamiento !== null)).toHaveLength(t.asentamientosLibres);
-      for (const c of m.casillas) if (c.asentamiento !== null) expect(c.asentamiento.vida).toBe(datos.reglas.vidaAsentamiento);
+      for (const c of m.casillas) if (c.asentamiento !== null) expect('vida' in c.asentamiento).toBe(false); // formato 5
     }
   });
 
@@ -523,12 +526,12 @@ function condicionVista(e: EstadoJuego, jugador: string, tec: string): boolean {
   });
 }
 
-describe.each(TAMANOS)('pueblos reales en 100 semillas: %s (formato 4)', (tamano) => {
+describe.each(TAMANOS)('pueblos reales en 100 semillas: %s (formato 5)', (tamano) => {
   const g = datos.reglas.generacion;
 
-  it('formato 4, inspiraciones [], tecnologiaOrigen conocida (tras la inicial) y primera aparecida', () => {
+  it('formato 5, inspiraciones [], tecnologiaOrigen conocida (tras la inicial) y primera aparecida', () => {
     const p = revisarReales(tamano, (e, problema) => {
-      if (e.versionFormato !== 4) problema(`versionFormato ${e.versionFormato}`);
+      if (e.versionFormato !== 5) problema(`versionFormato ${e.versionFormato}`);
       for (const id of e.ordenJugadores) {
         const j = e.jugadores[id]!;
         const def = datos.pueblos[j.pueblo]!;
@@ -537,6 +540,25 @@ describe.each(TAMANOS)('pueblos reales en 100 semillas: %s (formato 4)', (tamano
         if (j.tecnologiasAparecidas[0] !== def.tecnologiaOrigen) problema(`${id}: la primera aparecida es ${String(j.tecnologiasAparecidas[0])}`);
       }
     });
+    expect(p).toEqual([]);
+  });
+
+  it('etapa 4c (paso 6): si terrenosOrigen tiene agua (Avelí), el inicio toca agua en radio 1, para poder comprar puerto', () => {
+    const p = revisarReales(tamano, (e, problema) => {
+      const m = origen(e);
+      for (const id of e.ordenJugadores) {
+        const j = e.jugadores[id]!;
+        const conAgua = (datos.pueblos[j.pueblo]!.terrenosOrigen ?? []).some((t) => datos.terrenos[t]?.esAgua === true);
+        if (!conAgua) continue;
+        const toca = vecinos(j.inicio.hex).some((h) => {
+          const i = indiceDeHex(m, h);
+          return i !== null && datos.terrenos[m.casillas[i]!.terreno]!.esAgua;
+        });
+        if (!toca) problema(`${id} (${j.pueblo}): inicio sin agua vecina`);
+      }
+    });
+    // Que de verdad se revisó a Avelí (100 semillas × 1 o 2 veces por partida).
+    expect(reales[tamano].flatMap((e) => Object.values(e.jugadores)).filter((j) => j.pueblo === 'aveli').length).toBeGreaterThanOrEqual(100);
     expect(p).toEqual([]);
   });
 

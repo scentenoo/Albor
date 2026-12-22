@@ -22,7 +22,7 @@ import type {
 } from './types.ts';
 
 /** Versión del formato del estado que produce este motor (docs/contratos.md). */
-export const VERSION_FORMATO = 4;
+export const VERSION_FORMATO = 5;
 
 // Listas cerradas del contrato (para validar la config que llega desde la UI o el simulador).
 const DIFICULTADES: readonly Dificultad[] = ['facil', 'dificil'];

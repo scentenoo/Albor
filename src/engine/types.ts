@@ -10,6 +10,10 @@
 // Jugador.inspiraciones, evento 'inspiracion', aparición por listas de terrenos o
 // recursos, Efectos nuevos, DefPueblo con origen/colores/nombres alternos,
 // ArchivoPueblo y ApiInvestigacion (src/engine/investigacion.ts).
+// Versión de formato 5: 2026-12-21 (etapa 4c, caminos, puertos y asentamientos):
+// Casilla.camino, Ciudad.conectada, acción 'construir-camino', eventos de caminos
+// y conexión, DefEdificio.puerto, reglas de caminos y río; los asentamientos
+// libres se toman entrando (sin vida, sin 'sumar-asentamiento', no se atacan).
 // Explicación completa y historial en docs/contratos.md.
 //
 // Este archivo SOLO declara tipos: no tiene lógica ni imports (sin DOM ni Three).
@@ -119,8 +123,8 @@ export type RadioTerritorio = 1 | 2 | 3;
 /** 0 = nunca visto, 1 = visto antes (se recuerda el terreno), 2 = visible ahora. */
 export type EstadoNiebla = 0 | 1 | 2;
 
-/** Formas de sumar un asentamiento libre sin pelear. Futura: 'comercio'. */
-export type ViaSumarAsentamiento = 'cultura' | 'oro';
+// (Formato 5: se quitó ViaSumarAsentamiento. Un asentamiento libre se toma entrando
+//  con una unidad de tierra; ver docs/contratos.md, "Caminos, puertos y asentamientos".)
 
 /**
  * Banda de altura que decide el generador para cada casilla (de más baja a más alta).
@@ -147,7 +151,7 @@ export interface Punto2D {
 
 export interface EstadoJuego {
   /**
-   * Versión del formato de guardado (actual: 4). Sube SOLO cuando cambia la
+   * Versión del formato de guardado (actual: 5). Sube SOLO cuando cambia la
    * forma de EstadoJuego (lo que se guarda). Cambios en DatosJuego o en las
    * firmas de funciones no la suben (para los datos está versionDatos).
    */
@@ -224,8 +228,8 @@ export interface Jugador {
   inicio: Lugar;
   /**
    * La capital con que empezó (cuenta para Dominio aunque cambie de dueño). Es la
-   * primera ciudad que fundó o sumó (también un asentamiento libre vencido en
-   * combate). Una ciudad capturada a otro jugador NUNCA pasa a serlo.
+   * primera ciudad que fundó o tomó (formato 5: un asentamiento libre se toma
+   * entrando). Una ciudad capturada a otro jugador NUNCA pasa a serlo.
    */
   capitalOriginal: IdCiudad | null;
   /** Sin ciudades ni unidades: ya no juega, pero sigue en la crónica. */
@@ -264,6 +268,12 @@ export interface Casilla {
   ciudadDuena: IdCiudad | null;
   vestigio: Vestigio | null;
   asentamiento: AsentamientoLibre | null;
+  /**
+   * Nuevo en formato 5. Hay un camino construido (acción 'construir-camino'). Solo
+   * en tierra. El centro de una ciudad cuenta como camino aunque esto sea false
+   * (usar caminos.ts → tieneCamino, no este campo a solas). No se borra nunca.
+   */
+  camino: boolean;
 }
 
 /** Ruinas: se recogen al entrar con una unidad. */
@@ -271,16 +281,15 @@ export interface Vestigio {
   tipo: 'oro' | 'ciencia' | 'unidad';
 }
 
-/** Pueblo neutral que se puede sumar (por cultura, oro o conquista). */
+/**
+ * Pueblo neutral. Formato 5: se toma con solo entrar a su casilla con una unidad de
+ * tierra de cualquier clase (se vuelve ciudad de ese jugador). No se ataca y ya no
+ * tiene vida (el campo `vida` del formato 3 se quitó).
+ */
 export interface AsentamientoLibre {
   id: IdAsentamiento;
   nombre: string;
   poblacion: number;
-  /**
-   * Nuevo en formato 3. Nace en reglas.vidaAsentamiento; baja al atacarlo y en 0
-   * lo captura el atacante cuerpo a cuerpo. Se cura al cerrar cada ronda.
-   */
-  vida: number;
 }
 
 export interface Ciudad {
@@ -311,6 +320,13 @@ export interface Ciudad {
    * Vuelve a 0 al cerrar el turno del dueño.
    */
   comprasEsteTurno: number;
+  /**
+   * Nuevo en formato 5. Está unida a la capital de su dueño por caminos y/o puertos
+   * (algoritmo en contratos.md, "Conexión con la capital") y por eso rinde
+   * reglas.caminos.oroPorCiudadConectada más. La capital misma: false. El motor lo
+   * recalcula después de cada acción aceptada; al cambiar de dueño vuelve a false.
+   */
+  conectada: boolean;
 }
 
 export interface Unidad {
@@ -423,13 +439,16 @@ export interface AccionBase {
 export interface AccionMoverUnidad extends AccionBase {
   tipo: 'mover-unidad';
   unidad: IdUnidad;
-  /** El motor busca el camino más corto (determinista). Entrar recoge vestigios. */
+  /**
+   * El motor busca el camino más corto (determinista). Entrar recoge vestigios.
+   * Formato 5: si el destino es un asentamiento libre (unidad de tierra), lo toma.
+   */
   destino: Hex;
 }
 export interface AccionAtacar extends AccionBase {
   tipo: 'atacar';
   unidad: IdUnidad;
-  /** Casilla con unidad enemiga, ciudad enemiga o asentamiento libre. */
+  /** Casilla con unidad enemiga o ciudad enemiga. Formato 5: los asentamientos libres no se atacan. */
   objetivo: Hex;
 }
 export interface AccionFundarCiudad extends AccionBase {
@@ -452,6 +471,11 @@ export interface AccionComprarMejora extends AccionBase {
   /** Casilla dentro de tu territorio, en el mundo indicado. */
   lugar: Lugar;
   mejora: IdMejora;
+}
+/** Nuevo en formato 5. Compra un camino (costo fijo reglas.caminos.costoOro) en una casilla de tierra de tu territorio. */
+export interface AccionConstruirCamino extends AccionBase {
+  tipo: 'construir-camino';
+  lugar: Lugar;
 }
 export interface AccionComprarEtapaHorizonte extends AccionBase {
   tipo: 'comprar-etapa-horizonte';
@@ -486,11 +510,7 @@ export interface AccionResponderPaz extends AccionBase {
   de: IdJugador;
   acepta: boolean;
 }
-export interface AccionSumarAsentamiento extends AccionBase {
-  tipo: 'sumar-asentamiento';
-  lugar: Lugar;
-  via: ViaSumarAsentamiento;
-}
+// (Formato 5: se quitó AccionSumarAsentamiento; el asentamiento se toma con 'mover-unidad'.)
 export interface AccionTerminarTurno extends AccionBase {
   tipo: 'terminar-turno';
 }
@@ -503,6 +523,7 @@ export type Accion =
   | AccionComprarUnidad
   | AccionComprarEdificio
   | AccionComprarMejora
+  | AccionConstruirCamino
   | AccionComprarEtapaHorizonte
   | AccionInvestigar
   | AccionEspecializar
@@ -510,7 +531,6 @@ export type Accion =
   | AccionDeclararGuerra
   | AccionProponerPaz
   | AccionResponderPaz
-  | AccionSumarAsentamiento
   | AccionTerminarTurno;
 
 /** El texto de cada `tipo` posible ('mover-unidad' | 'atacar' | …). */
@@ -555,7 +575,12 @@ export type Evento = EventoBase &
     // Formato 4: inspiración ganada (lugar = la casilla de ese recurso de menor índice).
     | { tipo: 'inspiracion'; tecnologia: IdTecnologia; recurso: IdRecurso }
     | { tipo: 'vestigio-encontrado'; vestigio: Vestigio; premio: string }
+    // Formato 5: se emite al TOMAR un asentamiento entrando (ya no se suma ni se vence).
     | { tipo: 'asentamiento-sumado'; asentamiento: IdAsentamiento; ciudad: IdCiudad }
+    // Formato 5: caminos y conexión con la capital (lugar = casilla del camino / de la ciudad).
+    | { tipo: 'camino-construido'; costo: number }
+    | { tipo: 'ciudad-conectada'; ciudad: IdCiudad }
+    | { tipo: 'ciudad-desconectada'; ciudad: IdCiudad }
     | { tipo: 'guerra-declarada'; por: IdJugador; contra: IdJugador }
     | { tipo: 'paz-propuesta'; por: IdJugador; a: IdJugador }
     | { tipo: 'paz-firmada'; entre: [IdJugador, IdJugador] }
@@ -571,7 +596,8 @@ export type TipoEvento = Evento['tipo'];
 export interface PrevisionCombatePosible {
   posible: true;
   /** Qué hay en la casilla objetivo. */
-  objetivo: { clase: 'unidad'; unidad: IdUnidad } | { clase: 'ciudad'; ciudad: IdCiudad } | { clase: 'asentamiento'; asentamiento: IdAsentamiento };
+  /** Formato 5: sin 'asentamiento' (los asentamientos libres se toman entrando). */
+  objetivo: { clase: 'unidad'; unidad: IdUnidad } | { clase: 'ciudad'; ciudad: IdCiudad };
   /** Fuerzas ya con todos los bonos (rango, heridas, terreno…), redondeadas a 1 decimal. Nuevo en formato 3. */
   fuerzaAtacante: number;
   fuerzaDefensor: number;
@@ -580,7 +606,7 @@ export interface PrevisionCombatePosible {
   vidaFinalAtacante: number;
   vidaFinalDefensor: number;
   muereAtacante: boolean;
-  /** Muere la unidad defensora, o la ciudad/asentamiento queda en 0 y se captura. */
+  /** Muere la unidad defensora, o la ciudad queda en 0 y se captura. */
   muereDefensor: boolean;
   /** Ataque a distancia: el atacante no recibe daño. */
   aDistancia: boolean;
@@ -794,6 +820,12 @@ export interface DefEdificio {
   nivelMinimoCiudad?: number;
   /** Si está, es un edificio único de ese pueblo. */
   pueblo?: IdPueblo;
+  /**
+   * Formato 5. true = es un puerto: solo se compra si la ciudad tiene agua en su
+   * territorio; permite comprar barcos ('naval') en esa ciudad y la une por mar con
+   * las otras ciudades con puerto del mismo dueño (conexión con la capital).
+   */
+  puerto?: boolean;
 }
 
 /** Ampliable (futuras: 'espia', 'nave'…). */
@@ -821,7 +853,8 @@ export interface DefUnidad {
   /** Unidad común que esta reemplaza para su pueblo. */
   reemplaza?: IdTipoUnidad;
   // Clase 'naval' (etapa 4): solo se mueve por agua, se compra en ciudades con agua en
-  // su territorio y nunca captura (contratos.md, "Barcos").
+  // su territorio y nunca captura (contratos.md, "Barcos"). Formato 5: además la ciudad
+  // debe tener un edificio con `puerto: true` (las unidades iniciales no lo piden).
 }
 
 export type CapaTecnologia = 'tronco' | 'propia' | 'terreno';
@@ -1061,12 +1094,10 @@ export interface ReglasCombate {
   /** Fuerza de una ciudad: base + porPoblacion × población + efectos 'defensa-ciudad'. */
   fuerzaCiudadBase: number;
   fuerzaCiudadPorPoblacion: number;
-  /** Fuerza de un asentamiento libre al defenderse. */
-  fuerzaAsentamiento: number;
   /** Experiencia que gana quien ataca, y el defensor que sobrevive. */
   experienciaAtacar: number;
   experienciaDefender: number;
-  /** Vida con que queda una ciudad o asentamiento recién capturado, como fracción de su máximo (ej. 0.5). */
+  /** Vida con que queda una ciudad recién capturada, como fracción de su máximo (ej. 0.5). */
   fraccionVidaTrasCaptura: number;
 }
 
@@ -1087,14 +1118,10 @@ export interface ReglasGenerales {
   poblacionInicialCiudad: number;
   /** Distancia hex mínima entre la casilla de una ciudad nueva y cualquier ciudad o asentamiento libre. */
   distanciaMinimaCiudades: number;
-  /** Distancia hex máxima de una unidad propia al asentamiento para sumarlo por cultura u oro. */
-  distanciaSumarAsentamiento: number;
-  /** Vida con que nace cada asentamiento libre (su máximo). */
-  vidaAsentamiento: number;
   /** Una ciudad ve hasta radioTerritorio + visionCiudad. */
   visionCiudad: number;
-  /** Vida que se recupera al cerrar el turno (unidad que no se movió ni actuó; ciudad y asentamiento siempre). */
-  curacion: { unidad: number; unidadEnTerritorio: number; ciudad: number; asentamiento: number };
+  /** Vida que se recupera al cerrar el turno (unidad que no se movió ni actuó; ciudad siempre). Formato 5: sin `asentamiento`. */
+  curacion: { unidad: number; unidadEnTerritorio: number; ciudad: number };
   /** true = la unidad comprada puede moverse el mismo turno; false = llega con 0 de movimiento. */
   unidadCompradaPuedeActuar: boolean;
   /** true = comprar una mejora gasta una compra de la ciudad dueña de la casilla. */
@@ -1110,7 +1137,6 @@ export interface ReglasGenerales {
   /** 0.3 = 30 % más barata. */
   descuentoInspiracion: number;
   comprasPorCiudadPorTurno: number;
-  costoSumarAsentamiento: Record<ViaSumarAsentamiento, number>;
   premiosVestigio: { oro: number; ciencia: number; unidad: IdTipoUnidad };
   experienciaPorRango: number[];
   /** Números de la fórmula de combate (docs/contratos.md, "Combate"). */
@@ -1125,6 +1151,20 @@ export interface ReglasGenerales {
   };
   /** Números del generador de mapas (nuevo en formato 2). */
   generacion: ReglasGeneracion;
+  /** Formato 5. Caminos comprados con oro (contratos.md, "Caminos, puertos y asentamientos"). */
+  caminos: {
+    /** Tecnología que permite construirlos ("caminos-de-piedra"). */
+    tecnologia: IdTecnologia;
+    /** Oro por casilla, fijo (sin descuentos; no gasta compra de ciudad). Propuesta: 5. */
+    costoOro: number;
+    /** Oro extra por turno de cada ciudad con Ciudad.conectada (se suma antes de los porcentajes). Propuesta: 1. */
+    oroPorCiudadConectada: number;
+  };
+  /** Formato 5. Números del movimiento que no son del terreno. */
+  movimiento: {
+    /** Costo extra por entrar a una casilla con río desde una sin río, salvo que la de destino tenga camino (puente). Propuesta: 1. */
+    extraRio: number;
+  };
 }
 
 // -----------------------------------------------------------------------------
@@ -1321,4 +1361,26 @@ export interface ApiInvestigacion {
   casillasConRecurso(estado: SoloLectura<EstadoJuego>, jugador: IdJugador, recurso: IdRecurso): number;
   /** Era del jugador = la de mayor DefEra.orden entre sus tecnologías conocidas ('aldeas' si no conoce ninguna). Solo cambia el aspecto. */
   eraDeJugador(datos: SoloLectura<DatosJuego>, jugador: SoloLectura<Jugador>): Era;
+}
+
+/**
+ * Formato 5. Lo que exporta src/engine/caminos.ts. Funciones puras de solo lectura:
+ * el motor las usa al moverse y al recalcular Ciudad.conectada; el render, para
+ * dibujar caminos y puentes; la UI, para la tarjeta de casilla y de ciudad.
+ */
+export interface ApiCaminos {
+  /** true si la casilla tiene Casilla.camino o es el centro de una ciudad (de cualquier dueño). false fuera del mapa. */
+  tieneCamino(estado: SoloLectura<EstadoJuego>, lugar: Lugar): boolean;
+  /** La ciudad tiene algún edificio con DefEdificio.puerto. */
+  tienePuerto(datos: SoloLectura<DatosJuego>, ciudad: SoloLectura<Ciudad>): boolean;
+  /**
+   * Capital para la conexión: Jugador.capitalOriginal si hoy es suya; si no, su ciudad
+   * de menor id numérico; null si no tiene ciudades.
+   */
+  capitalDe(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): IdCiudad | null;
+  /**
+   * Ciudades del jugador unidas a su capital (sin la capital), por id numérico. Algoritmo
+   * exacto en contratos.md, "Conexión con la capital". Es lo que el motor copia a Ciudad.conectada.
+   */
+  ciudadesConectadas(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, jugador: IdJugador): IdCiudad[];
 }

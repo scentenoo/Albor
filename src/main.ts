@@ -8,6 +8,7 @@ import { crearPantallaElegirPueblo } from './ui/elegirPueblo.ts';
 import { crearContadorFps } from './ui/fps.ts';
 import { escucharGestos } from './ui/gestos.ts';
 import { crearJuego } from './ui/juego.ts';
+import { jugarHastaMitad } from './ui/demoMitad.ts';
 import { armarVitrina, vitrinaDeUrl } from './ui/vitrina.ts';
 import { enviar, motor, nuevaPartida, partidaActual, puebloDeUrl } from './ui/partida.ts';
 import type { IdPueblo } from './engine/types.ts';
@@ -45,12 +46,17 @@ function arrancar(
   pueblo: IdPueblo,
   pedirPueblo: (alElegir: (pueblo: IdPueblo) => void) => void,
 ): void {
-  const medirFps = params.get('fps') === '1';
+  // ?fps=1: contador con el dibujo normal del juego (arrastre y reposo por separado, ver ui/fps.ts).
+  // ?fps=max: además dibuja todos los cuadros aunque nada cambie (mide cuánto aguanta el iPad).
+  const medirFps = params.get('fps') === '1' || params.get('fps') === 'max';
+  const fpsContinuo = params.get('fps') === 'max';
 
   nuevaPartida(params, pueblo);
   // ?demo=ciudad (para capturas y pruebas a ojo): el colono funda la capital al empezar.
   // Es una acción normal mandada al motor, igual que tocar "Fundar".
   if (params.get('demo') === 'ciudad') fundarConColono();
+  // ?demo=mitad: juega sola ~24 turnos con acciones legales (mitad de partida, para medir fps).
+  if (params.get('demo') === 'mitad') jugarHastaMitad();
   // ?vitrina=unidades|base|barcos|ciudad: copia de muestra SOLO para mirar el arte (no se juega).
   const vitrina = vitrinaDeUrl(params);
   const estado = vitrina !== null ? armarVitrina(partidaActual(), motor.datos, vitrina) : partidaActual();
@@ -61,7 +67,7 @@ function arrancar(
   const pixelRatioFijo = dpr === 1 || dpr === 1.5 || dpr === 2 ? dpr : null;
   const aa = params.get('aa');
   const esc = crearEscena(canvas, {
-    continuo: medirFps,
+    continuo: fpsContinuo,
     pixelRatioFijo,
     suavizado: aa === '1' ? true : aa === '0' ? false : null,
     // ?sombras=0: sin sombras reales del sol (quedan las manchas bajo las piezas), para comparar fps.
@@ -76,19 +82,22 @@ function arrancar(
   });
   esc.camara.configurar(mapa.limites(), mapa.centroInicio());
   const vista = params.get('vista');
-  if (vista === 'mapa' || vista === 'cerca' || vista === 'media') {
+  if (vista === 'mapa' || vista === 'cerca' || vista === 'media' || vista === 'lejos') {
     // ?vista=mapa: el mapa entero a la vista (el caso más caro, para medir fps).
     // ?vista=cerca: lo más cerca posible del inicio (primer plano para capturas).
     // ?vista=media: unas 5 casillas alrededor del inicio (recursos y fauna de cerca).
+    // ?vista=lejos: el doble de lejos que al empezar (un jugador mirando su región).
     const { ancho, alto } = esc.tamano();
-    esc.camara.acercar(ancho / 2, alto / 2, vista === 'mapa' ? 0.01 : vista === 'media' ? 1.6 : 2, ancho, alto);
+    const factor = { mapa: 0.01, media: 1.6, cerca: 2, lejos: 0.5 }[vista];
+    esc.camara.acercar(ancho / 2, alto / 2, factor, ancho, alto);
   }
 
   // En la vitrina no hay juego: solo se mira (arrastrar y pellizcar siguen moviendo la cámara).
   const juego = vitrina === null ? crearJuego(capa, esc, mapa, params, pedirPueblo) : null;
 
-  const fps = medirFps ? crearContadorFps(capa) : null;
-  esc.alDibujar = () => {
+  const fps = medirFps ? crearContadorFps(capa, fpsContinuo) : null;
+  const pixelRatioInicial = esc.renderer.getPixelRatio();
+  esc.alDibujar = (soloAnimacion) => {
     if (fps !== null) {
       const info = esc.renderer.info.render; // se reinicia sola en cada render()
       // Para scripts/capturas.mjs: lo que costó el último cuadro, legible desde Playwright.
@@ -98,6 +107,8 @@ function arrancar(
         llamadas: info.calls,
         triangulos: info.triangles,
         pixelRatio: esc.renderer.getPixelRatio(),
+        bajoPixelRatio: esc.renderer.getPixelRatio() < pixelRatioInicial,
+        soloAnimacion,
         suavizado: esc.renderer.getContext().getContextAttributes()?.antialias === true,
       });
     }

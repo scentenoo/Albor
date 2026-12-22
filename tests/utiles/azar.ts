@@ -10,10 +10,15 @@ import { azarCon, datos, motor, requisitosCerrados } from './partidas.ts';
 type Estado = SoloLectura<EstadoJuego>;
 export type Politica = (e: Estado, validas: readonly Accion[], azar: () => number, enEsteTurno: number) => Accion;
 
-/** Pesos para elegir entre las acciones válidas (terminar-turno va aparte). */
+/**
+ * Pesos para elegir entre las acciones válidas (terminar-turno va aparte). El peso es POR ACCIÓN listada:
+ * construir-camino sale una vez por casilla válida (decenas), por eso su peso es bajo (0,05), para que el
+ * azar no gaste todo el oro en caminos (docs/plan.md, etapa 4c). Formato 5: sin sumar-asentamiento
+ * (los asentamientos se toman entrando con mover-unidad).
+ */
 export const PESOS: Partial<Record<TipoAccion, number>> = {
   'mover-unidad': 1, atacar: 3, 'fundar-ciudad': 6, 'comprar-unidad': 2, 'comprar-edificio': 2, 'comprar-mejora': 0.3,
-  investigar: 2, especializar: 4, 'expandir-frontera': 3, 'sumar-asentamiento': 4,
+  'construir-camino': 0.05, investigar: 2, especializar: 4, 'expandir-frontera': 3,
 };
 
 /** Una al azar entre `opciones`, ponderada por PESOS. */

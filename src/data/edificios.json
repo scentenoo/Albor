@@ -37,9 +37,10 @@
   },
 
   "puerto": {
-    "id": "puerto", "nombre": "Puerto", "costoOro": 120,
-    "rendimiento": { "comida": 1, "oro": 2 },
-    "requiereTecnologia": "cascos-y-velas"
+    "id": "puerto", "nombre": "Puerto", "costoOro": 35,
+    "rendimiento": { "comida": 1, "oro": 1 },
+    "requiereTecnologia": "pesca",
+    "puerto": true
   },
 
   "observatorio": {

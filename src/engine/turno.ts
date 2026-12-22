@@ -220,15 +220,7 @@ export function terminarTurno(datos: Datos, estado: EstadoJuego, x: IdJugador, e
   const vivo = (id: IdJugador): boolean => !estado.jugadores[id]!.eliminado;
   let siguiente = orden.slice(posX + 1).find(vivo);
   if (siguiente === undefined) {
-    // (a) Asentamientos libres se curan (mundos y casillas en orden).
-    for (const mundoId of Object.keys(estado.mundos).sort()) {
-      for (const cas of estado.mundos[mundoId]!.casillas) {
-        if (cas.asentamiento !== null) {
-          cas.asentamiento.vida = Math.min(reglas.vidaAsentamiento, cas.asentamiento.vida + reglas.curacion.asentamiento);
-        }
-      }
-    }
-    // (b) Foto del turno.
+    // (a) Formato 5: ya no se curan asentamientos (no tienen vida). (b) Foto del turno.
     registrarTurno(datos, estado);
     // (c) Fin al límite: no hay paso 6.
     if (estado.turno >= estado.limiteTurnos) {

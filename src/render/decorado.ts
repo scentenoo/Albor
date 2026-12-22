@@ -11,6 +11,7 @@ import {
   ConeGeometry,
   CylinderGeometry,
   DodecahedronGeometry,
+  Float32BufferAttribute,
   IcosahedronGeometry,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -121,11 +122,42 @@ function crearGeometria(t: TipoDecorado): BufferGeometry {
   }
 }
 
+/**
+ * Quita los triángulos que quedan enteros bajo el suelo (y < 0.002): las rocas van medio
+ * enterradas y nadie ve sus caras de abajo. Mismo aspecto, menos triángulos por pieza.
+ */
+function sinCarasEnterradas(g: BufferGeometry): BufferGeometry {
+  const plana = g.index === null ? g : g.toNonIndexed(); // un triángulo = 3 vértices seguidos
+  const pos = plana.getAttribute('position');
+  const nor = plana.getAttribute('normal');
+  const quedan: number[] = [];
+  const normales: number[] = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    if (pos.getY(i) < 0.002 && pos.getY(i + 1) < 0.002 && pos.getY(i + 2) < 0.002) continue;
+    for (let k = i; k < i + 3; k++) {
+      quedan.push(pos.getX(k), pos.getY(k), pos.getZ(k));
+      if (nor !== undefined) normales.push(nor.getX(k), nor.getY(k), nor.getZ(k));
+    }
+  }
+  const r = new BufferGeometry();
+  r.setAttribute('position', new Float32BufferAttribute(quedan, 3));
+  if (nor !== undefined) r.setAttribute('normal', new Float32BufferAttribute(normales, 3));
+  else r.computeVertexNormals();
+  return r;
+}
+
+/** Piezas que tocan o atraviesan el suelo: se les quitan las caras enterradas. */
+const CON_PARTE_ENTERRADA: ReadonlySet<TipoDecorado> = new Set<TipoDecorado>(['roca', 'arbusto', 'charco', 'tronco-caido']);
+
 const geometrias = new Map<TipoDecorado, BufferGeometry>();
 /** Geometría del tipo (se crea una sola vez y vive todo el juego). */
 export function geometriaDecorado(t: TipoDecorado): BufferGeometry {
   let g = geometrias.get(t);
-  if (g === undefined) geometrias.set(t, (g = crearGeometria(t)));
+  if (g === undefined) {
+    g = crearGeometria(t);
+    if (CON_PARTE_ENTERRADA.has(t)) g = sinCarasEnterradas(g);
+    geometrias.set(t, g);
+  }
   return g;
 }
 
@@ -154,6 +186,8 @@ export interface Ocupacion {
   recurso: boolean;
   /** Ángulos (rad, plano x-z) de los tramos de río que salen del centro. */
   rios: readonly number[] | null;
+  /** Ángulos de los tramos de camino que salen del centro (formato 5); se dejan libres como el río. */
+  caminos?: readonly number[] | null;
 }
 
 const VERDES_ARBOL = ['#3f7a3a', '#4c8a3c', '#356b35'];
@@ -203,6 +237,12 @@ export function libre(dx: number, dz: number, radio: number, o: Ocupacion): bool
   if (o.rios !== null) {
     if (r < 0.16 + radio) return false;
     for (const a of o.rios) if (distanciaARio(dx, dz, a) < 0.13 + radio) return false;
+  }
+  // Camino: placita del centro (radio ≈ 0.17) y franja de 0.2 de ancho hacia cada vecina.
+  // Holgura amplia: las copas de los árboles sobresalen del tronco y en perspectiva tapan el camino.
+  if (o.caminos != null) {
+    if (r < 0.24 + radio) return false;
+    for (const a of o.caminos) if (distanciaARio(dx, dz, a) < 0.2 + radio) return false;
   }
   return true;
 }

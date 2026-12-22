@@ -1,6 +1,6 @@
 # Contratos entre módulos
 
-**Versión de formato actual: 4** (2026-12-21, etapa 4: investigación y pueblos). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
+**Versión de formato actual: 5** (2026-12-21, etapa 4c: caminos, puertos y asentamientos). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
 corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 
 ## Flujo
@@ -82,6 +82,7 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 | `ReglasCombate` (etapa 3) | Números de la fórmula de combate | datos-pueblos (`reglas.json`) | motor |
 | `ApiInvestigacion`, `InfoTecnologia`, `EstadoTecnologia` (etapa 4) | Árbol del jugador, costo real, inspiración, por qué no se puede, era (`investigacion.ts`) | motor | motor, UI (árbol), render (aspecto por era), IA, pruebas |
 | `ArchivoPueblo` (etapa 4) | Forma de `src/data/pueblos/<id>.json`: pueblo + árbol propio + únicos | datos-pueblos | `src/data/index.ts` |
+| `ApiCaminos` (etapa 4c) | Camino en una casilla, puerto, capital, ciudades conectadas (`caminos.ts`) | motor | motor (mover, conexión), render (caminos y puentes), UI (tarjetas), IA, pruebas |
 
 ### Detalles que importan
 
@@ -348,7 +349,7 @@ Donde la regla es un número o un sí/no, va en `reglas`.
    si no `+ curacion.unidad`, tope `vidaUnidad`. Luego `movimientosRestantes = movimiento`, `haActuado = false`.
 5. **Siguiente jugador:** el próximo de `ordenJugadores` después de X que no esté `eliminado`. Si se dio la
    vuelta (X era el último no eliminado de la ronda): (a) asentamientos curan `curacion.asentamiento`
-   (tope `vidaAsentamiento`); (b) se agrega `RegistroTurno` del `turno`; (c) si `turno === limiteTurnos`,
+   (tope `vidaAsentamiento`) **(quitado en el formato 5: los asentamientos ya no tienen vida)**; (b) se agrega `RegistroTurno` del `turno`; (c) si `turno === limiteTurnos`,
    **fin** (abajo) y no hay paso 6; (d) si no, `turno + 1`.
 6. `jugadorActivo` = el siguiente; evento `turno-iniciado` (con `jugador` = el siguiente y el turno nuevo).
 7. Niebla de todos (ver "Niebla").
@@ -393,7 +394,8 @@ esas unidades (paso 9 de la generación).
 - **Una unidad por casilla (P-3).** Se puede **pasar** por casillas con unidades propias, no terminar en ellas.
   No se entra (ni se pasa) a casillas con unidad o ciudad de otro jugador ni a asentamientos libres.
   Unidades no `naval` no entran al agua (`esAgua`); las `naval` solo al agua (ver "Barcos", etapa 4). Se puede entrar a
-  la ciudad propia si no tiene unidad.
+  la ciudad propia si no tiene unidad. **Formato 5:** a un asentamiento libre sí se entra, solo como **destino**
+  (se toma), nunca de paso; y el costo cambia con caminos y ríos (ver "Caminos, puertos y asentamientos").
 - **Costo:** entrar a una casilla cuesta `costoMovimiento` de su terreno. **Siempre se puede dar un paso si
   queda movimiento (P-15):** restante nuevo = `max(0, restante − costo)` (así se entra a la montaña con 2).
 - **Camino (determinista):** búsqueda que guarda, por casilla, el mayor movimiento restante con que se
@@ -458,7 +460,7 @@ lugar o el tipo no existe en los datos, da el premio de oro.
   (desde la etapa 4: reglas completas en "Investigación y pueblos"). Se puede cambiar cuando sea; la
   barra es una sola y **no se pierde nada al cambiar (P-13)**. Costo en la etapa 3 = `costo` (sin inspiración).
   Pedir la que ya se está investigando → `ok: false` ("Ya estás investigando …"); `accionesValidas` no la lista.
-- `sumar-asentamiento` (P-11): asentamiento con niebla 2 para X, una unidad de X a
+- ~~`sumar-asentamiento`~~ **(quitada en el formato 5: el asentamiento se toma entrando)** (P-11): asentamiento con niebla 2 para X, una unidad de X a
   `distanciaSumarAsentamiento` o menos, `cultura` u `oro` ≥ `costoSumarAsentamiento[via]`. Se vuelve ciudad
   de X: `fundador null`, `nombre` y `poblacion` del asentamiento, resto como al fundar; `casilla.asentamiento
   = null`. Evento `asentamiento-sumado` (hito).
@@ -466,7 +468,8 @@ lugar o el tipo no existe en los datos, da el premio de oro.
 ### Combate (`atacar` y `preverCombate` usan la misma función)
 **Quién puede:** unidad propia con `fuerza > 0`, de cualquier clase (también `civil` y `exploracion`:
 atacan con su fuerza baja y la misma fórmula, P-15; `naval` en la etapa 4), `!haActuado`, `movimientosRestantes > 0`. **Objetivo:** casilla con niebla 2 para X con
-unidad o ciudad de un jugador en `guerra` con X (etapa 5), o un asentamiento libre (siempre se puede).
+unidad o ciudad de un jugador en `guerra` con X (etapa 5). **Formato 5: un asentamiento libre ya no se ataca** (se toma
+entrando); atacarlo da `{ posible: false, motivo: 'Los asentamientos libres se toman entrando con una unidad.' }`.
 Si hay unidad y ciudad, defiende la unidad. **A distancia** (`aDistancia`): clase `distancia` con
 `fuerzaDistancia` y `alcance`, a distancia hex 1..`alcance`. **Cuerpo a cuerpo:** a distancia 1 y la casilla
 objetivo es de tierra (una unidad de tierra no ataca al agua).
@@ -627,7 +630,8 @@ propios. `index.ts` los junta en `DatosJuego` (un id repetido entre archivos →
 ### Barcos (unidades `naval`) (P4-4, decidida)
 - **Moverse:** solo por casillas `esAgua` (costa y océano), con la misma búsqueda de camino y el mismo "siempre un
   paso más". No entran a tierra ni a ciudades. Nadie se embarca en el MVP: las unidades de tierra no cruzan el agua.
-- **Comprar:** la ciudad debe tener en su territorio una casilla de agua sin unidad; el barco va a la primera de
+- **Comprar:** (formato 5: primero, la ciudad debe tener un edificio con `puerto: true`, si no "Hace falta un puerto en
+  esta ciudad para comprar barcos.") la ciudad debe tener en su territorio una casilla de agua sin unidad; el barco va a la primera de
   `hexesEnRadio(centro, radioTerritorio)` que lo cumpla. Si no hay: "La ciudad no tiene agua libre en su territorio."
 - **Atacar:** cuerpo a cuerpo solo contra unidades `naval` en agua a distancia 1 (si gana, avanza). Con
   `fuerzaDistancia` y `alcance`, a distancia contra cualquier casilla (tierra o agua), con la regla P-8 (no
@@ -697,7 +701,7 @@ Cada cumbre es una propia de era `engranajes` y la más cara de su árbol (≈ 1
 anuncia a todos con el nombre del pueblo.
 
 ### Lo que usan la UI y el render
-- `src/ui` y `src/render` pueden importar `src/engine/investigacion.ts` (funciones de solo lectura; la prueba de
+- (Formato 5: también `src/engine/caminos.ts`, funciones de solo lectura.) `src/ui` y `src/render` pueden importar `src/engine/investigacion.ts` (funciones de solo lectura; la prueba de
   imports se actualiza). Render: `eraDeJugador` y `DefPueblo.aspecto` para techos, unidades y bandera.
 - **Pantalla del árbol:** columnas = eras (`eras` por `orden`); filas o bandas = capas; cada tecnología con
   `infoTecnologia` (costo real, inspirada, qué falta). El botón Investigar sale de `accionesValidas`; si se toca una
@@ -732,6 +736,132 @@ manda una acción.
 | `plantilla-pueblo.json` | `soloPruebas: true` (sigue con `fogon-comun` y colono + guerrero) |
 | `reglas.json` | sin campos nuevos (`descuentoInspiracion` ya está) |
 
+## Caminos, puertos y asentamientos (formato 5, etapa 4c)
+
+Pedido y aprobado por Samir el 21 dic (dio libertad al integrador para los detalles; los números son la
+propuesta del arquitecto y viven en `reglas.json`, se ajustan sin tocar el contrato). La IA no cambia (etapa 5).
+
+### Qué cambia en el estado (formato 5)
+- `Casilla.camino: boolean` (nuevo): `false` al generar el mapa. Solo puede ser `true` en tierra. No se borra nunca
+  (si la casilla cambia de dueño, el camino queda).
+- `Ciudad.conectada: boolean` (nuevo): `false` al fundar o tomar; el motor lo mantiene igual a `ciudadesConectadas`.
+- `AsentamientoLibre.vida` **se quita** (ya no se atacan).
+- Acción nueva `construir-camino`; se quita `sumar-asentamiento` (y `ViaSumarAsentamiento`).
+- Eventos nuevos `camino-construido` (`costo`), `ciudad-conectada` y `ciudad-desconectada` (`ciudad`).
+- `PrevisionCombatePosible.objetivo` ya no tiene la clase `'asentamiento'`.
+- `VERSION_FORMATO = 5` (`partida.ts`). Un guardado de formato 4 no se carga (aún no hay guardado).
+
+### Casilla con camino (`tieneCamino`, `src/engine/caminos.ts`)
+Una casilla **tiene camino** si `camino === true` **o** es el centro de una ciudad (de cualquier dueño). Esta es
+la única definición: la usan el movimiento, la conexión, el render y la UI.
+
+### Construir un camino (`construir-camino`)
+Se valida en este orden (el primero que falla da el `motivo`):
+1. la casilla está en el mapa de ese mundo, si no "Esa casilla no está en el mapa.";
+2. X conoce `reglas.caminos.tecnologia`, si no "Hace falta {nombre de la tecnología} para construir caminos.";
+3. `casilla.dueno === X`, si no "Solo puedes construir caminos en tu territorio.";
+4. el terreno no es agua, si no "No se construyen caminos en el agua.";
+5. no es el centro de una ciudad, si no "La ciudad ya cuenta como camino.";
+6. `camino === false`, si no "Esa casilla ya tiene camino.";
+7. `oro ≥ reglas.caminos.costoOro`, si no "Te falta oro: el camino cuesta {n}."
+Efecto: `camino = true`, `oro −= costoOro` (fijo: **sin** descuentos y **no** gasta `comprasEsteTurno`), evento
+`camino-construido` con `lugar` = la casilla. Instantáneo. No pide unidad en la casilla. Montaña, pantano, casillas
+con mejora o con río: sí se puede. `accionesValidas`: una por casilla válida, por índice (mundos por id alfabético),
+después de las `comprar-mejora` (orden de la unión `Accion`).
+
+### Movimiento con caminos y ríos (cambia "Moverse")
+La búsqueda de camino ahora cuenta en **medios puntos** (todo sigue en enteros; el estado no cambia de unidad):
+- Empieza con `2 × movimientosRestantes`.
+- Paso de la casilla A a la vecina B (B ya pasó los filtros de siempre). `c` = costo de entrar a B con el efecto
+  `movimiento-terreno` si aplica (igual que antes).
+  - **Por camino:** A y B son tierra y las dos `tieneCamino` → cuesta `c` medios (**la mitad**).
+  - **Si no:** cuesta `2 × (c + extra)` medios, con `extra = reglas.movimiento.extraRio` si `B.rio && !A.rio &&
+    !tieneCamino(B)` (**cruzar un río**: entrar a él desde fuera; seguirlo río abajo no cuesta extra), si no 0.
+    Un camino en la casilla del río anula el extra: es el **puente**.
+  - Siempre un paso más (P-15): si quedan medios > 0, `nuevo = max(0, medios − costo)`.
+- Se compara y desempata como antes (más medios restantes primero; empate, menor índice).
+- Al terminar el movimiento: `movimientosRestantes = floor(medios / 2)`. **El medio punto suelto se pierde** al
+  terminar cada `mover-unidad` (así no hace falta guardar medios en el estado ni hay pasos gratis).
+- Barcos: el agua no tiene camino ni río; su costo es `2 × c` medios, o sea igual que antes.
+- Ejemplo: guerrero (2) en pradera con camino, por camino: 4 medios → 4 casillas. Por camino a una montaña con
+  camino: 3 medios. Sin camino a pradera con río desde fuera: 2 × (1 + 1) = 4 medios = todo el turno.
+- Los caminos los usa **cualquier** unidad de tierra, de cualquier dueño (no se mira de quién es la casilla).
+
+### Puertos
+- `DefEdificio.puerto?: true` marca un puerto (en el MVP solo el edificio `puerto`).
+- **Comprar un puerto:** además de las reglas de edificios, la ciudad necesita una casilla de agua con
+  `ciudadDuena === ciudad`, si no "Para un puerto la ciudad necesita agua en su territorio." (se revisa después de
+  las reglas que ya existían).
+- **Comprar barcos** (`clase: 'naval'`, comunes o únicos): la ciudad debe `tienePuerto`, si no "Hace falta un puerto en
+  esta ciudad para comprar barcos." (antes de la regla del agua libre). Los barcos de `unidadesIniciales` (la canoa
+  de Avelí) no piden puerto.
+- **Dónde se desbloquea:** el puerto pasa a **Pesca** (rama de terreno de aldeas que aparece al ver costa, y es la
+  `tecnologiaOrigen` de Avelí): Avelí puede comprar puerto desde el turno 1 y barcos enseguida. Cascos y Velas
+  deja de dar el puerto y da, además del velero armado, `rendimiento-terreno` costa `{ oro: 1 }`.
+
+### Conexión con la capital (`ciudadesConectadas`)
+- **Capital** (`capitalDe`): `capitalOriginal` si hoy su dueño es X; si no, la ciudad de X con menor id numérico;
+  `null` si X no tiene ciudades (entonces nada está conectado).
+- **Búsqueda en anchura** (BFS, cola FIFO; ≈ `collections.deque` en Python), en el mundo de la capital:
+  1. cola = [centro de la capital]; se marca visitada.
+  2. Se saca la primera. Si es el centro de una ciudad de X, esa ciudad queda **alcanzada**. Si además
+     `tienePuerto` y aún no se hizo el **salto por mar**, se hace: se encolan los centros de **todas** las ciudades
+     de X con puerto (por id numérico) que no estén visitadas. (No se exige que compartan masa de agua.)
+  3. Se encolan las vecinas (orden de `vecinos`, dentro del mapa) no visitadas con `dueno === X` y `tieneCamino`.
+  4. Repetir hasta vaciar la cola.
+- Resultado: alcanzadas sin la capital, por id numérico. Un camino en casilla que ya no es de X no une nada.
+- **Cuándo:** después de **cada acción aceptada** (y no en `crearPartida`, donde no hay ciudades), para cada
+  jugador no eliminado en `ordenJugadores`, **antes** de recalcular la niebla. Para cada ciudad suya por id: si
+  `conectada` cambia, se guarda y se emite `ciudad-conectada` o `ciudad-desconectada` (`jugador` = dueño, `lugar` =
+  centro). Al cambiar de dueño (captura o toma) se pone `conectada = false` **sin** evento, antes de recalcular.
+- **Orden de eventos de una acción:** los de la acción → conexión → (niebla) → aparición → inspiración.
+- **Rendimiento:** `rendimientoCiudad.total.oro` suma `reglas.caminos.oroPorCiudadConectada` si `ciudad.conectada`,
+  junto con los `rendimiento-ciudad` (**antes** de los porcentajes). En el cierre del turno se usa el valor guardado
+  (el de la acción anterior): la tarjeta muestra lo que se cobrará.
+
+### Asentamientos libres: se toman entrando (pedido de Samir, 21 dic)
+- **Moverse:** una unidad de **tierra** de cualquier clase (también colono y explorador) puede terminar su
+  movimiento en la casilla de un asentamiento libre. Esa casilla se alcanza solo como **destino**: la búsqueda no
+  sigue desde ella (no se pasa por encima). Los barcos no la alcanzan (es tierra).
+- **Al llegar** (`mover-unidad` con destino ahí): (1) la unidad queda en el destino con `movimientosRestantes = 0`
+  (`haActuado` no cambia); (2) `unidad-movida`; (3) vestigios del camino; (4) **toma**: ciudad nueva de X como hacía
+  `sumar-asentamiento`: id `c{contadores.ciudad}`, `nombre` y `poblacion` del asentamiento, `fundador null`, `vida =
+  vidaMaxCiudad` (completa), radio 1 y territorio con la regla de fundar, `conectada false`; `casilla.asentamiento =
+  null`; si `capitalOriginal === null`, es su capital (regla de `capitalOriginal`: "asentamiento tomado" reemplaza a
+  "sumado" y "vencido"); evento `asentamiento-sumado` (hito). La unidad queda dentro de la ciudad nueva.
+- **Ya no se combate** contra asentamientos: `atacar`/`preverCombate` sobre su casilla → `{ ok: false }` / `{ posible:
+  false }` con "Los asentamientos libres se toman entrando con una unidad."; `accionesValidas` no los lista. Solo se
+  pelea contra unidades y ciudades de otro jugador.
+- Se quitan: la acción `sumar-asentamiento`, `reglas.costoSumarAsentamiento`, `distanciaSumarAsentamiento`,
+  `vidaAsentamiento`, `curacion.asentamiento`, `combate.fuerzaAsentamiento` y el paso 5(a) del cierre (curar
+  asentamientos). `fundar-ciudad` sigue pidiendo `distanciaMinimaCiudades` a los asentamientos.
+
+### Lo que NO cambia
+`infoTecnologia`, `investigar`, `sugerirInvestigacion` (Caminos de Piedra no desbloquea unidades nuevas: el consejero
+la puntúa igual), `preverCombate` entre unidades y contra ciudades, `costoCompra`, `puntos`, `RegistroTurno` y la
+niebla. `accionesValidas` cambia solo en: `construir-camino` nueva, destinos de `mover-unidad` que incluyen
+asentamientos, sin `atacar` a asentamientos, sin `sumar-asentamiento`, y sin `comprar-unidad` naval en ciudades sin puerto.
+
+### Render y UI
+- Pueden importar `src/engine/caminos.ts`. Caminos y puentes solo se dibujan con **niebla 2** (cambian en la
+  partida: no son "lo recordado").
+- **Caminos que se unen:** por cada casilla con `tieneCamino` y tierra, un tramo desde su centro hasta el borde con
+  cada vecina que también `tieneCamino` y es tierra; sin vecinas, una placita corta. **Puente** donde `camino && rio`.
+- **Tarjeta de casilla:** "Camino" o "Puente" si lo hay; botón "Construir camino ({costoOro} de oro)" si está en
+  `accionesValidas`; en casilla propia de tierra sin camino que no lo está, el `motivo` de `aplicarAccion`.
+- **Tarjeta de ciudad:** "Unida a la capital: +{oroPorCiudadConectada} de oro" o "Sin camino a la capital"; "Puerto".
+- **Avisos:** `ciudad-conectada` ("Marenta ya está unida a la capital: +1 de oro"), `ciudad-desconectada`,
+  `asentamiento-sumado`. **Asentamiento:** la tarjeta dice "Entra con cualquier unidad para sumarlo" (sin botones).
+
+### Mínimo de datos desde la etapa 4c
+| Archivo | Qué |
+| --- | --- |
+| `reglas.json` | `caminos: { tecnologia: "caminos-de-piedra", costoOro: 5, oroPorCiudadConectada: 1 }`, `movimiento: { extraRio: 1 }`; sin `costoSumarAsentamiento`, `distanciaSumarAsentamiento`, `vidaAsentamiento`, `curacion.asentamiento`, `combate.fuerzaAsentamiento` |
+| `edificios.json` | `puerto`: `puerto: true`, `requiereTecnologia: "pesca"`, `costoOro` 35, `rendimiento { comida: 1, oro: 1 }` |
+| `tecnologias-terreno.json` | `pesca.desbloquea.edificios = ["puerto"]` |
+| `tecnologias-tronco.json` | `cascos-y-velas` sin puerto, con efecto `rendimiento-terreno` costa `{ oro: 1 }`; descripciones de Caminos de Piedra y Cascos y Velas al día |
+| `pueblos/aveli.json` | descripciones que nombraban "barca desde el turno 1" mencionan el puerto |
+
 ## Viniendo de Python
 
 | TypeScript | Python más parecido |
@@ -751,7 +881,7 @@ manda una acción.
 4. Proyecto Horizonte como **acción propia**, no como edificio.
 5. **Pueblos repetibles** (color y nombre en `Jugador`), para tener 4 rivales en mediano. *Confirmada por Samir (21 dic).*
 6. Estabilidad **fuera** del contrato del MVP. *Confirmada por Samir (21 dic).*
-7. Asentamientos libres se suman por `cultura` u `oro`, o se conquistan atacando.
+7. ~~Asentamientos libres se suman por `cultura` u `oro`, o se conquistan atacando.~~ *Cambiada por Samir (21 dic, formato 5): se toman con solo entrar con una unidad de tierra; solo se pelea contra ciudades de otro jugador.*
 8. Río como **sí/no por casilla**, no por bordes entre casillas.
 9. Personalidad única `equilibrada`; dificultades `facil` / `dificil`.
 10. Límite de compras por ciudad y turno (`comprasEsteTurno`), para que el oro no compre un ejército entero en un turno.
@@ -778,3 +908,4 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-21 | 4 | `Jugador.inspiraciones`; evento `inspiracion`; `CondicionAparicion` con listas (`terrenos`, `recursos`); `Efecto`: + `movimiento-terreno`, `defensa-terreno`, `movimiento-extra`, `curacion-extra`, `puntos`, − `unidad-naval-inicial`; `DefPueblo`: + `tecnologiaOrigen?`, `coloresAlternos?`, `nombresAlternos?`, `soloPruebas?`, `aspecto.emblema?`; `ArchivoPueblo`; `ApiInvestigacion` + `InfoTecnologia` + `EstadoTecnologia` (`investigacion.ts`); sección "Investigación y pueblos" (forma del árbol, qué es investigable y sus rechazos, aparición, inspiración con costo en enteros, requisito de recurso, barcos, efectos nuevos, pueblos repetidos, consejero con fórmula fija, cumbre, uso en UI, mínimo de datos). Reglas de juego P4-1…P4-8 provisionales | Etapa 4: árbol completo y pueblos sin que motor ni datos adivinen (cambios técnicos aprobados de antemano por el integrador; lo de diseño espera a Samir) | motor, datos-pueblos, interfaz-arte, pruebas-balance; ia-rivales (consejero) en la etapa 5 |
 | 2026-12-21 | 4 (sin cambio) | Aclaraciones: `terrenosOrigen` puede tener agua y cuenta cualquier casilla de esos terrenos (generación, paso 6); consejero: frases 4 y 5 con el `n` del recurso/terreno nombrado (los puntos siguen con el total), empates de las frases 6 y 7; decisiones mínimas de motor: `tecnologiaOrigen` conocida tras la inicial y aparecida sin evento (si no es de terreno, solo conocida), barcos iniciales en la primera agua libre de `hexesEnRadio`, nombres "X II"/color variado del motor, `movimiento-extra` de una tecnología completada en el cierre cuenta en su paso 4. Comentario de `DefPueblo.terrenosOrigen` en `types.ts` | El contrato callaba esos casos (entrada de motor, etapa 4, paso 1); sin agua Avelí con `["costa"]` no generaba mapa (OK del integrador) | motor (frase 4/5 del consejero: hoy pone el total), pruebas-balance (prueba "terrenosOrigen de tierra" y consejero), datos-pueblos (nada) |
 | 2026-12-21 | 4 (sin cambio) | Sección "Parámetros de la dirección": lista de parámetros de la UI, solo `?demo=ciudad` manda una acción (legal, por `enviar`); `?vitrina` arma una copia de muestra que solo se dibuja (única excepción a "solo el motor crea estados", nunca se juega ni se guarda) | Cierre de las etapas 4 y 4b: dejar escrito lo que agregó el arte (pedido del integrador) | interfaz-arte, pruebas-balance (nada nuevo que probar) |
+| 2026-12-21 | 5 | `Casilla.camino`, `Ciudad.conectada`; acción `construir-camino`; eventos `camino-construido`, `ciudad-conectada`, `ciudad-desconectada`; `DefEdificio.puerto?`; `ReglasGenerales.caminos` y `.movimiento.extraRio`; `ApiCaminos` (`caminos.ts`); movimiento en medios puntos (camino = mitad, río = +1 salvo puente); conexión con la capital por BFS + salto entre puertos (+1 de oro); barcos solo en ciudades con puerto y puerto con Pesca. Asentamientos libres se toman entrando: se quitan `AsentamientoLibre.vida`, `sumar-asentamiento`, `ViaSumarAsentamiento`, el combate contra asentamientos y sus reglas (`costoSumarAsentamiento`, `distanciaSumarAsentamiento`, `vidaAsentamiento`, `curacion.asentamiento`, `combate.fuerzaAsentamiento`) | Pedidos de Samir del 21 dic (caminos comprados con oro, puertos, "cualquiera se para y lo domina"); detalles con libertad dada al integrador | motor (mover, caminos.ts, conexión, compras, combate, cierre, generador, `VERSION_FORMATO`), datos-pueblos, interfaz-arte, pruebas-balance; ia-rivales en la etapa 5 |

@@ -1,6 +1,6 @@
 # Plan de la versión web de Albor (MVP)
 
-Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-21 (cierre de etapas 4 y 4b).
+Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-21 (etapa 4c agregada: caminos, puertos, asentamientos y árbol de figuras).
 
 **Ritmo:** ~7 h por semana (1 a 1,5 h al día, 5 días). **Libres:** 24, 25 y 31 dic, 1 ene.
 **Hito:** versión web jugable el **11 abr 2027**. Si el semestre empieza antes, se estiran las
@@ -20,6 +20,7 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 | [x] | 3. Turnos y ciudades | 25 ene – 14 feb 2027 | Unidades, combate previsto, ciudades, compras, terminar turno |
 | [x] | 4. Investigación y pueblos | 15 feb – 7 mar 2027 | Árbol completo en datos, aparición, inspiración, consejero |
 | [x] | 4b. Arte | (adelantada, 21 dic) | Luz, terreno vivo, recursos, fauna, ciudades, unidades y barcos con modelos; 60 fps en mediano |
+| [ ] | 4c. Caminos, puertos y árbol de figuras | (adelantada, 22 dic – 4 ene) | Caminos con oro, puertos, asentamientos tomados al entrar, árbol radial y compra con figuras |
 | [ ] | 5. Rivales y victorias | 8–28 mar 2027 | IA, guerra y paz, 3 victorias, simulador CSV |
 | [ ] | 6. Pulir y crónica | 29 mar – 11 abr 2027 | Crónica con gráficas, guardado, partida completa en el iPad |
 
@@ -141,6 +142,56 @@ merge a `main` solo con el OK de Samir.
 Mediano revelado: 54 llamadas, ~86 mil triángulos. Parámetros de revisión (`?revelar`, `?vista`, `?olas`,
 `?sombras`, `?vitrina`, `?demo=ciudad`): ver `docs/contratos.md`, "Parámetros de la dirección".
 
+## Etapa 4c — Caminos, puertos y árbol de figuras (adelantada, 22 dic – 4 ene) [ ]
+
+Pedida por Samir el 21 dic. Contrato **formato 5**: sección "Caminos, puertos y asentamientos" de
+`docs/contratos.md` y `ApiCaminos` en `types.ts`. Hasta que M, D, UI y P terminen, `npx tsc --noEmit` falla
+(~100 errores esperados: campos nuevos y lo quitado de asentamientos). La IA no cambia (etapa 5).
+
+| Orden | Quién | Qué |
+| --- | --- | --- |
+| 1 | D ‖ M | **D:** `reglas.json` (+ `caminos` {tecnologia, costoOro 5, oroPorCiudadConectada 1}, + `movimiento.extraRio` 1; − `costoSumarAsentamiento`, `distanciaSumarAsentamiento`, `vidaAsentamiento`, `curacion.asentamiento`, `combate.fuerzaAsentamiento`); `puerto` (`puerto: true`, Pesca, 35 de oro, +1 comida +1 oro); `pesca` desbloquea el puerto; `cascos-y-velas` sin puerto y con costa +1 oro; descripciones (Caminos de Piedra, Cascos y Velas, Avelí); `index.ts` compila con las reglas nuevas. **M (en este orden):** (a) `VERSION_FORMATO = 5`, `camino: false` en el generador, sin `vida` en asentamientos, `conectada: false` al crear ciudades; (b) `caminos.ts` (`ApiCaminos` exacta); (c) búsqueda en medios puntos (camino = mitad, río +1, puente) en `mover.ts`; (d) tomar asentamiento al entrar (destino, no de paso; movimiento a 0) y quitar `sumar-asentamiento`, el combate contra asentamientos y su curación; (e) `construir-camino` con sus 7 rechazos; (f) puerto: agua para comprarlo, barcos solo con puerto; (g) `conectada` tras cada acción con sus eventos, y +oro en `rendimientoCiudad`; (h) `accionesValidas` |
+| 2 | UI (tras M-b) | Caminos que se unen entre casillas vecinas y puentes (InstancedMesh, solo niebla 2); tarjeta de casilla con "Construir camino" y motivo; tarjeta de ciudad con conexión y puerto; avisos de conexión y de asentamiento tomado; tarjeta de asentamiento sin botones ("Entra con cualquier unidad"); quitar lo de `sumar-asentamiento` (`contenidos.ts`, `juego.ts`, `demoMitad.ts`) y arreglar la vitrina (`camino`, `conectada`) |
+| 2 | UI ‖ M | **Árbol radial con íconos:** El Fogón Común en el centro; un **anillo por era** (aldeas, caminos, velas, engranajes hacia afuera); cada tecnología es una **figura redonda con ícono** hecho con código (forma por capa: tronco, propia con el emblema y color del pueblo, terreno con el color del bioma); **ramas** = líneas de cada requisito a su tecnología (esto cambia la decisión "sin líneas" de la etapa 4, pedido de Samir); el tronco reparte sectores por su primer requisito después del Fogón y las propias/terreno caen junto a su requisito. Arrastrar = mover, pellizcar = zoom, tocar = ficha con costo, motivo e "Investigar"; consejero y "Quedan N ramas" se quedan. Disposición determinista (mismo árbol → mismas posiciones). **Comprar como cuadrícula de figuras:** en la tarjeta de ciudad, unidades y edificios como fichas grandes con figura (silueta por clase o edificio), nombre corto y precio; las no comprables en gris y al tocarlas su motivo; tocar una comprable abre su detalle con "Comprar". Estilo propio de Albor (paleta, formas y emblemas de nuestros pueblos), sin copiar el aspecto de otro juego |
+| 3 | P (tras 1) | `datos.test.ts` (esquema de `reglas`, `puerto?`, puerto con Pesca, `desbloquea` ⇔ `requiere`); `mapa.test.ts` (formato 5, `camino` false, asentamientos sin `vida`); nuevas: `construir-camino` (cada rechazo, oro, sin compra, en montaña y río), medios puntos (mitad por camino, medio punto perdido, puente, río +1, barcos igual), tomar asentamiento (cualquier clase de tierra, no de paso, barco no, capital, territorio, vida completa, evento), atacar asentamiento rechazado, conexión (BFS, salto por puerto, capital perdida → menor id, eventos solo al cambiar, captura sin evento, +1 oro en la tarjeta = lo cobrado), barcos sin puerto rechazados (canoa inicial sí), `caminos.ts` en imports permitidos de `src/ui` y `src/render`; `accionesValidas` ⇔ `aplicarAccion` con las acciones nuevas. Ajustar `tests/utiles/azar.ts`: quitar `sumar-asentamiento` de `PESOS` y dar a `construir-camino` un peso bajo (p. ej. 0,05 por casilla, para que no gaste todo el oro en caminos). Repetir la simulación de cumbre (15 partidas) y anotar en `docs/balance/` |
+| 4 | D (si P falla) | Si alguna simulación no llega o la media queda bajo 40 turnos (tomar asentamientos gratis acelera), ajustar costos de tecnologías del camino a la cumbre o `poblacionAsentamiento` |
+| 5 | A | Revisión de contratos y cierre |
+
+**Ritmo de la cumbre (lo que puede cambiar):** tomar asentamientos sin pagar 60 de cultura / 100 de oro da
+ciudades antes → más ciencia → cumbre algo antes (hoy 47–50 de media). El río +1 frena un poco el movimiento;
+el puerto más barato y temprano casi no pesa (da +1 oro +1 comida). Los caminos cuestan oro que no va a
+edificios: por eso el peso bajo en la simulación. Meta: 15/15 en 60 turnos y media en 40–60.
+
+**Cierra con:** `npx tsc --noEmit`, `npm test` y `npm run build` en verde; simulación de cumbre 15/15; en el iPad,
+árbol radial y cuadrícula de compra a 60 fps y manejables con los dedos.
+**Probar en el iPad:** `npm run dev -- --host` → investigar Caminos de Piedra → tocar una casilla propia →
+"Construir camino"; unir dos ciudades y ver el aviso y el +1 de oro; mover un guerrero por el camino (llega el
+doble de lejos) y cruzar un río con y sin puente; entrar con un explorador a un asentamiento libre; con Avelí,
+comprar un puerto y luego una barca; tocar la ciencia → árbol radial (arrastrar, pellizcar, tocar).
+
+**Estado (22 dic):** hechos D, M (más el inicio de Avelí con agua en radio 1), árbol radial y optimización de
+fps (trozos del mapa, contador arrastre/reposo). En curso: UI de caminos/compras y P. Falta: A cierre, subir
+a Render (Samir dio permiso para subir) y que Samir lo pruebe en el iPad.
+
+## Etapa 4d — Mapa vivo: mejoras, caminos por niveles y modelos nuevos [ ]
+
+Pedidos de Samir del 21–22 dic, **para hacer justo después de cerrar la 4c** (tocan `mapa3d.ts`, motor y
+contrato que la 4c está usando). No olvidar:
+
+| Orden | Quién | Qué |
+| --- | --- | --- |
+| 1 | A | Contrato: **caminos por niveles** (ver Decisiones): elegir la tecnología de Velas (piedra) y la de Engranajes (tren); nivel derivado de las tecnologías del dueño de la casilla (sin acción nueva ni campo nuevo si se puede); costos en medios puntos (tierra = mitad, piedra = un tercio, tren = hasta 8 casillas por turno entre casillas con vía) sin floats. Anotar también: regla del inicio con agua (paso 6 del generador, ya hecha por M), el hueco de varios mundos en la conexión, y los parámetros `?fps=1\|max`, `?demo=mitad`, `?vista=lejos` |
+| 2 | M ‖ D | M: movimiento por nivel de camino. D: descripciones de las tecnologías que suben el nivel |
+| 2 | UI | **Mejoras que transforman la casilla** (hoy solo una cerca o nada, a Samir le parece feo): granja = surcos con trigo y granero; pastizal = corral con animales y bebedero; plantación = filas de arbustos o frutales; barcas de pesca = muelle con barca, redes y boyas; aserradero = tocones, troncos apilados, cabaña con sierra y bosque más ralo; cantera = pared de roca tallada con bloques; mina = entrada con vigas, rieles y vagoneta. La flora de la casilla se reemplaza por la mejora. **Caminos por nivel:** tierra → adoquines → rieles con durmientes. **Modelos nuevos** de Samir (CC0, en `descargas/`): KayKit Forest Nature (árboles, arbustos, rocas, flores) y Resource Bits (pepitas y lingotes de hierro/oro/cobre, tela, troncos, piedra) para la flora y los 14 recursos; agregar a `scripts/arte/` y a `public/assets/LICENCIAS.md`. Todo sin pasar de ~60 mil triángulos en vista típica |
+| 3 | P | Pruebas del movimiento por nivel; simulación de cumbre; medir triángulos con mejoras en muchas casillas |
+| 4 | A | Revisión y cierre; subir a Render |
+
+**Otros pendientes sueltos (no olvidar):**
+- P (4c): revisar `eraDeJugador` — en una partida de Kauri a mitad salía "Engranajes" con pocas tecnologías.
+- I: los agentes deben correr pruebas con `npm test` (nunca `npx vitest`) y no usar `python -` con stdin
+  (se cuelga; el 21 dic quedó uno colgado 2 horas). Recordárselo en cada encargo.
+- Commit de cierre de las etapas 4 y 4b (`25739cd`) aún sin subir: va junto con la 4c.
+
 ## Etapa 5 — Rivales y victorias (8–28 mar 2027) [ ]
 
 | Orden | Quién | Qué |
@@ -158,10 +209,12 @@ Mediano revelado: 54 llamadas, ~86 mil triángulos. Parámetros de revisión (`?
   `calls < 150`, estimado ~120 mil triángulos). UI corrige si se pasa.
 - UI ‖ I: el JS principal pesa **805 KB**, sobre el aviso de 800 KB (`chunkSizeWarningLimit`): partir en
   trozos (p. ej. vitrina y elegir pueblo con import dinámico) en vez de subir el límite.
-- I: en `vite.config.ts`, `optimizeDeps.include` nombra `three/examples/jsm/...` y el código importa
-  `three/addons/...`; confirmar en dev que ya no sale el 504 en la primera carga.
-- A (propuesta de datos-pueblos, espera OK): que una unidad única pueda pedir la `tecnologiaOrigen` de su
-  pueblo (la canoa volvería a reemplazar a la barca con Pesca).
+- I: `optimizeDeps.include` ya usa `three/addons/...` (corregido el 21 dic); confirmar en dev que no sale
+  el 504 en la primera carga.
+- Propuesta de datos-pueblos (unidad única que pida la `tecnologiaOrigen`): **rechazada** por el integrador
+  en la etapa 4 (la canoa ya no reemplaza a la barca). Con la 4c los barcos piden puerto, que Avelí compra
+  desde el turno 1.
+- Etapa 5 con todas las propuestas P5-1…P5-13 aceptadas (ver Decisiones y `docs/propuesta-etapa5.md`).
 
 **Cierra con:** 500 partidas sin errores, todas terminan; ningún pueblo fuera de ~1/3 ± 10 puntos.
 **Probar:** partida pequeña completa contra 2 rivales en Safari; en PowerShell `npm run sim -- --partidas 20 --mapa pequeno`.
@@ -204,8 +257,14 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | Pueblos repetidos | `coloresAlternos` y `nombresAlternos` en cada pueblo ("Tarqa del Norte"); si faltan, el motor varía el color y usa "Tarqa II" |
 | Niebla | **Azul pizarra oscuro** (`?niebla=1`, por defecto), elegida por Samir el 21 dic; las variantes 2 y 3 quedan solo para comparar. Bandera simple por ahora: se rediseña en la etapa 4 con los pueblos |
 | Etapa 4 (P4-1…P4-8) | Samir aceptó todas las propuestas (21 dic): inspiración por tener el recurso en territorio, permanente; recurso estratégico solo en unidades y ramas de terreno; cumbre = efecto fuerte + 50 puntos; barcos solo por agua, Avelí con canoa; eras sin bloqueo; ramas ocultas no se muestran ("Quedan N"); elegir pueblo con 3 tarjetas; doctrinas después del MVP |
+| Etapa 5 (P5-1…P5-13) | Samir aceptó todas las propuestas de `docs/propuesta-etapa5.md` (21 dic): rivales elegibles (1–2 pequeño, 2–4 mediano); dificultad sin bonos; 3 personalidades; paz/guerra/tregua 5 turnos con aviso previo; victorias Dominio, Ciencia y Puntuación; panel de progreso; turno IA < 0,5 s por rival; balance con IC de Wilson 95 % en 500 partidas por tamaño |
+| Caminos por niveles (pedido de Samir, 21 dic) | Se aplica al cerrar la 4c: los caminos suben de nivel solos al investigar (tierra con Caminos de Piedra → piedra con una tecnología de Velas → tren con una de Engranajes; arquitecto elige cuáles). Tierra: mitad de costo (como hoy); piedra: un tercio; tren: entre casillas con vía hasta 8 casillas por turno. Sin acción nueva de mejorar; el oro por conexión no cambia |
 | Tocar una unidad propia | **Un toque solo la selecciona** y marca sus movimientos; el **segundo toque** abre la tarjeta (pedido de Samir, 21 dic: la tarjeta tapaba casillas vecinas) |
 | Fauna de Quaternius | Modelos bajo **QAL v1.0** aceptados por Samir (21 dic), además de los CC0 (KayKit, Quaternius) |
+| Caminos (etapa 4c) | Samir (21 dic): se **compran con oro** con Caminos de Piedra, en casilla de tierra propia, **5 de oro** fijo, instantáneo, sin gastar compra; la ciudad cuenta como camino. Dan: moverse por camino cuesta **la mitad** (medios puntos, el medio suelto se pierde al terminar el movimiento), **+1 de oro** a cada ciudad unida a la capital (BFS por casillas propias con camino + salto entre puertos, sin exigir la misma agua) y **puente** (anula el +1 de cruzar río, regla nueva para que el puente valga) |
+| Puertos (etapa 4c) | Samir (21 dic): sin puerto no se compran barcos (la canoa inicial de Avelí sigue). El puerto pasa a **Pesca** (35 de oro, +1 comida +1 oro, pide agua en el territorio) para que Avelí lo tenga desde el turno 1 sin edificio nuevo; Cascos y Velas da velero armado y costa +1 oro. Dos ciudades con puerto quedan unidas |
+| Asentamientos libres (etapa 4c) | Samir (21 dic): **cualquier unidad de tierra que entra lo toma** (queda sin movimiento); ya no se atacan ni se suman por cultura u oro (se quita `sumar-asentamiento`, cambia P-11); solo se pelea contra ciudades de otro jugador. Cuenta como capital si no había |
+| Árbol e íconos (etapa 4c) | Samir (21 dic): árbol **radial con figuras**, ramas desde El Fogón Común en el centro, una era por anillo (reemplaza "sin líneas" de la etapa 4); compra de unidades y edificios como **cuadrícula de figuras**; estilo propio de Albor |
 | Inspiración de estilo | `CLAUDE.md` permite inspirarse en **principios de estilo** (diorama low-poly, claridad tipo ajedrez, jerarquía de color); sigue prohibido copiar nombres, pueblos, unidades, íconos, modelos o el aspecto concreto de otro juego |
 
 ## Riesgos abiertos

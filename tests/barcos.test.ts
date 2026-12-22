@@ -1,5 +1,5 @@
 // Barcos, unidades de clase 'naval' (docs/contratos.md → "Barcos", P4-4): se mueven solo por agua, se
-// compran en ciudades con agua libre en su territorio, pelean cuerpo a cuerpo solo contra barcos y,
+// compran en ciudades con puerto (formato 5) y agua libre en su territorio, pelean cuerpo a cuerpo solo contra barcos y,
 // si tienen fuerzaDistancia y alcance, disparan a tierra o agua sin capturar nunca.
 // Casos armados en un tablero limpio (todo pradera) con un mar pintado a mano al este.
 import { describe, expect, it } from 'vitest';
@@ -74,11 +74,11 @@ describe('mover barcos: solo por agua', () => {
   });
 });
 
-describe('comprar barcos: agua libre en el territorio', () => {
+describe('comprar barcos: puerto (formato 5) y agua libre en el territorio', () => {
   it('va a la primera casilla de hexesEnRadio(centro, radio) que es agua del territorio y sin unidad; llega sin movimiento', () => {
     const { e } = mar();
     const C = hexCF(e, 8, 7); // fila impar: tiene 3 vecinas de agua
-    ponerCiudad(e, 'c1', 'j0', C);
+    ponerCiudad(e, 'c1', 'j0', C, { edificios: ['puerto'] });
     e.jugadores['j0']!.oro = 500;
     const aguas = hexesEnRadio(C, 1).filter((h) => esAgua(e, h) && casilla(e, h).ciudadDuena === 'c1');
     expect(aguas.length).toBeGreaterThanOrEqual(2);
@@ -95,13 +95,14 @@ describe('comprar barcos: agua libre en el territorio', () => {
     const MOTIVO = 'La ciudad no tiene agua libre en su territorio.';
     const { e } = mar();
     e.jugadores['j0']!.oro = 500;
-    ponerCiudad(e, 'c1', 'j0', hexCF(e, 4, 8)); // tierra adentro
+    // Tierra adentro con un puerto puesto a mano (no se podría comprar ahí): la regla del agua libre.
+    ponerCiudad(e, 'c1', 'j0', hexCF(e, 4, 8), { edificios: ['puerto'] });
     expect(rechazo(e, { tipo: 'comprar-unidad', jugador: 'j0', ciudad: 'c1', tipoUnidad: 'barca' })).toBe(MOTIVO);
     expect(motor.accionesValidas(e, 'j0').some((a) => a.tipo === 'comprar-unidad' && a.tipoUnidad === 'barca')).toBe(false);
     // Ciudad costera con toda su agua ocupada.
     const { e: e2, C } = mar();
     e2.jugadores['j0']!.oro = 500;
-    ponerCiudad(e2, 'c1', 'j0', C);
+    ponerCiudad(e2, 'c1', 'j0', C, { edificios: ['puerto'] });
     hexesEnRadio(C, 1).filter((h) => esAgua(e2, h)).forEach((h, k) => ponerUnidad(e2, `u${20 + k}`, 'barca', 'j0', h));
     expect(rechazo(e2, { tipo: 'comprar-unidad', jugador: 'j0', ciudad: 'c1', tipoUnidad: 'barca' })).toBe(MOTIVO);
     // Una unidad de tierra se sigue comprando en esa misma ciudad.

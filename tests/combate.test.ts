@@ -102,18 +102,17 @@ describe('fórmula y previsto = ocurrido en casos armados', () => {
     expect(motor.preverCombate(lejos, 'u1', hexCF(lejos, 7, 8)).posible).toBe(false);
   });
 
-  it('a distancia contra un asentamiento no captura (P-8): queda en 1; con vida 1 ya no se puede', () => {
-    const { e, A } = base();
-    const C = vecinos(vecinos(A)[0]!)[0]!;
-    casilla(e, C).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2, vida: 5 };
-    ponerUnidad(e, 'u1', 'arquero', 'j0', A);
-    const { prev, estado } = atacar(e, 'u1', C);
-    expect(prev).toMatchObject({ objetivo: { clase: 'asentamiento', asentamiento: 'a1' }, danoHecho: 4, vidaFinalDefensor: 1, muereDefensor: false });
-    expect(casilla(estado, C).asentamiento?.vida).toBe(1);
-    // Con vida 1, otro arquero ya no puede.
-    const e2 = structuredClone(estado);
-    ponerUnidad(e2, 'u3', 'arquero', 'j0', vecinos(C)[0]!);
-    expect(motor.preverCombate(e2, 'u3', C)).toMatchObject({ posible: false });
+  it('formato 5: un asentamiento libre ya no se ataca, ni a distancia ni cuerpo a cuerpo (se toma entrando)', () => {
+    const motivo = 'Los asentamientos libres se toman entrando con una unidad.';
+    const { e, A, B } = base();
+    casilla(e, B).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2 };
+    ponerUnidad(e, 'u1', 'guerrero', 'j0', A);
+    ponerUnidad(e, 'u2', 'arquero', 'j0', vecinos(A)[3]!); // al oeste de A: B a distancia 2
+    for (const [u, obj] of [['u1', B], ['u2', B]] as const) {
+      expect(motor.preverCombate(e, u, obj)).toEqual({ posible: false, motivo });
+      expect(motor.aplicarAccion(e, { tipo: 'atacar', jugador: 'j0', unidad: u, objetivo: obj })).toEqual({ ok: false, motivo });
+    }
+    expect(motor.accionesValidas(e, 'j0').filter((a) => a.tipo === 'atacar')).toEqual([]);
   });
 
   it('a distancia contra una ciudad tampoco captura', () => {
@@ -126,22 +125,6 @@ describe('fórmula y previsto = ocurrido en casos armados', () => {
     expect(estado.ciudades['c1']!.dueno).toBe('j1');
   });
 
-  it('cuerpo a cuerpo contra un asentamiento en 0 (P-9): pasa a ser ciudad del atacante, que avanza', () => {
-    const { e, A, B } = base();
-    casilla(e, B).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2, vida: 5 };
-    ponerUnidad(e, 'u1', 'guerrero', 'j0', A);
-    const { prev, estado, eventos } = atacar(e, 'u1', B);
-    expect(prev).toMatchObject({ muereDefensor: true, atacanteAvanza: true, objetivo: { clase: 'asentamiento' } });
-    const ciudad = Object.values(estado.ciudades).find((c) => c.posicion.q === B.q && c.posicion.r === B.r)!;
-    expect(ciudad).toMatchObject({ dueno: 'j0', fundador: null, nombre: 'Ormel', poblacion: 2, vida: redondear(reglas.vidaCiudadBase * cb.fraccionVidaTrasCaptura) });
-    // Primera ciudad de j0 → es su capital original.
-    expect(ciudad.esCapitalOriginal).toBe(true);
-    expect(estado.jugadores['j0']!.capitalOriginal).toBe(ciudad.id);
-    expect(casilla(estado, B)).toMatchObject({ asentamiento: null, dueno: 'j0', ciudadDuena: ciudad.id });
-    expect(estado.unidades['u1']!.posicion).toEqual(B);
-    expect(eventosDe(eventos, 'asentamiento-sumado')).toHaveLength(1);
-    expect(estado.cronica.hitos.some((h) => h.tipo === 'asentamiento-sumado')).toBe(true);
-  });
 
   it('cuerpo a cuerpo contra una ciudad en 0: cambia de dueño con sus casillas, vida a la mitad, avanza', () => {
     const { e, A, B } = base();
@@ -253,13 +236,14 @@ describe('quién puede atacar y a qué (rechazos)', () => {
     expect(motor.preverCombate(e, 'u1', { q: -50, r: 0 }).posible).toBe(false);
   });
 
-  it('un asentamiento libre se puede atacar siempre, aun sin guerra con nadie (1 jugador)', () => {
+  it('un asentamiento libre no se ataca aunque no haya guerra con nadie (1 jugador): se toma entrando', () => {
     const e = tableroLimpio({ jugadores: 1 });
     const A = hexCF(e, 7, 8);
     const B = vecinos(A)[0]!;
-    casilla(e, B).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2, vida: 100 };
+    casilla(e, B).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2 };
     ponerUnidad(e, 'u1', 'guerrero', 'j0', A);
-    expect(atacar(e, 'u1', B).prev.objetivo).toEqual({ clase: 'asentamiento', asentamiento: 'a1' });
+    expect(motor.preverCombate(e, 'u1', B).posible).toBe(false);
+    expect(motor.accionesValidas(e, 'j0')).toContainEqual({ tipo: 'mover-unidad', jugador: 'j0', unidad: 'u1', destino: B });
   });
 
   it('preverCombate con una unidad que no es del jugador activo → posible: false', () => {
@@ -286,7 +270,7 @@ describe('quién puede atacar y a qué (rechazos)', () => {
 });
 
 // capitalOriginal (decisión del integrador al cerrar la etapa 3, en contratos.md desde la etapa 4):
-// cuenta la ciudad fundada, sumada o de un asentamiento vencido; una ciudad capturada a otro jugador NUNCA.
+// cuenta la ciudad fundada o la de un asentamiento tomado (formato 5); una ciudad capturada a otro jugador NUNCA.
 describe('capitalOriginal: qué ciudad cuenta como la capital con que empezó', () => {
   it('capturar la ciudad de otro jugador no la vuelve capital del que captura (aunque no tenga ninguna)', () => {
     const { e, A, B } = base();
@@ -309,13 +293,14 @@ describe('capitalOriginal: qué ciudad cuenta como la capital con que empezó', 
     expect(f.jugadores['j0']!.capitalOriginal).toBe(nueva.id);
   });
 
-  it('un asentamiento vencido cuando ya hay capital: ciudad nueva, pero no es capital', () => {
+  it('un asentamiento tomado cuando ya hay capital: ciudad nueva, pero no es capital', () => {
     const { e, A, B } = base();
     ponerCiudad(e, 'c1', 'j0', hexCF(e, 2, 12), { esCapitalOriginal: true });
     e.jugadores['j0']!.capitalOriginal = 'c1';
-    casilla(e, B).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2, vida: 5 };
+    casilla(e, B).asentamiento = { id: 'a1', nombre: 'Ormel', poblacion: 2 };
     ponerUnidad(e, 'u1', 'guerrero', 'j0', A);
-    const { estado } = atacar(e, 'u1', B);
+    ponerUnidad(e, 'u9', 'guerrero', 'j1', hexCF(e, 12, 3)); // para que j1 no quede eliminado
+    const { estado } = aplicar(e, { tipo: 'mover-unidad', jugador: 'j0', unidad: 'u1', destino: B });
     const nueva = Object.values(estado.ciudades).find((c) => c.posicion.q === B.q && c.posicion.r === B.r)!;
     expect(nueva.esCapitalOriginal).toBe(false);
     expect(estado.jugadores['j0']!.capitalOriginal).toBe('c1');

@@ -40,3 +40,44 @@ desviación estándar muestral (divide por n − 1). Supone turnos aproximadamen
 - El turno parece depender más de cuántas ciudades se fundan al azar (1–4 al final) que del pueblo; no se midió aparte.
 - Ojo para la etapa 5 (lo mismo que anotó datos-pueblos): esta política investiga solo el camino. Un jugador o una IA que
   también investiga el tronco llegará más tarde; hay que volver a medir con rivales.
+
+## Formato 5 (etapa 4c: caminos, puertos, asentamientos tomados al entrar)
+
+Fecha: 2026-12-21 · Datos: `src/data` con el formato 5 (puerto en Pesca, `reglas.caminos`, `movimiento.extraRio` 1).
+Misma simulación y mismas semillas (mapa 0–4, azar 1000 + semilla), con dos cambios en la política al azar
+(`tests/utiles/azar.ts`): sin `sumar-asentamiento` (ya no existe: los asentamientos se toman al entrar con
+`mover-unidad`) y `construir-camino` con peso 0,05 por casilla. Ojo: los mapas no son los mismos que antes (el
+inicio de Avelí ahora toca agua) y el azar elige entre otras listas, así que **no** son las mismas partidas.
+
+### Resultado: 15 de 15 llegan
+
+| Pueblo (cumbre) | s0 | s1 | s2 | s3 | s4 | Media | Desv. est. | IC 95 % de la media | Antes (formato 4) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Tarqa (La Gran Forja) | 50 | 56 | 57 | 49 | 50 | 52,4 | 3,78 | [47,7 ; 57,1] | 50,0 |
+| Avelí (El Gran Faro) | 40 | 40 | 36 | 43 | 45 | 40,8 | 3,42 | [36,6 ; 45,0] | 47,4 |
+| Kauri (El Árbol del Consejo) | 42 | 47 | 41 | 38 | 40 | 41,6 | 3,36 | [37,4 ; 45,8] | 48,4 |
+| Los 15 | | | | | | 44,9 | 6,37 | [41,4 ; 48,5] | 48,6 |
+
+Mismo intervalo que arriba: t de Student, media ± t · s/√n; por pueblo n = 5 (t₀.₉₇₅,₄ = 2,776); los 15 juntos
+n = 15 (t₀.₉₇₅,₁₄ = 2,145; mezcla pueblos, solo orientativo).
+
+### Comparación con la anterior
+
+- **Media de los 15: 48,6 → 44,9** (−3,7 turnos). Ninguna media de pueblo baja de 40, pero **Avelí (40,8) y Kauri
+  (41,6) quedan justo en el borde** de la meta 40–60, y **2 partidas terminan la cumbre antes del turno 40**: Avelí
+  semilla 2 (turno 36) y Kauri semilla 3 (turno 38). Los límites inferiores de sus intervalos (36,6 y 37,4) caen bajo 40.
+- Avelí −6,6 y Kauri −6,8 turnos (diferencia de medias con error estándar ≈ 2,8–2,9: más de 2 errores, es un cambio
+  real y no solo ruido). Tarqa +2,4 (error ≈ 2,2: no se distingue del ruido).
+- Ahora los pueblos **sí se separan**: Tarqa 52,4 contra ~41 de los otros dos (diferencia ≈ 11 turnos, error ≈ 2,3).
+  En 4 de las 5 partidas Tarqa terminó con **1 sola ciudad** (no compró colonos al azar y no entró a ningún
+  asentamiento: le quedaron los 5 en la semilla 0), mientras Avelí y Kauri tuvieron 2–6. Es la política al azar, no
+  un error: Tarqa sí puede comprar colonos (revisado a mano). Sigue valiendo lo de antes: el turno depende sobre todo
+  de cuántas ciudades se juntan.
+- Lo que más acelera es tomar asentamientos gratis (antes costaban 60 de cultura o 100 de oro), como anticipaba el plan.
+
+### Qué propongo (decide datos-pueblos / integrador)
+
+- Es el caso del paso 4 de la etapa 4c en el borde: medias ≥ 40, pero 2/15 partidas < 40. Si se quiere margen,
+  subir un poco el costo del camino a la cumbre de Avelí y Kauri (p. ej. +10 % en sus 3–4 últimas propias) o
+  `generacion.poblacionAsentamiento` de 2 a 1. Volver a medir con rivales en la etapa 5 (con rivales los
+  asentamientos se reparten y la cumbre se atrasa), antes de tocar números.

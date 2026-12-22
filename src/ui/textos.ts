@@ -103,9 +103,14 @@ export function textoEvento(datos: Datos, antes: Estado, despues: Estado, ev: So
     case 'ciudad-fundada':
       return mio ? { texto: `Fundaste ${nombreCiudad(despues, ev.ciudad)}`, tono: 'bueno' } : null;
     case 'asentamiento-sumado':
-      return despues.ciudades[ev.ciudad]?.dueno === yo
-        ? { texto: `${nombreCiudad(despues, ev.ciudad)} se unió a tu pueblo`, tono: 'bueno' }
+      // Formato 5: se toma entrando con una unidad.
+      return despues.ciudades[ev.ciudad]?.dueno === yo ? { texto: `Tomaste ${nombreCiudad(despues, ev.ciudad)}`, tono: 'bueno' } : null;
+    case 'ciudad-conectada':
+      return mio
+        ? { texto: `${nombreCiudad(despues, ev.ciudad)} ya está unida a la capital: +${datos.reglas.caminos.oroPorCiudadConectada} de oro`, tono: 'bueno' }
         : null;
+    case 'ciudad-desconectada':
+      return mio ? { texto: `${nombreCiudad(despues, ev.ciudad)} perdió su camino a la capital`, tono: 'malo' } : null;
     case 'ciudad-capturada':
       return despues.ciudades[ev.ciudad]?.dueno === yo
         ? { texto: `Capturaste ${nombreCiudad(despues, ev.ciudad)}`, tono: 'bueno' }
@@ -134,6 +139,7 @@ export function textoEvento(datos: Datos, antes: Estado, despues: Estado, ev: So
     case 'turno-iniciado':
     case 'ingresos':
     case 'unidad-movida':
+    case 'camino-construido': // el camino ya se ve en el mapa y el oro baja arriba
     case 'guerra-declarada':
     case 'paz-propuesta':
     case 'paz-firmada':

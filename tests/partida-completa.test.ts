@@ -10,20 +10,24 @@ import { describe, expect, it } from 'vitest';
 import { aleatorio, rngDesdeSemilla } from '../src/engine/aleatorio.ts';
 import type { Accion, EstadoJuego, SoloLectura, TipoAccion } from '../src/engine/types.ts';
 import { clave, configPartida, congelar, copia, hexCF, motor, ponerCiudad, ponerUnidad, tableroLimpio } from './utiles/partidas.ts';
-import { muestrasCandidatas, problemasInvariantes, problemasNiebla, problemasOrden, revisarAtaque } from './utiles/revisar.ts';
+import { indiceDeHex } from '../src/engine/hex.ts';
+import { alcanceEsperado, muestrasCandidatas, problemasInvariantes, problemasNiebla, problemasOrden, revisarAtaque } from './utiles/revisar.ts';
 
 /** Pesos para elegir entre las acciones válidas (terminar-turno aparte). */
 type Pesos = Partial<Record<TipoAccion, number>>;
 const PESOS_NORMALES: Pesos = {
   'mover-unidad': 1, atacar: 4, 'fundar-ciudad': 6, 'comprar-unidad': 2, 'comprar-edificio': 2, 'comprar-mejora': 0.3,
-  investigar: 2, especializar: 4, 'expandir-frontera': 3, 'sumar-asentamiento': 4,
+  'construir-camino': 0.05, investigar: 2, especializar: 4, 'expandir-frontera': 3,
 };
 const PESOS_PELEA: Pesos = { ...PESOS_NORMALES, atacar: 40, 'mover-unidad': 2 };
 
 interface Resumen {
   final: EstadoJuego;
   acciones: Accion[];
-  ataques: Record<'unidad' | 'ciudad' | 'asentamiento', number>;
+  ataques: Record<'unidad' | 'ciudad', number>;
+  /** Asentamientos tomados al entrar (formato 5) y caminos construidos. */
+  tomados: number;
+  caminos: number;
   problemas: string[];
 }
 
@@ -40,7 +44,9 @@ function jugarAlAzar(inicio: EstadoJuego, semilla: number, pesos: Pesos, maxCamb
   };
   const problemas: string[] = [];
   const acciones: Accion[] = [];
-  const ataques = { unidad: 0, ciudad: 0, asentamiento: 0 };
+  const ataques = { unidad: 0, ciudad: 0 };
+  let tomados = 0;
+  let caminos = 0;
   let estado: SoloLectura<EstadoJuego> = congelar(copia(inicio));
   let enEsteTurno = 0;
   let cambios = 0;
@@ -88,6 +94,10 @@ function jugarAlAzar(inicio: EstadoJuego, semilla: number, pesos: Pesos, maxCamb
         }
       }
     }
+    // Formato 5: entrar a un asentamiento libre es un destino entre decenas; con prob. 0,3 se elige si está
+    // listado (si no, en 40 turnos casi nunca pasa y la toma quedaría sin probar al azar).
+    const tomar = otras.find((x) => x.tipo === 'mover-unidad' && estado.mundos['origen']!.casillas[indiceDeHex(estado.mundos['origen']!, x.destino)!]!.asentamiento !== null);
+    if (tomar !== undefined && accion.tipo !== 'terminar-turno' && azar() < 0.3) accion = tomar;
 
     let nuevo: EstadoJuego;
     if (accion.tipo === 'atacar') {
@@ -104,6 +114,18 @@ function jugarAlAzar(inicio: EstadoJuego, semilla: number, pesos: Pesos, maxCamb
         break;
       }
       nuevo = r.estado;
+      // Formato 5: el movimiento sigue la búsqueda del contrato en medios puntos (oráculo aparte).
+      if (accion.tipo === 'mover-unidad') {
+        const u = estado.unidades[accion.unidad]!;
+        const esp = alcanceEsperado(estado, u);
+        const i = indiceDeHex(estado.mundos[u.mundo]!, accion.destino)!;
+        const ev = r.eventos.find((x) => x.tipo === 'unidad-movida');
+        if (ev?.tipo === 'unidad-movida' && clave(ev.camino) !== clave(esp.camino(i))) problema(`camino de ${u.id} ≠ oráculo`);
+        const quedo = nuevo.unidades[u.id]?.movimientosRestantes;
+        if (quedo !== undefined && quedo !== esp.movimientoFinal[i]) problema(`${u.id} quedó con ${quedo}, el oráculo da ${String(esp.movimientoFinal[i])}`);
+      }
+      tomados += r.eventos.filter((x) => x.tipo === 'asentamiento-sumado').length;
+      caminos += r.eventos.filter((x) => x.tipo === 'camino-construido').length;
     }
     if (antesTexto !== null && JSON.stringify(estado) !== antesTexto) problema('el estado de entrada cambió');
     for (const p of problemasNiebla(estado, nuevo)) problema(p);
@@ -119,7 +141,7 @@ function jugarAlAzar(inicio: EstadoJuego, semilla: number, pesos: Pesos, maxCamb
     if (JSON.stringify(vuelta) !== texto) problema('JSON ida y vuelta distinto');
     estado = congelar(vuelta);
   }
-  return { final: copia(estado), acciones, ataques, problemas };
+  return { final: copia(estado), acciones, ataques, tomados, caminos, problemas };
 }
 
 /** Repite las acciones desde `inicio` y devuelve el estado final (para el determinismo). */
@@ -136,12 +158,12 @@ function repetir(inicio: EstadoJuego, acciones: readonly Accion[]): EstadoJuego 
 describe('partida de 1 jugador en pequeño: 40 turnos con acciones al azar', () => {
   const SEMILLAS = [1, 2, 3];
   // Las pruebas de un archivo corren en orden: la última usa lo que juntaron las de arriba.
-  let ataquesAsentamiento = 0;
+  let tomados = 0;
 
   it.each(SEMILLAS)('semilla %i: se juega hasta el límite, termina y todo calza en cada paso', (semilla) => {
     const inicio = motor.crearPartida(configPartida(semilla, 'pequeno', 1));
     const r = jugarAlAzar(inicio, semilla * 7919 + 13, PESOS_NORMALES);
-    ataquesAsentamiento += r.ataques.asentamiento;
+    tomados += r.tomados;
     expect(r.problemas).toEqual([]);
     const e = r.final;
     expect(e.final).toEqual({ estado: 'terminada', ganador: 'j0', via: 'puntuacion', turno: 40 });
@@ -155,7 +177,7 @@ describe('partida de 1 jugador en pequeño: 40 turnos con acciones al azar', () 
     expect(Object.keys(e.ciudades).length).toBeGreaterThan(0);
     // Determinismo: las mismas acciones desde la misma semilla dan el mismo estado.
     expect(repetir(motor.crearPartida(configPartida(semilla, 'pequeno', 1)), r.acciones)).toEqual(e);
-  });
+  }, 60_000); // tercer argumento = tiempo máximo en ms (por defecto 5 s; con todo el suite en paralelo no alcanza)
 
   it('misma semilla y mismo azar = misma partida; otra semilla = otra partida', () => {
     const a = jugarAlAzar(motor.crearPartida(configPartida(1, 'pequeno', 1)), 99, PESOS_NORMALES, 10);
@@ -166,8 +188,8 @@ describe('partida de 1 jugador en pequeño: 40 turnos con acciones al azar', () 
     expect(c.final).not.toEqual(a.final);
   });
 
-  it('al azar se llega a atacar asentamientos (previsto = ocurrido se probó en esos ataques)', () => {
-    expect(ataquesAsentamiento).toBeGreaterThan(0);
+  it('al azar se llega a tomar asentamientos entrando (formato 5; el oráculo de movimiento los revisó)', () => {
+    expect(tomados).toBeGreaterThan(0);
   });
 });
 
@@ -181,7 +203,7 @@ describe('2 jugadores en guerra con acciones al azar', () => {
     expect(r.final.final.estado).toBe('terminada');
     expect(r.final.cronica.turnos).toHaveLength(40);
     expect(repetir(inicio, r.acciones)).toEqual(r.final);
-  });
+  }, 60_000);
 
   it.each([21, 22, 23])('semilla %i: escaramuza armada (ciudades y tropas cerca), 12 cambios de turno', (semilla) => {
     // Tablero limpio con dos ciudades a distancia 6 y tropas de todas las clases entre medio.

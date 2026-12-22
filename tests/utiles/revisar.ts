@@ -1,7 +1,7 @@
 // Revisores que comparan el estado con lo que dice docs/contratos.md ("Turnos y ciudades").
 // Cada uno devuelve una lista de problemas en texto (vacía = todo bien), así una prueba puede juntar
 // todos los casos y mostrarlos de una vez con expect(problemas).toEqual([]).
-import { distancia, hexDeIndice, hexesEnRadio, igualHex, indiceDeHex } from '../../src/engine/hex.ts';
+import { distancia, hexDeIndice, hexesEnRadio, igualHex, indiceDeHex, vecinos } from '../../src/engine/hex.ts';
 import { efectosDeJugador, rendimientoCiudad } from '../../src/engine/rendimiento.ts';
 import type {
   Accion,
@@ -68,7 +68,6 @@ export function combateEsperado(e: Estado, atacante: string, objetivo: Hex): Pre
 
   const uD = unidadEn(e, objetivo);
   const cD = ciudadEn(e, objetivo);
-  const asent = casillaEn(e, objetivo)!.asentamiento;
   let fD: number;
   let vidaD: number;
   let objetivoP: Extract<PrevisionCombate, { posible: true }>['objetivo'];
@@ -90,9 +89,8 @@ export function combateEsperado(e: Estado, atacante: string, objetivo: Hex): Pre
     vidaD = cD.vida;
     objetivoP = { clase: 'ciudad', ciudad: cD.id };
   } else {
-    fD = cb.fuerzaAsentamiento * defensaTerreno(e, objetivo) * heridas(asent!.vida, reglas.vidaAsentamiento);
-    vidaD = asent!.vida;
-    objetivoP = { clase: 'asentamiento', asentamiento: asent!.id };
+    // Formato 5: los asentamientos libres ya no se atacan (se toman entrando); sin unidad ni ciudad no hay combate.
+    throw new Error('combateEsperado: en esa casilla no hay unidad ni ciudad');
   }
   let hecho: number;
   let recibido: number;
@@ -106,7 +104,7 @@ export function combateEsperado(e: Estado, atacante: string, objetivo: Hex): Pre
     recibido = aDistancia ? 0 : Math.min(a.vida, Math.max(1, redondear(cb.danoBase / factor)));
   }
   if (recibido === a.vida && hecho === vidaD) recibido = a.vida - 1;
-  const esPlaza = uD === null && (cD !== null || asent !== null);
+  const esPlaza = uD === null && cD !== null;
   if (aDistancia && esPlaza) {
     if (vidaD <= 1) return { posible: false, motivo: '(a distancia no captura)' };
     hecho = Math.min(hecho, vidaD - 1);
@@ -189,19 +187,6 @@ export function revisarAtaque(
       if (c1.vida !== prev.vidaFinalDefensor) p.push(`vida ciudad ${c1.vida} ≠ ${prev.vidaFinalDefensor}`);
       if (c1.dueno !== c0.dueno) p.push('la ciudad cambió de dueño sin llegar a 0');
     }
-  } else {
-    const cas = casillaEn(n, accion.objetivo)!;
-    if (prev.muereDefensor) {
-      const c = ciudadEn(n, accion.objetivo);
-      const a = casillaEn(e, accion.objetivo)!.asentamiento!;
-      if (cas.asentamiento !== null) p.push('asentamiento en 0 sigue ahí');
-      if (c === null) p.push('asentamiento en 0 no pasó a ser ciudad');
-      else {
-        if (c.dueno !== a0.dueno || c.fundador !== null || c.nombre !== a.nombre || c.poblacion !== a.poblacion) p.push(`ciudad del asentamiento: ${JSON.stringify(c)}`);
-        if (c.vida !== redondear(reglas.vidaCiudadBase * reglas.combate.fraccionVidaTrasCaptura)) p.push(`vida tras capturar asentamiento ${c.vida}`);
-      }
-      if (eventosDe(r.eventos, 'asentamiento-sumado').length !== 1) p.push('falta asentamiento-sumado');
-    } else if (cas.asentamiento?.vida !== prev.vidaFinalDefensor) p.push(`vida asentamiento ${String(cas.asentamiento?.vida)} ≠ ${prev.vidaFinalDefensor}`);
   }
   return { problemas: p, estado: n, eventos: r.eventos };
 }
@@ -263,9 +248,10 @@ export function problemasInvariantes(e: Estado): string[] {
       if (ciudad === undefined) p.push(`casilla ${i}: ciudadDuena '${c.ciudadDuena}' no existe`);
       else if (c.dueno !== ciudad.dueno) p.push(`casilla ${i}: dueno ${String(c.dueno)} ≠ dueño de ${ciudad.id} (${ciudad.dueno}) (invariante 11)`);
     } else if (c.dueno !== null) p.push(`casilla ${i}: dueno sin ciudadDuena`);
-    if (c.asentamiento !== null && (c.asentamiento.vida < 1 || c.asentamiento.vida > reglas.vidaAsentamiento || !Number.isInteger(c.asentamiento.vida))) {
-      p.push(`casilla ${i}: asentamiento con vida ${c.asentamiento.vida}`);
-    }
+    // Formato 5: el asentamiento no tiene vida; el camino solo en tierra.
+    if (c.asentamiento !== null && 'vida' in c.asentamiento) p.push(`casilla ${i}: asentamiento con vida (formato 5 la quitó)`);
+    if (c.camino && datos.terrenos[c.terreno]!.esAgua) p.push(`casilla ${i}: camino en el agua`);
+    if (typeof c.camino !== 'boolean') p.push(`casilla ${i}: camino ${String(c.camino)}`);
     if (c.asentamiento !== null && (c.dueno !== null || ciudadEn(e, c.hex) !== null)) p.push(`casilla ${i}: asentamiento con dueño o ciudad`);
   });
   const ocupadas = new Map<number, string>(); // Map ≈ dict (aquí no va al estado, así que se puede)
@@ -296,6 +282,15 @@ export function problemasInvariantes(e: Estado): string[] {
     const centro = casillaEn(e, c.posicion);
     if (centro === null || centro.ciudadDuena !== id) p.push(`${id}: el centro no es suyo`);
     if (new Set(c.edificios).size !== c.edificios.length) p.push(`${id}: edificios repetidos`);
+    if (typeof c.conectada !== 'boolean') p.push(`${id}: conectada ${String(c.conectada)}`);
+  }
+  // Formato 5: Ciudad.conectada = la BFS del contrato escrita aparte (oráculo), para cada jugador no eliminado.
+  for (const j of e.ordenJugadores) {
+    if (e.jugadores[j]!.eliminado) continue;
+    const unidas = new Set(conectadasEsperadas(e, j));
+    for (const c of Object.values(e.ciudades)) {
+      if (c.dueno === j && c.conectada !== unidas.has(c.id)) p.push(`${c.id} (${j}): conectada ${c.conectada}, la BFS da ${unidas.has(c.id)}`);
+    }
   }
   const ciudades = Object.values(e.ciudades);
   ciudades.forEach((a, k) => {
@@ -325,8 +320,8 @@ export function problemasInvariantes(e: Estado): string[] {
 /** Orden de los tipos en la unión `Accion` de types.ts. */
 export const ORDEN_TIPOS: readonly TipoAccion[] = [
   'mover-unidad', 'atacar', 'fundar-ciudad', 'comprar-unidad', 'comprar-edificio', 'comprar-mejora',
-  'comprar-etapa-horizonte', 'investigar', 'especializar', 'expandir-frontera', 'declarar-guerra',
-  'proponer-paz', 'responder-paz', 'sumar-asentamiento', 'terminar-turno',
+  'construir-camino', 'comprar-etapa-horizonte', 'investigar', 'especializar', 'expandir-frontera', 'declarar-guerra',
+  'proponer-paz', 'responder-paz', 'terminar-turno',
 ];
 
 /** Clave de orden del contrato: tipo, luego unidad/ciudad por número, luego casilla, luego id de datos. */
@@ -345,7 +340,7 @@ function claveOrden(e: Estado, a: Accion): [number, number, number, string] {
     case 'investigar': return [t, -1, -1, a.tecnologia];
     case 'especializar': return [t, num(a.ciudad), -1, a.especializacion];
     case 'expandir-frontera': return [t, num(a.ciudad), -1, ''];
-    case 'sumar-asentamiento': return [t, -1, idx(a.lugar.hex), a.via];
+    case 'construir-camino': return [t, -1, idx(a.lugar.hex), ''];
     default: return [t, -1, -1, ''];
   }
 }
@@ -399,7 +394,7 @@ export function muestrasCandidatas(e: Estado, azar: () => number, cuantas: numbe
       case 'declarar-guerra': salida.push({ tipo, jugador: quien, contra: elegir(jugadores) }); break;
       case 'proponer-paz': salida.push({ tipo, jugador: quien, a: elegir(jugadores) }); break;
       case 'responder-paz': salida.push({ tipo, jugador: quien, de: elegir(jugadores), acepta: azar() < 0.5 }); break;
-      case 'sumar-asentamiento': salida.push({ tipo, jugador: quien, lugar: { mundo: 'origen', hex: hex() }, via: elegir(['cultura', 'oro'] as const) }); break;
+      case 'construir-camino': salida.push({ tipo, jugador: quien, lugar: { mundo: azar() < 0.95 ? 'origen' : 'otro-mundo', hex: hex() } }); break;
       case 'terminar-turno': salida.push({ tipo, jugador: quien }); break;
     }
   }
@@ -412,4 +407,151 @@ export function ingresosPorCiudad(e: Estado, jugador: IdJugador) {
     .filter((id) => e.ciudades[id]!.dueno === jugador)
     .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))
     .map((id) => ({ id, ...rendimientoCiudad(datos, e, id) }));
+}
+
+// -----------------------------------------------------------------------------
+// Formato 5: oráculos de caminos (docs/contratos.md → "Caminos, puertos y asentamientos"),
+// escritos aparte del motor a partir del contrato, para comparar con lo que hace el motor.
+// -----------------------------------------------------------------------------
+
+/** "Tiene camino": Casilla.camino o centro de una ciudad de cualquier dueño (por índice de casilla). */
+function caminosEsperados(e: Estado, mundo = 'origen'): boolean[] {
+  const m = e.mundos[mundo]!;
+  const salida = m.casillas.map((c) => c.camino);
+  for (const c of Object.values(e.ciudades)) {
+    if (c.mundo !== mundo) continue;
+    const i = indiceDeHex(m, c.posicion);
+    if (i !== null) salida[i] = true;
+  }
+  return salida;
+}
+
+const conPuerto = (edificios: readonly string[]): boolean => edificios.some((b) => datos.edificios[b]?.puerto === true);
+
+/** Capital para la conexión: capitalOriginal si hoy es suya; si no, su ciudad de menor id numérico; null sin ciudades. */
+export function capitalEsperada(e: Estado, j: IdJugador): string | null {
+  const orig = e.jugadores[j]!.capitalOriginal;
+  if (orig !== null && e.ciudades[orig]?.dueno === j) return orig;
+  const suyas = Object.keys(e.ciudades).filter((id) => e.ciudades[id]!.dueno === j);
+  suyas.sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  return suyas[0] ?? null;
+}
+
+/**
+ * Ciudades unidas a la capital (sin ella), por id numérico: BFS con cola FIFO desde el centro de la
+ * capital por casillas de j con camino; al sacar la primera ciudad con puerto, un único salto que
+ * encola todas las ciudades de j con puerto. Es el algoritmo del contrato, escrito aparte.
+ */
+export function conectadasEsperadas(e: Estado, j: IdJugador): string[] {
+  const capital = capitalEsperada(e, j);
+  if (capital === null) return [];
+  const cap = e.ciudades[capital]!;
+  const m = e.mundos[cap.mundo]!;
+  const camino = caminosEsperados(e, cap.mundo);
+  const ciudadEnIndice = new Map<number, string>();
+  const ids = Object.keys(e.ciudades).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  for (const id of ids) {
+    const c = e.ciudades[id]!;
+    if (c.dueno === j && c.mundo === cap.mundo) ciudadEnIndice.set(indiceDeHex(m, c.posicion)!, id);
+  }
+  const puertos = ids.filter((id) => e.ciudades[id]!.dueno === j && e.ciudades[id]!.mundo === cap.mundo && conPuerto(e.ciudades[id]!.edificios));
+  const visitada = new Set<number>();
+  const inicio = indiceDeHex(m, cap.posicion)!;
+  const cola = [inicio];
+  visitada.add(inicio);
+  const alcanzadas: string[] = [];
+  let salto = false;
+  while (cola.length > 0) {
+    const i = cola.shift()!; // FIFO, como deque.popleft()
+    const ciudad = ciudadEnIndice.get(i);
+    if (ciudad !== undefined) {
+      alcanzadas.push(ciudad);
+      if (!salto && conPuerto(e.ciudades[ciudad]!.edificios)) {
+        salto = true;
+        for (const id of puertos) {
+          const k = indiceDeHex(m, e.ciudades[id]!.posicion)!;
+          if (!visitada.has(k)) {
+            visitada.add(k);
+            cola.push(k);
+          }
+        }
+      }
+    }
+    for (const h of vecinos(m.casillas[i]!.hex)) {
+      const k = indiceDeHex(m, h);
+      if (k === null || visitada.has(k)) continue;
+      if (m.casillas[k]!.dueno !== j || !camino[k]) continue;
+      visitada.add(k);
+      cola.push(k);
+    }
+  }
+  return alcanzadas.filter((id) => id !== capital).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+}
+
+/**
+ * Búsqueda de movimiento del contrato en MEDIOS puntos (formato 5), escrita aparte. Por casilla:
+ * mayor medio-restante con que se llega y de dónde. Se expande la abierta con más restante (empate:
+ * menor índice); vecinas en el orden de `vecinos`; solo se reemplaza si se llega con MÁS restante.
+ * Paso A→B: si A y B son tierra con camino cuesta c medios; si no, 2 × (c + extra), con
+ * extra = extraRio al entrar a un río desde fuera y sin camino en B (puente). Un asentamiento libre
+ * se alcanza solo como destino (no se sigue desde él). `movimientoFinal[i]` es lo que le queda a la
+ * unidad al terminar en i: floor(medios / 2), o 0 si toma un asentamiento.
+ */
+export function alcanceEsperado(e: Estado, u: SoloLectura<Unidad>) {
+  const m = e.mundos[u.mundo]!;
+  const n = m.casillas.length;
+  const def = datos.unidades[u.tipo]!;
+  const naval = def.clase === 'naval';
+  const camino = caminosEsperados(e, u.mundo);
+  // 'movimiento-terreno' (formato 4, solo tierra): entrar cuesta min(costo del terreno, costo del efecto).
+  const efecto = new Map<string, number>();
+  if (!naval) {
+    for (const ef of efectosJugador(e, u.dueno)) {
+      if (ef.tipo === 'movimiento-terreno') for (const t of ef.terrenos) efecto.set(t, Math.min(efecto.get(t) ?? Infinity, ef.costo));
+    }
+  }
+  const restante: (number | null)[] = new Array(n).fill(null);
+  const padre: (number | null)[] = new Array(n).fill(null);
+  const cerrada: boolean[] = new Array(n).fill(false);
+  const ajena = (i: number) =>
+    Object.values(e.unidades).some((o) => o.id !== u.id && o.dueno !== u.dueno && o.mundo === u.mundo && indiceDeHex(m, o.posicion) === i) ||
+    Object.values(e.ciudades).some((c) => c.dueno !== u.dueno && c.mundo === u.mundo && indiceDeHex(m, c.posicion) === i);
+  const agua = (i: number) => datos.terrenos[m.casillas[i]!.terreno]!.esAgua;
+  const inicio = indiceDeHex(m, u.posicion)!;
+  restante[inicio] = 2 * u.movimientosRestantes;
+  const abiertas = [inicio];
+  while (abiertas.length > 0) {
+    abiertas.sort((a, b) => restante[b]! - restante[a]! || a - b);
+    const x = abiertas.shift()!;
+    cerrada[x] = true;
+    if (restante[x]! <= 0) continue;
+    if (x !== inicio && m.casillas[x]!.asentamiento !== null) continue; // solo destino
+    const A = m.casillas[x]!;
+    for (const h of vecinos(A.hex)) {
+      const j = indiceDeHex(m, h);
+      if (j === null || cerrada[j]) continue;
+      const B = m.casillas[j]!;
+      const t = datos.terrenos[B.terreno]!;
+      if (!t.transitable || (naval ? !t.esAgua : t.esAgua) || ajena(j)) continue;
+      const c = Math.min(t.costoMovimiento, efecto.get(B.terreno) ?? Infinity);
+      const porCamino = !agua(x) && !t.esAgua && camino[x]! && camino[j]!;
+      const extra = B.rio && !A.rio && !camino[j]! ? reglas.movimiento.extraRio : 0;
+      const costo = porCamino ? c : 2 * (c + extra);
+      const nuevo = Math.max(0, restante[x]! - costo);
+      if (restante[j] === null || nuevo > restante[j]!) {
+        if (restante[j] === null) abiertas.push(j);
+        restante[j] = nuevo;
+        padre[j] = x;
+      }
+    }
+  }
+  const propia = (i: number) => Object.values(e.unidades).some((o) => o.id !== u.id && o.dueno === u.dueno && o.mundo === u.mundo && indiceDeHex(m, o.posicion) === i);
+  const destinos = restante.flatMap((r, i) => (r !== null && i !== inicio && !propia(i) ? [i] : []));
+  const movimientoFinal = restante.map((r, i) => (r === null ? null : m.casillas[i]!.asentamiento !== null ? 0 : Math.floor(r / 2)));
+  const caminoA = (i: number): Hex[] => {
+    const salida: Hex[] = [];
+    for (let k: number | null = i; k !== null && padre[k] !== null; k = padre[k]!) salida.unshift(hexDeIndice(m, k));
+    return salida;
+  };
+  return { restante, destinos, movimientoFinal, camino: caminoA };
 }

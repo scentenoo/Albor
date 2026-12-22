@@ -99,23 +99,25 @@ const ESQ_REGLAS_GENERACION = {
 
 const ESQ_REGLAS_COMBATE = {
   danoBase: true, escala: true, penalizacionHeridas: true, bonoPorRango: true, fuerzaCiudadBase: true,
-  fuerzaCiudadPorPoblacion: true, fuerzaAsentamiento: true, experienciaAtacar: true, experienciaDefender: true,
+  fuerzaCiudadPorPoblacion: true, experienciaAtacar: true, experienciaDefender: true,
   fraccionVidaTrasCaptura: true,
 } satisfies Record<keyof ReglasCombate, true>;
 
 const ESQ_REGLAS = {
   vidaUnidad: true, vidaCiudadBase: true, oroInicial: true, culturaInicial: true, rendimientoRio: ESQ_RENDIMIENTO,
   rendimientoCiudadBase: ESQ_RENDIMIENTO, rendimientoPorHabitante: ESQ_RENDIMIENTO, poblacionInicialCiudad: true,
-  distanciaMinimaCiudades: true, distanciaSumarAsentamiento: true, vidaAsentamiento: true, visionCiudad: true,
-  curacion: { unidad: true, unidadEnTerritorio: true, ciudad: true, asentamiento: true },
+  distanciaMinimaCiudades: true, visionCiudad: true,
+  curacion: { unidad: true, unidadEnTerritorio: true, ciudad: true },
   unidadCompradaPuedeActuar: true, mejorasCuentanComoCompra: true,
   poblacionPorNivel: true, comidaParaCrecer: { base: true, porPoblacion: true },
   nivelesEspecializacion: true, costoCulturaRadio: true, descuentoInspiracion: true, comprasPorCiudadPorTurno: true,
-  costoSumarAsentamiento: { cultura: true, oro: true }, premiosVestigio: { oro: true, ciencia: true, unidad: true },
+  premiosVestigio: { oro: true, ciencia: true, unidad: true },
   experienciaPorRango: true, combate: ESQ_REGLAS_COMBATE,
   horizonte: { tecnologiaRequerida: true, costoOroPorEtapa: true },
   puntos: { porPoblacion: true, porTecnologia: true, porCasilla: true, porEtapaHorizonte: true, porVictoria: true },
   generacion: ESQ_REGLAS_GENERACION,
+  // Formato 5 (etapa 4c).
+  caminos: { tecnologia: true, costoOro: true, oroPorCiudadConectada: true }, movimiento: { extraRio: true },
 } satisfies Record<keyof ReglasGenerales, true | Esquema>;
 
 const ESQ_UNIDAD = {
@@ -126,7 +128,7 @@ const ESQ_UNIDAD = {
 
 const ESQ_EDIFICIO = {
   id: true, nombre: true, costoOro: true, rendimiento: ESQ_RENDIMIENTO, efectos: true, requiereTecnologia: true,
-  requiereRecurso: true, especializacion: true, nivelMinimoCiudad: true, pueblo: true,
+  requiereRecurso: true, especializacion: true, nivelMinimoCiudad: true, pueblo: true, puerto: true,
 } satisfies Record<keyof DefEdificio, true | Esquema>;
 
 const ESQ_TECNOLOGIA = {
@@ -794,13 +796,14 @@ describe('reglas nuevas de la etapa 3', () => {
     const ent0 = { oroInicial: r.oroInicial, culturaInicial: r.culturaInicial, ...r.curacion, comprasPorCiudadPorTurno: r.comprasPorCiudadPorTurno };
     for (const [k, v] of Object.entries(ent0)) if (!enteroNoNegativo(v)) f.push(`${k}: ${v}`);
     const ent1 = {
-      vidaUnidad: r.vidaUnidad, vidaCiudadBase: r.vidaCiudadBase, vidaAsentamiento: r.vidaAsentamiento,
+      vidaUnidad: r.vidaUnidad, vidaCiudadBase: r.vidaCiudadBase,
       poblacionInicialCiudad: r.poblacionInicialCiudad, distanciaMinimaCiudades: r.distanciaMinimaCiudades,
-      distanciaSumarAsentamiento: r.distanciaSumarAsentamiento, base: r.comidaParaCrecer.base,
+      base: r.comidaParaCrecer.base, costoCamino: r.caminos.costoOro,
       oroVestigio: r.premiosVestigio.oro, cienciaVestigio: r.premiosVestigio.ciencia,
-      sumarCultura: r.costoSumarAsentamiento.cultura, sumarOro: r.costoSumarAsentamiento.oro,
     };
     for (const [k, v] of Object.entries(ent1)) if (!enteroPositivo(v)) f.push(`${k}: ${v}`);
+    if (!enteroNoNegativo(r.caminos.oroPorCiudadConectada)) f.push(`oroPorCiudadConectada: ${r.caminos.oroPorCiudadConectada}`);
+    if (!enteroNoNegativo(r.movimiento.extraRio)) f.push(`extraRio: ${r.movimiento.extraRio}`);
     if (!enteroNoNegativo(r.visionCiudad)) f.push(`visionCiudad: ${r.visionCiudad}`);
     if (!enteroNoNegativo(r.comidaParaCrecer.porPoblacion)) f.push(`porPoblacion: ${r.comidaParaCrecer.porPoblacion}`);
     f.push(...problemasRendimiento(r.rendimientoRio, 'rendimientoRio'));
@@ -823,7 +826,7 @@ describe('reglas nuevas de la etapa 3', () => {
 
   it('combate: números positivos y fracciones en su rango', () => {
     const c = r.combate;
-    for (const [k, v] of Object.entries({ danoBase: c.danoBase, escala: c.escala, fuerzaCiudadBase: c.fuerzaCiudadBase, fuerzaAsentamiento: c.fuerzaAsentamiento })) {
+    for (const [k, v] of Object.entries({ danoBase: c.danoBase, escala: c.escala, fuerzaCiudadBase: c.fuerzaCiudadBase })) {
       expect(v, k).toBeGreaterThan(0);
     }
     for (const [k, v] of Object.entries({ bonoPorRango: c.bonoPorRango, fuerzaCiudadPorPoblacion: c.fuerzaCiudadPorPoblacion, experienciaAtacar: c.experienciaAtacar, experienciaDefender: c.experienciaDefender })) {
@@ -1123,5 +1126,43 @@ describe('pueblos reales: colores, nombres y aspecto (etapa 4)', () => {
   it('las ventajas de pueblo solo usan efectos válidos de jugador', () => {
     const f = Object.values(datos.pueblos).flatMap((p) => p.ventaja.efectos.flatMap((e, k) => problemasEfecto(e, `${p.id}.ventaja.efectos[${k}]`, 'jugador')));
     expect(f).toEqual([]);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// Etapa 4c (formato 5): caminos, puerto en Pesca (docs/contratos.md → "Mínimo de datos desde la etapa 4c")
+// -----------------------------------------------------------------------------
+describe('etapa 4c: caminos y puerto', () => {
+  const r = datos.reglas;
+
+  it('reglas.caminos y reglas.movimiento: la tecnología existe y es del tronco; números del contrato', () => {
+    expect(datos.tecnologias[r.caminos.tecnologia]?.capa).toBe('tronco');
+    expect(r.caminos).toEqual({ tecnologia: 'caminos-de-piedra', costoOro: 5, oroPorCiudadConectada: 1 });
+    expect(r.movimiento).toEqual({ extraRio: 1 });
+    // Lo que se quitó no vuelve (JSON importado: tsc no lo ve).
+    const crudo = r as unknown as Record<string, unknown>;
+    for (const k of ['costoSumarAsentamiento', 'distanciaSumarAsentamiento', 'vidaAsentamiento']) expect(Object.hasOwn(crudo, k), k).toBe(false);
+    expect(Object.hasOwn(r.curacion, 'asentamiento')).toBe(false);
+    expect(Object.hasOwn(r.combate, 'fuerzaAsentamiento')).toBe(false);
+  });
+
+  it('puerto: el único edificio con puerto: true; Pesca, 35 de oro, +1 comida +1 oro; Pesca lo desbloquea', () => {
+    const puertos = Object.values(datos.edificios).filter((b) => b.puerto === true).map((b) => b.id);
+    expect(puertos).toEqual(['puerto']);
+    // `puerto?: true`: si está, es true (nunca false ni otro valor).
+    for (const b of Object.values(datos.edificios)) if (b.puerto !== undefined) expect(b.puerto, b.id).toBe(true);
+    const p = datos.edificios['puerto']!;
+    expect(p).toMatchObject({ requiereTecnologia: 'pesca', costoOro: 35 });
+    expect({ comida: 0, oro: 0, ciencia: 0, cultura: 0, ...p.rendimiento }).toEqual({ comida: 1, oro: 1, ciencia: 0, cultura: 0 });
+    expect(datos.tecnologias['pesca']!.desbloquea.edificios).toContain('puerto');
+    // Avelí lo tiene desde el turno 1: Pesca es su tecnologiaOrigen.
+    expect(datos.pueblos['aveli']!.tecnologiaOrigen).toBe('pesca');
+  });
+
+  it('Cascos y Velas ya no da el puerto: da el velero armado y costa +1 de oro', () => {
+    const t = datos.tecnologias['cascos-y-velas']!;
+    expect(t.desbloquea.edificios ?? []).not.toContain('puerto');
+    expect(t.desbloquea.unidades ?? []).toContain('velero-armado');
+    expect(t.desbloquea.efectos ?? []).toContainEqual({ tipo: 'rendimiento-terreno', terreno: 'costa', extra: { oro: 1 } });
   });
 });

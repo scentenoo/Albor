@@ -162,7 +162,7 @@ export interface OpcionesTablero {
 }
 
 /**
- * Todo pradera, sin río, recurso, mejora, dueño, vestigio ni asentamiento; sin unidades ni ciudades;
+ * Todo pradera, sin río, recurso, mejora, camino, dueño, vestigio ni asentamiento; sin unidades ni ciudades;
  * contadores en 100 (los ids que pongan las pruebas, "u1", "c1"…, no chocan con los nuevos).
  * Ojo: tras la primera acción aceptada, un jugador sin ciudades ni unidades queda eliminado.
  */
@@ -178,6 +178,7 @@ export function tableroLimpio(op: OpcionesTablero = {}): EstadoJuego {
     c.ciudadDuena = null;
     c.vestigio = null;
     c.asentamiento = null;
+    c.camino = false; // formato 5
   }
   // Formato 4: las ramas aparecidas e inspiraciones de la partida base venían de OTRO mapa. Se dejan
   // como quedarían en este tablero: con todo visible (niebla 2) y todo pradera, solo las ramas que
@@ -244,6 +245,9 @@ export function ponerCiudad(e: EstadoJuego, id: string, dueno: IdJugador, h: Hex
     etapasHorizonte: 0,
     vida: reglas.vidaCiudadBase,
     comprasEsteTurno: 0,
+    // Formato 5: el motor recalcula conectada tras cada acción; false = como recién fundada
+    // (una ciudad sola no está unida a nada, así no sale un ciudad-desconectada al primer paso).
+    conectada: false,
     ...extra,
   };
   e.ciudades[id] = c;

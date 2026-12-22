@@ -9,10 +9,8 @@
     "rendimientoPorHabitante": { "oro": 1, "ciencia": 1 },
     "poblacionInicialCiudad": 1,
     "distanciaMinimaCiudades": 3,
-    "distanciaSumarAsentamiento": 1,
-    "vidaAsentamiento": 100,
     "visionCiudad": 1,
-    "curacion": { "unidad": 10, "unidadEnTerritorio": 20, "ciudad": 20, "asentamiento": 10 },
+    "curacion": { "unidad": 10, "unidadEnTerritorio": 20, "ciudad": 20 },
     "unidadCompradaPuedeActuar": false,
     "mejorasCuentanComoCompra": false,
     "poblacionPorNivel": [0, 1, 3, 5, 8, 12, 16, 21],
@@ -21,7 +19,6 @@
     "costoCulturaRadio": [0, 0, 30, 80],
     "descuentoInspiracion": 0.3,
     "comprasPorCiudadPorTurno": 1,
-    "costoSumarAsentamiento": { "cultura": 60, "oro": 100 },
     "premiosVestigio": { "oro": 30, "ciencia": 20, "unidad": "explorador" },
     "experienciaPorRango": [0, 10, 25, 45],
     "combate": {
@@ -31,11 +28,12 @@
       "bonoPorRango": 10,
       "fuerzaCiudadBase": 10,
       "fuerzaCiudadPorPoblacion": 1,
-      "fuerzaAsentamiento": 8,
       "experienciaAtacar": 5,
       "experienciaDefender": 3,
       "fraccionVidaTrasCaptura": 0.5
     },
+    "caminos": { "tecnologia": "caminos-de-piedra", "costoOro": 5, "oroPorCiudadConectada": 1 },
+    "movimiento": { "extraRio": 1 },
     "horizonte": { "tecnologiaRequerida": "mecanica-celeste", "costoOroPorEtapa": [300, 400, 500] },
     "puntos": {
       "porPoblacion": 1,

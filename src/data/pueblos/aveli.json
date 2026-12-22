@@ -10,7 +10,7 @@
     "tecnologiaInicial": "fogon-comun",
     "tecnologiaOrigen": "pesca",
     "ventaja": {
-      "descripcion": "Empiezan con Pesca y con una canoa de balancín en el agua desde el turno 1.",
+      "descripcion": "Empiezan con Pesca y con una canoa de balancín en el agua desde el turno 1. Con Pesca pueden comprar un puerto desde el primer turno, y con él, más barcos.",
       "efectos": []
     },
     "unidadesIniciales": ["colono", "guerrero", "canoa-de-balancin"],
@@ -38,7 +38,7 @@
       "id": "canoas-de-balancin", "nombre": "Canoas de Balancín", "era": "aldeas", "capa": "propia", "pueblo": "aveli",
       "costo": 10, "requisitos": ["fogon-comun"],
       "desbloquea": { "unidades": ["canoa-de-balancin"] },
-      "descripcion": "Un tronco al costado que no deja volcar. Abre la canoa de balancín: más rápida y con más vista que la barca, que Avelí también puede comprar desde el turno 1 gracias a Pesca."
+      "descripcion": "Un tronco al costado que no deja volcar. Abre la canoa de balancín: más rápida y con más vista que la barca. Como todo barco, se compra en una ciudad con puerto (Avelí lo tiene a mano desde el turno 1 gracias a Pesca)."
     },
     "salinas": {
       "id": "salinas", "nombre": "Salinas", "era": "aldeas", "capa": "propia", "pueblo": "aveli",

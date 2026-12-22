@@ -143,6 +143,8 @@ export function rendimientoCiudad(datos: Datos, estado: Estado, ciudad: IdCiudad
   for (const e of c.edificios) if (tiene(datos.edificios, e)) sumar(total, datos.edificios[e]!.rendimiento);
   const efectos = [...efJugador, ...efCiudad];
   for (const e of efectos) if (e.tipo === 'rendimiento-ciudad') sumar(total, e.extra);
+  // Formato 5: ciudad unida a la capital (valor guardado en Ciudad.conectada), antes de los porcentajes.
+  if (c.conectada) total.oro += datos.reglas.caminos.oroPorCiudadConectada;
 
   // Porcentajes por recurso sobre el total; luego redondear y mínimo 0.
   for (const k of RECURSOS_RENDIMIENTO) {

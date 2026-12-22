@@ -441,7 +441,7 @@ function intentarMapa(ctx: Contexto, rngInicial: EstadoAleatorio): ResultadoInte
       }
       return n;
     };
-    const validos = todos.filter(
+    const todosValidos = todos.filter(
       (i) =>
         esTierraTransitable(i) &&
         // Regla del integrador (21 dic): el inicio no puede ser montaña; su terreno debe ser
@@ -452,6 +452,17 @@ function intentarMapa(ctx: Contexto, rngInicial: EstadoAleatorio): ResultadoInte
         inicios.every((o) => distancia(hexes[i]!, hexes[o]!) >= t.distanciaMinimaInicios) &&
         cuentaOrigen(i) >= g.minimoCasillasOrigen,
     );
+    // Regla del integrador (21 dic, etapa 4c): si terrenosOrigen tiene un terreno de agua, el inicio
+    // debe tocar agua (radio 1), para que la capital pueda comprar un puerto (pide agua en su
+    // territorio). Si ninguno la cumple, se usan los de antes (resguardo: no se rompe la generación).
+    const pideAgua = jug.terrenosOrigen.some((id) => Object.hasOwn(ctx.datos.terrenos, id) && ctx.datos.terrenos[id]!.esAgua);
+    const tocaAgua = (i: number): boolean =>
+      vecinosEnMapa(dim, hexes[i]!).some((h) => {
+        const j = indiceDeHex(dim, h);
+        return j !== null && terreno[j]!.esAgua;
+      });
+    const conAgua = pideAgua ? todosValidos.filter(tocaAgua) : todosValidos;
+    const validos = conAgua.length > 0 ? conAgua : todosValidos;
     if (validos.length === 0) return { ok: false, motivo: `no hay casilla de inicio válida para ${jug.id}`, rng };
     // Para dejar espacio a los que faltan: de los inicios posibles, la mitad más lejana a los ya puestos.
     let opciones = validos;
@@ -536,9 +547,10 @@ function intentarMapa(ctx: Contexto, rngInicial: EstadoAleatorio): ResultadoInte
               id: `a${posAsentamiento + 1}`,
               nombre: nombreDeLista(g.nombresAsentamientos, posAsentamiento),
               poblacion: g.poblacionAsentamiento,
-              // Formato 3: nace con la vida máxima de los asentamientos.
-              vida: datos.reglas.vidaAsentamiento,
+              // Formato 5: sin vida (los asentamientos ya no se atacan, se toman entrando).
             },
+      // Formato 5: ningún camino al generar (se compran con 'construir-camino').
+      camino: false,
     };
   });
   return { ok: true, casillas, inicios: inicios.map((i) => hexes[i]!), rng };
