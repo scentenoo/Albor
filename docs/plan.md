@@ -1,6 +1,6 @@
 # Plan de la versión web de Albor (MVP)
 
-Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-21 (etapa 4).
+Mantiene: **arquitecto** (con OK del integrador). Fuente: `docs/diseno.md`. Última revisión: 2026-12-21 (cierre de etapas 4 y 4b).
 
 **Ritmo:** ~7 h por semana (1 a 1,5 h al día, 5 días). **Libres:** 24, 25 y 31 dic, 1 ene.
 **Hito:** versión web jugable el **11 abr 2027**. Si el semestre empieza antes, se estiran las
@@ -18,7 +18,8 @@ pruebas-balance (P) · integrador (I, sesión principal: reparte, revisa, corre 
 | [x] | 1. Motor | 29 dic 2026 – 10 ene 2027 | Mapa hex con semilla, terrenos y recursos; consola con Node |
 | [x] | 2. Mapa en pantalla (liviana) | 11–24 ene 2027 | Mapa 3D, cámara con los dedos, tocar casilla → tarjeta |
 | [x] | 3. Turnos y ciudades | 25 ene – 14 feb 2027 | Unidades, combate previsto, ciudades, compras, terminar turno |
-| [ ] | 4. Investigación y pueblos | 15 feb – 7 mar 2027 | Árbol completo en datos, aparición, inspiración, consejero |
+| [x] | 4. Investigación y pueblos | 15 feb – 7 mar 2027 | Árbol completo en datos, aparición, inspiración, consejero |
+| [x] | 4b. Arte | (adelantada, 21 dic) | Luz, terreno vivo, recursos, fauna, ciudades, unidades y barcos con modelos; 60 fps en mediano |
 | [ ] | 5. Rivales y victorias | 8–28 mar 2027 | IA, guerra y paz, 3 victorias, simulador CSV |
 | [ ] | 6. Pulir y crónica | 29 mar – 11 abr 2027 | Crónica con gráficas, guardado, partida completa en el iPad |
 
@@ -103,7 +104,7 @@ solo suma contenido y reglas (aparición, inspiración, requisitos, consejero), 
 **Cierra con:** partida de 1 jugador (sin rivales) que se juega 40 turnos en pequeño y termina.
 **Probar:** `npm run dev -- --host` → fundar, comprar, mover, pelear contra un asentamiento libre, terminar turnos.
 
-## Etapa 4 — Investigación y pueblos (15 feb – 7 mar 2027) [ ]
+## Etapa 4 — Investigación y pueblos (15 feb – 7 mar 2027) [x]
 
 Contrato **formato 4** (21 dic): sección "Investigación y pueblos" de `docs/contratos.md`,
 `ApiInvestigacion` y `ArchivoPueblo` en `types.ts`. Lo marcado **(P4-1…P4-8)** espera la respuesta de
@@ -122,8 +123,12 @@ Samir; motor y datos pueden empezar con la propuesta (cambiarla después es poco
 con acciones al azar con semilla, sin IA); `npx tsc --noEmit`, `npm test` y `npm run build` sin errores.
 **Probar:** `npm run dev -- --host` → elegir pueblo → tocar el número de ciencia → árbol con el consejero;
 explorar hasta ver costa/montaña y ver aparecer ramas; poner una ciudad junto a hierro y ver la inspiración.
+**Cerró (21 dic):** 15 de 15 simulaciones llegan a la cumbre (medias Tarqa 50,0 · Avelí 47,4 · Kauri 48,4,
+`docs/balance/etapa4-cumbre.md`); `tsc`, 408/408 pruebas y build en verde; contratos revisados (formato 4).
+Decisiones de interfaz que siguen como están hasta que Samir diga otra cosa: requisitos marcados al tocar una
+ficha (sin líneas), colores fijos de casco/pañuelo/plumas, el árbol se cierra al elegir, techos de Tarqa.
 
-## Etapa 4b — Arte (rama `etapa-4b-arte`) [ ]
+## Etapa 4b — Arte (rama `etapa-4b-arte`) [x]
 Guía completa en `docs/biblia-arte.md` (pedida por Samir el 21 dic). Solo toca `src/render`, `src/ui`, `public`.
 Aprobado: Playwright 1.65.2 para capturas, modelos CC0 (KayKit, Quaternius) y `npx @gltf-transform/cli`.
 - Pase 1 · I: luz y atmósfera (fondo, hemisférica + sol, ACES, niebla), sombras PCF estáticas + manchas
@@ -132,6 +137,9 @@ Aprobado: Playwright 1.65.2 para capturas, modelos CC0 (KayKit, Quaternius) y `n
 - Pase 3 · I: ciudades, edificios, cumbres, barcos y unidades de los 3 pueblos con modelos.
 **Cierra con:** 60 fps en el iPad en mediano, `calls < 150`, pruebas y build en verde, capturas revisadas;
 merge a `main` solo con el OK de Samir.
+**Cerró (21 dic):** Samir lo probó en el iPad: 60 fps en mediano y le gusta; en `main` (322436c) y publicado.
+Mediano revelado: 54 llamadas, ~86 mil triángulos. Parámetros de revisión (`?revelar`, `?vista`, `?olas`,
+`?sombras`, `?vitrina`, `?demo=ciudad`): ver `docs/contratos.md`, "Parámetros de la dirección".
 
 ## Etapa 5 — Rivales y victorias (8–28 mar 2027) [ ]
 
@@ -142,6 +150,18 @@ merge a `main` solo con el OK de Samir.
 | 2 | UI ‖ IA | Pantalla de diplomacia al tocar la capital rival, panel de progreso de victorias, resumen corto del turno rival |
 | 3 | P | Pruebas de cada victoria y del límite; `npm run sim -- --partidas 500 --mapa mediano` → informe en `docs/balance/` con tasa por pueblo e intervalo de confianza |
 | 4 | D | Ajustes de balance según el informe (una ronda; una segunda en la etapa 6 si hace falta) |
+
+**Pendientes que vienen de las etapas 4 y 4b:**
+- P (tras IA): volver a medir el turno de la cumbre **con rivales** y con un jugador que también investiga el
+  tronco (la simulación de la etapa 4 solo investigaba el camino); si se sale de 40–60, D ajusta costos.
+- P: prueba de rendimiento con **60+ unidades** a la vista en mediano (triángulos y llamadas; meta
+  `calls < 150`, estimado ~120 mil triángulos). UI corrige si se pasa.
+- UI ‖ I: el JS principal pesa **805 KB**, sobre el aviso de 800 KB (`chunkSizeWarningLimit`): partir en
+  trozos (p. ej. vitrina y elegir pueblo con import dinámico) en vez de subir el límite.
+- I: en `vite.config.ts`, `optimizeDeps.include` nombra `three/examples/jsm/...` y el código importa
+  `three/addons/...`; confirmar en dev que ya no sale el 504 en la primera carga.
+- A (propuesta de datos-pueblos, espera OK): que una unidad única pueda pedir la `tecnologiaOrigen` de su
+  pueblo (la canoa volvería a reemplazar a la barca con Pesca).
 
 **Cierra con:** 500 partidas sin errores, todas terminan; ningún pueblo fuera de ~1/3 ± 10 puntos.
 **Probar:** partida pequeña completa contra 2 rivales en Safari; en PowerShell `npm run sim -- --partidas 20 --mapa pequeno`.
@@ -184,6 +204,9 @@ y mientras tanto sigue sirviendo la versión de la pantalla de inicio.
 | Pueblos repetidos | `coloresAlternos` y `nombresAlternos` en cada pueblo ("Tarqa del Norte"); si faltan, el motor varía el color y usa "Tarqa II" |
 | Niebla | **Azul pizarra oscuro** (`?niebla=1`, por defecto), elegida por Samir el 21 dic; las variantes 2 y 3 quedan solo para comparar. Bandera simple por ahora: se rediseña en la etapa 4 con los pueblos |
 | Etapa 4 (P4-1…P4-8) | Samir aceptó todas las propuestas (21 dic): inspiración por tener el recurso en territorio, permanente; recurso estratégico solo en unidades y ramas de terreno; cumbre = efecto fuerte + 50 puntos; barcos solo por agua, Avelí con canoa; eras sin bloqueo; ramas ocultas no se muestran ("Quedan N"); elegir pueblo con 3 tarjetas; doctrinas después del MVP |
+| Tocar una unidad propia | **Un toque solo la selecciona** y marca sus movimientos; el **segundo toque** abre la tarjeta (pedido de Samir, 21 dic: la tarjeta tapaba casillas vecinas) |
+| Fauna de Quaternius | Modelos bajo **QAL v1.0** aceptados por Samir (21 dic), además de los CC0 (KayKit, Quaternius) |
+| Inspiración de estilo | `CLAUDE.md` permite inspirarse en **principios de estilo** (diorama low-poly, claridad tipo ajedrez, jerarquía de color); sigue prohibido copiar nombres, pueblos, unidades, íconos, modelos o el aspecto concreto de otro juego |
 
 ## Riesgos abiertos
 

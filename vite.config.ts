@@ -13,7 +13,7 @@ export default defineConfig({
   // Los cargadores de modelos se importan tarde (import dinámico); sin esto, en dev la primera
   // carga tras agregarlos daba 504 hasta recargar.
   optimizeDeps: {
-    include: ['three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/libs/meshopt_decoder.module.js'],
+    include: ['three/addons/loaders/GLTFLoader.js', 'three/addons/libs/meshopt_decoder.module.js'],
   },
   test: {
     include: ['tests/**/*.test.ts'],

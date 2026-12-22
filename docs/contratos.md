@@ -707,6 +707,21 @@ anuncia a todos con el nombre del pueblo.
   la costa" usando `apareceCon` y el terreno o recurso de la casilla `lugar`; "Inspiración: Fundición cuesta 30 %
   menos").
 
+### Parámetros de la dirección (solo UI, desde la etapa 4b)
+Se leen en `src/main.ts` / `src/ui/partida.ts` / `src/ui/vitrina.ts`. Ninguno cambia reglas, datos ni el
+motor; solo `?semilla`, `?tamano` y `?pueblo` cambian la config de `crearPartida`, y solo `?demo=ciudad`
+manda una acción.
+
+| Parámetro | Qué hace | ¿Toca el estado? |
+| --- | --- | --- |
+| `?semilla=N`, `?tamano=mediano`, `?pueblo=tarqa\|aveli\|kauri` | Config de la partida (inválido → se ignora) | Solo la config de `crearPartida` |
+| `?demo=ciudad` | Al empezar, el primer colono del jugador activo manda `fundar-ciudad` por `enviar` (como tocar "Fundar"); si el motor la rechaza, sigue igual | Sí, por una **acción legal** del flujo normal |
+| `?revelar=1` | El render dibuja todo como niebla 2. La tarjeta y los toques siguen usando la niebla real | No (solo dibujo; es para revisar arte, deja ver a través de la niebla) |
+| `?vista=mapa\|cerca\|media` | Zoom inicial de la cámara | No |
+| `?olas=0`, `?sombras=0` | Apagan oleaje/animación del shader y sombras del sol | No |
+| `?fps=1`, `?dpr=1\|1.5\|2`, `?aa=0\|1`, `?niebla=1\|2\|3` | Medir y comparar en el iPad | No |
+| `?vitrina=unidades\|base\|barcos\|ciudad` | Arma con `structuredClone` una **copia de muestra** del estado (unidades y ciudades de ejemplo) que solo se pasa a `crearMapa`; no se guarda en `partida.ts`, no va al motor y no se arranca el juego (`crearJuego` no se llama) | No: es la **única excepción** a "solo el motor crea estados", permitida porque esa copia nunca se juega ni se guarda |
+
 ### Mínimo de datos desde la etapa 4
 | Archivo | Qué |
 | --- | --- |
@@ -762,3 +777,4 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-21 | 3 (sin cambio) | Regla de `capitalOriginal`: fundada, sumada o asentamiento vencido sí; ciudad capturada a otro jugador nunca | Decisión del integrador al cerrar la etapa 3 | motor (ya lo cumple), pruebas-balance |
 | 2026-12-21 | 4 | `Jugador.inspiraciones`; evento `inspiracion`; `CondicionAparicion` con listas (`terrenos`, `recursos`); `Efecto`: + `movimiento-terreno`, `defensa-terreno`, `movimiento-extra`, `curacion-extra`, `puntos`, − `unidad-naval-inicial`; `DefPueblo`: + `tecnologiaOrigen?`, `coloresAlternos?`, `nombresAlternos?`, `soloPruebas?`, `aspecto.emblema?`; `ArchivoPueblo`; `ApiInvestigacion` + `InfoTecnologia` + `EstadoTecnologia` (`investigacion.ts`); sección "Investigación y pueblos" (forma del árbol, qué es investigable y sus rechazos, aparición, inspiración con costo en enteros, requisito de recurso, barcos, efectos nuevos, pueblos repetidos, consejero con fórmula fija, cumbre, uso en UI, mínimo de datos). Reglas de juego P4-1…P4-8 provisionales | Etapa 4: árbol completo y pueblos sin que motor ni datos adivinen (cambios técnicos aprobados de antemano por el integrador; lo de diseño espera a Samir) | motor, datos-pueblos, interfaz-arte, pruebas-balance; ia-rivales (consejero) en la etapa 5 |
 | 2026-12-21 | 4 (sin cambio) | Aclaraciones: `terrenosOrigen` puede tener agua y cuenta cualquier casilla de esos terrenos (generación, paso 6); consejero: frases 4 y 5 con el `n` del recurso/terreno nombrado (los puntos siguen con el total), empates de las frases 6 y 7; decisiones mínimas de motor: `tecnologiaOrigen` conocida tras la inicial y aparecida sin evento (si no es de terreno, solo conocida), barcos iniciales en la primera agua libre de `hexesEnRadio`, nombres "X II"/color variado del motor, `movimiento-extra` de una tecnología completada en el cierre cuenta en su paso 4. Comentario de `DefPueblo.terrenosOrigen` en `types.ts` | El contrato callaba esos casos (entrada de motor, etapa 4, paso 1); sin agua Avelí con `["costa"]` no generaba mapa (OK del integrador) | motor (frase 4/5 del consejero: hoy pone el total), pruebas-balance (prueba "terrenosOrigen de tierra" y consejero), datos-pueblos (nada) |
+| 2026-12-21 | 4 (sin cambio) | Sección "Parámetros de la dirección": lista de parámetros de la UI, solo `?demo=ciudad` manda una acción (legal, por `enviar`); `?vitrina` arma una copia de muestra que solo se dibuja (única excepción a "solo el motor crea estados", nunca se juega ni se guarda) | Cierre de las etapas 4 y 4b: dejar escrito lo que agregó el arte (pedido del integrador) | interfaz-arte, pruebas-balance (nada nuevo que probar) |
