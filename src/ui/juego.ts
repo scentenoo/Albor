@@ -24,9 +24,10 @@ import { crearBotonTurno } from './botonTurno.ts';
 import { contenidoCasilla, contenidoCiudad, contenidoPrevision, contenidoUnidad, opcionesUnidad, type Contexto } from './contenidos.ts';
 import { crearEtiquetas } from './etiquetas.ts';
 import { crearPantallaFin } from './fin.ts';
+import { crearGuardadoAuto, type GuardadoAuto } from './guardado.ts';
 import { crearPantallaInvestigacionPerezosa } from './investigacionPerezosa.ts';
 import type { PantallaDiplomacia } from './diplomacia.ts';
-import { alCambiar, enviar, motivoRechazo, motor, nuevaPartida, partidaActual, sortearSemilla, type Eleccion } from './partida.ts';
+import { alCambiar, enviar, motivoRechazo, motor, nuevaPartida, partidaActual, partidaSiHay, sortearSemilla, type Eleccion } from './partida.ts';
 import type { PantallaProgreso } from './progreso.ts';
 import { crearLineaRecursos } from './recursos.ts';
 import { crearTarjeta } from './tarjeta.ts';
@@ -47,6 +48,14 @@ export interface Juego {
   tocar(x: number, y: number): void;
 }
 
+/** Cómo arranca el juego (etapa 6). */
+export interface OpcionesJuego {
+  /** Guardado automático encendido (apagado con parámetros de prueba en la dirección). */
+  guardar: boolean;
+  /** La partida viene del guardado ("Seguir partida"); `aviso` = el de cargarPartida (otros datos). */
+  cargada: { aviso: string | null } | null;
+}
+
 export function crearJuego(
   capa: HTMLElement,
   esc: Escena,
@@ -54,6 +63,7 @@ export function crearJuego(
   params: URLSearchParams,
   /** Muestra la pantalla de elegir pueblo, rivales y dificultad (para "Nueva partida"). */
   pedirPueblo: (alElegir: (eleccion: Eleccion) => void) => void,
+  opciones: OpcionesJuego = { guardar: false, cargada: null },
 ): Juego {
   const datos = motor.datos;
   let estado: SoloLectura<EstadoJuego> = partidaActual(); // copia de lectura de la partida actual
@@ -82,6 +92,8 @@ export function crearJuego(
     mapa.resaltar(null);
   });
   const avisos = crearAvisos(capa, () => colocarTarjeta());
+  // Etapa 6: guardado automático (src/ui/guardado.ts). Si no se puede guardar, un aviso discreto por partida.
+  const guardado: GuardadoAuto | null = opciones.guardar ? crearGuardadoAuto(partidaSiHay, (texto) => avisos.agregar(texto, 'malo')) : null;
   const investigacion = crearPantallaInvestigacionPerezosa(capa, {
     datos,
     estado: () => estado,
@@ -297,6 +309,11 @@ export function crearJuego(
     estado = nuevo;
     yo = jugadorPantalla(estado).id;
     validas = motor.accionesValidas(estado, yo);
+    // Cuándo se guarda (contrato): partida nueva, al empezar tu turno (ya jugaron los rivales) y al terminar.
+    const empiezaMiTurno = estado.jugadorActivo === yo && (anterior.jugadorActivo !== yo || anterior.turno !== estado.turno);
+    const recienTerminada = anterior.final.estado !== 'terminada' && estado.final.estado === 'terminada';
+    if (reiniciando) guardado?.nuevaPartida();
+    if (guardado !== null && (reiniciando || empiezaMiTurno || recienTerminada)) guardado.guardar(estado);
     if (reiniciando) {
       reiniciando = false;
       sel = null;
@@ -381,6 +398,18 @@ export function crearJuego(
     if (j !== undefined && j.investigacionActual === null && validas.some((a) => a.tipo === 'investigar')) {
       avisos.agregar('Elige qué investigar: toca la ciencia, arriba', 'info');
     }
+  }
+
+  /** Centra la cámara en tu capital si la tienes a la vista; si no, queda en tu inicio. */
+  function centrarEnCapital(): void {
+    const j = estado.jugadores[yo];
+    const capital = j?.capitalOriginal === null || j === undefined ? undefined : estado.ciudades[j.capitalOriginal];
+    const propia = capital?.dueno === yo ? capital : Object.values(estado.ciudades).find((c) => c.dueno === yo);
+    if (propia === undefined || propia.mundo !== mapa.mundo) return;
+    const i = indiceDe(propia.posicion);
+    if (i === null) return;
+    const c = mapa.centroDe(i);
+    esc.camara.centrar(c.x, c.z);
   }
 
   function bienvenida(): void {
@@ -594,7 +623,17 @@ export function crearJuego(
 
   alCambiar(alCambiarEstado);
   refrescarPantalla();
-  bienvenida();
+  if (opciones.cargada === null) {
+    guardado?.guardar(estado); // partida nueva: se guarda enseguida (pisa la anterior)
+    bienvenida();
+  } else {
+    // Seguir partida: cámara en la capital (o en el inicio) y un aviso de dónde quedaste.
+    centrarEnCapital();
+    avisos.agregar(`Seguimos: turno ${estado.turno} de ${estado.limiteTurnos}`, 'info');
+    if (opciones.cargada.aviso !== null) avisos.agregar(opciones.cargada.aviso, 'malo');
+    pedirInvestigacion();
+    if (estado.final.estado === 'terminada') fin.mostrar(estado, yo);
+  }
   // Si el primero en jugar es un rival (no pasa hoy: el humano va primero), juega ya.
   jugarRivalesSiToca();
   // ?panel=diplomacia|victorias (para capturas y pruebas a ojo): abre esa pantalla al empezar. La

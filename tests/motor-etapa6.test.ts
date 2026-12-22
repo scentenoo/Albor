@@ -425,3 +425,56 @@ describe('M4: turnoDecisivo', () => {
     expect(m.every((h) => e.cronica.hitos.includes(h as Evento))).toBe(true);
   });
 });
+
+// -----------------------------------------------------------------------------
+// Decisión I (etapa 6): sin 'cerca-de-ganar' con ganador; 'partida-terminada' es el último hito
+// -----------------------------------------------------------------------------
+
+/** Pequeño de 3 IA hasta el final (como la partida donde pruebas-balance vio la falla). */
+function partida3IA(semilla: number): SoloLectura<EstadoJuego> {
+  let e: SoloLectura<EstadoJuego> = motor.crearPartida(configIA(semilla, 'pequeno', 3));
+  const tope = topeTurnos(e);
+  for (let k = 0; k < tope && e.final.estado !== 'terminada'; k++) e = jugarTurno(motor, e, e.jugadorActivo).estado;
+  return e;
+}
+
+/** ¿'partida-terminada' aparece una sola vez y es el último hito? */
+function terminadaAlFinal(e: SoloLectura<EstadoJuego>): boolean {
+  const tipos = e.cronica.hitos.map((h) => h.tipo);
+  return tipos.filter((t) => t === 'partida-terminada').length === 1 && tipos[tipos.length - 1] === 'partida-terminada';
+}
+
+describe('I: tras la victoria no hay cerca-de-ganar y partida-terminada cierra la crónica', () => {
+  it('pequeño 3 IA semilla 3: ningún cerca-de-ganar después de partida-terminada', () => {
+    const e = partida3IA(3);
+    expect(e.final.estado).toBe('terminada');
+    expect(terminadaAlFinal(e)).toBe(true);
+    // Ni siquiera en el mismo turno de la victoria (antes salía uno por Puntuación en el turno 40).
+    const iVictoria = e.cronica.hitos.findIndex((h) => h.tipo === 'victoria');
+    expect(e.cronica.hitos.slice(iVictoria).some((h) => h.tipo === 'cerca-de-ganar')).toBe(false);
+    const m = cronica.momentosClave(datos, e, e.ordenJugadores[0]!);
+    const iV = m.findIndex((h) => h.tipo === 'victoria');
+    expect(m.slice(iV).some((h) => h.tipo === 'cerca-de-ganar')).toBe(false);
+  }, 60_000);
+
+  it('en general: partida-terminada es el último hito (pequeño 3 IA y 2 IA, varias semillas)', () => {
+    for (const s of [1, 2, 4]) expect(terminadaAlFinal(partida3IA(s)), `3 IA semilla ${s}`).toBe(true);
+    for (const s of [5, 11]) expect(terminadaAlFinal(partidaIA(s)), `2 IA semilla ${s}`).toBe(true);
+  }, 120_000);
+
+  it("con seguirTrasVictoria true ('ganada') tampoco sale cerca-de-ganar tras la victoria", () => {
+    const e = cienciaListo(true);
+    const r = aplicar(e, comprarEtapa('j0', 'c1'));
+    expect(r.estado.final.estado).toBe('ganada');
+    expect(r.eventos.some((x) => x.tipo === 'cerca-de-ganar')).toBe(false);
+    // j1 sigue a una etapa de la meta: al pasar turnos tampoco se le marca "cerca".
+    const s = hastaTurnoDe(r.estado, 'j1');
+    expect(s.cronica.hitos.some((h) => h.tipo === 'cerca-de-ganar')).toBe(false);
+  });
+
+  it('con victoria a media ronda (seguirTrasVictoria false) el último hito es partida-terminada', () => {
+    const r = aplicar(cienciaListo(false), comprarEtapa('j0', 'c1'));
+    expect(terminadaAlFinal(r.estado)).toBe(true);
+    expect(r.eventos.some((x) => x.tipo === 'cerca-de-ganar')).toBe(false);
+  });
+});

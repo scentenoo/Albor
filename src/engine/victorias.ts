@@ -198,6 +198,9 @@ export function revisarVictorias(datos: Datos, estado: EstadoJuego, eventos: Eve
 
 /** Justo después de revisarVictorias: 'cerca-de-ganar' una sola vez por jugador y vía. */
 export function revisarCercaDeGanar(datos: Datos, estado: EstadoJuego, eventos: Evento[]): void {
+  // Decisión del integrador (I, etapa 6): con ganador ('ganada') o partida 'terminada' ya no hay
+  // "cerca de ganar"; así 'partida-terminada' es siempre el último hito de la crónica.
+  if (estado.final.estado !== 'en-curso') return;
   // Atajo (mismo resultado): antes del 75 % de los turnos nadie está cerca por Puntuación (esa victoria
   // solo llega al límite), así que no hace falta contar los puntos de todos en cada acción.
   const puntuacionPosible = estado.turno * 100 >= umbralEntero(datos) * estado.limiteTurnos;

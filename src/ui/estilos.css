@@ -604,6 +604,16 @@ button.recurso:active {
 }
 .pantalla-fin {
   align-items: center;
+  /* Etapa 6: opaco (antes se veían el mapa y la línea de recursos detrás de la gráfica). */
+  background: #17110d;
+}
+/* El anuncio de victoria sí deja ver un poco el mapa detrás. */
+.pantalla-fin.fin-anuncio {
+  background: rgba(20, 14, 11, 0.9);
+}
+/* La crónica abierta desde el inicio va encima de las tarjetas de pueblo (z-index 60). */
+.pantalla-fin-inicio {
+  z-index: 70;
 }
 .pantalla-fin .pantalla-hoja {
   max-height: 100%;
@@ -659,9 +669,15 @@ button.recurso:active {
   fill: rgba(246, 231, 207, 0.75);
   font-size: 15px;
 }
+/* Turno decisivo: claro y con guiones cortos (las rayas largas son de los pueblos repetidos). */
 .grafica-decisivo {
-  stroke: #f2c94c;
+  stroke: rgba(246, 231, 207, 0.85);
   stroke-width: 2;
+}
+.grafica-decisivo-texto {
+  fill: rgba(246, 231, 207, 0.9);
+  font-size: 14px;
+  font-weight: 700;
 }
 .grafica-vacia {
   padding: 24px 12px;
@@ -685,6 +701,14 @@ button.recurso:active {
 }
 .grafica-pueblo-tenue {
   opacity: 0.5;
+}
+/* Muestra de la línea en la leyenda: mismo color y trazo (continuo, rayas o puntos) que en la gráfica. */
+.grafica-muestra {
+  display: inline-flex;
+  flex: none;
+}
+.grafica-muestra svg {
+  display: block;
 }
 .grafica-punto {
   width: 14px;
@@ -1780,3 +1804,75 @@ button.recurso:active {
 /* Segundo paso: "Otro pueblo" y "Empezar" reparten el ancho (1 : 2). */
 .rivales-volver { flex: 1 1 0; }
 .rivales-empezar { flex: 2 1 0; }
+
+/* --- Etapa 6: "se decidió en el turno k" y momentos clave (src/ui/momentos.ts) --------------- */
+.fin-decisivo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-left: 4px solid rgba(246, 231, 207, 0.85);
+  border-radius: 8px;
+  background: rgba(246, 231, 207, 0.07);
+}
+.fin-decisivo-turno { font-size: 18px; }
+.fin-decisivo-frase { font-size: 16px; opacity: 0.9; }
+.momentos {
+  list-style: none;
+  margin: 4px 0 14px;
+  padding: 0;
+}
+.momento {
+  display: grid;
+  grid-template-columns: 34px 78px 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 3px 8px;
+  border-radius: 10px;
+}
+.momento-mio { background: rgba(242, 201, 76, 0.1); }
+.momento-icono {
+  --color-pueblo: #cccccc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--color-pueblo);
+  background: rgba(246, 231, 207, 0.08);
+  color: var(--color-pueblo);
+}
+.momento-victoria { background: #f2c94c; border-color: #f2c94c; color: #2a1d12; }
+.momento-turno { font-size: 14px; opacity: 0.7; white-space: nowrap; }
+.momento-frase { font-size: 16px; line-height: 1.3; }
+
+/* --- Etapa 6: inicio con la partida guardada (src/ui/inicio.ts) ------------------------------ */
+.inicio-hoja {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+.inicio-seguir { margin-top: 8px; }
+.inicio-seguir .pueblo-jugar { font-size: 22px; padding: 16px; }
+.inicio-rechazo {
+  border-color: #f08a78;
+  color: #ffd9d1;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.inicio-boton-nueva,
+.inicio-boton-cronica {
+  align-items: center;
+}
+.inicio-boton-cronica {
+  width: auto;
+  margin: 0 0 16px;
+  min-height: 44px;
+  font-size: 15px;
+}
+.inicio-nota { margin: -8px 0 14px; font-size: 14px; }

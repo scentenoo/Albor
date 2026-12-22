@@ -68,10 +68,10 @@ describe('Dominio', () => {
     expect(r.estado.victorias).toEqual([{ jugador: 'j0', via: 'dominio', turno: 1 }]);
     expect(eventosDe(r.eventos, 'victoria')).toEqual([{ tipo: 'victoria', turno: 1, jugador: 'j0', lugar: null, victoria: { jugador: 'j0', via: 'dominio', turno: 1 } }]);
     expect(motor.progresoVictorias(r.estado)['j0']!.dominio).toEqual({ fraccion: 1, detalle: '2 de 2 capitales', cerca: true });
-    // Orden: los de la acción (captura) antes que la victoria, y cerca-de-ganar justo después.
+    // Orden: los de la acción (captura) antes que la victoria; con la partida ya ganada no sale cerca-de-ganar (I, etapa 6).
     const t = tipos(r.eventos);
     expect(t.indexOf('ciudad-capturada')).toBeLessThan(t.indexOf('victoria'));
-    expect(t.indexOf('victoria')).toBeLessThan(t.indexOf('cerca-de-ganar'));
+    expect(t).not.toContain('cerca-de-ganar');
   });
 
   it('3 jugadores: con 2 de 3 no gana (ni está cerca: 200 < 225); con las 3, sí', () => {

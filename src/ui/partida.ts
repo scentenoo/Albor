@@ -146,6 +146,21 @@ export function nuevaPartida(params: URLSearchParams, eleccion: Eleccion, semill
   return estado;
 }
 
+/**
+ * Etapa 6: entra una partida guardada (ya revisada por cargarPartida del motor) como la actual,
+ * igual que entra la de crearPartida.
+ */
+export function cargar(guardada: SoloLectura<EstadoJuego>): SoloLectura<EstadoJuego> {
+  estado = guardada;
+  for (const o of oyentes) o(estado, []);
+  return estado;
+}
+
+/** La partida actual o null si todavía no hay (para guardar al esconder la página). */
+export function partidaSiHay(): SoloLectura<EstadoJuego> | null {
+  return estado;
+}
+
 /** La partida actual, solo para leer. */
 export function partidaActual(): SoloLectura<EstadoJuego> {
   if (estado === null) throw new Error('Todavía no hay partida.');

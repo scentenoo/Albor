@@ -1096,7 +1096,9 @@ eliminado en `ordenJugadores`, solo las vías de `victoriasActivas` que ese juga
   etapa: 1 de 2 en pequeño, 2 de 3 en mediano; **no** usa `umbralCerca`, que con metas de 2–3 etapas solo se cumplía al
   ganar); puntuación: es el líder (empate: el primero en `ordenJugadores`) y `turno × 100 ≥ u × limiteTurnos`. Una vía ya ganada también tiene `cerca: true`. Justo
   después de revisar victorias, si `cerca` y la vía no está en `X.cercaDeGanar` → se agrega y evento `cerca-de-ganar`
-  (`jugador` = X, `quien` = X, `lugar` = null). Una sola vez por vía y partida.
+  (`jugador` = X, `quien` = X, `lugar` = null). Una sola vez por vía y partida. **(I, 22 dic)** Solo mientras
+  `final.estado === 'en-curso'`: si ya es `'ganada'` o `'terminada'` no se agrega nada a `cercaDeGanar` ni sale el
+  evento (no tiene sentido "quedó cerca" de quien ya ganó, y así `partida-terminada` es siempre el último hito).
 - **Comprar una etapa** (`comprar-etapa-horizonte`), en este orden: la ciudad existe ("Esa ciudad no existe.",
   anotado: lo hace el motor); ciudad propia ("Esa ciudad no es tuya."); conoce
   `horizonte.tecnologiaRequerida` ("Hace falta {nombre}."); `especializacion === 'academia'` ("Solo en una Academia.");
@@ -1118,8 +1120,11 @@ eliminado en `ordenJugadores`, solo las vías de `victoriasActivas` que ese juga
 - **Orden de eventos de una acción (reemplaza al de la 4c):** los de la acción → eliminados → conexión → conocidos →
   victorias → cerca de ganar → fin por humanos eliminados → aparición → inspiración. **(I)** El fin por humanos va
   después de victorias y cerca: si la captura que elimina al último humano da Dominio, primero se anota la victoria
-  (el final sale `'terminada'` con ese ganador). `cerca-de-ganar` también sale en la acción que termina la partida
-  (una victoria con `seguirTrasVictoria: false` da `victoria`, `partida-terminada` y luego sus `cerca-de-ganar`).
+  (el final sale `'terminada'` con ese ganador). **(I, 22 dic)** `cerca-de-ganar` **no** sale si, tras revisar
+  victorias, `final.estado` ya no es `'en-curso'` (`'ganada'` o `'terminada'`): la acción que da la primera victoria
+  (con o sin `seguirTrasVictoria`) emite `victoria` (y `partida-terminada` si corresponde) sin `cerca-de-ganar`, y las
+  acciones siguientes de una partida `'ganada'` tampoco lo emiten. Así `partida-terminada` es siempre el **último**
+  evento de la acción que termina la partida y el último hito de la crónica.
 - **Seguir jugando (UI, P5-9):** al primer `victoria` con `final.estado === 'ganada'`: aviso grande "{nombre} ganó por
   {vía}" con "Ver final" (resumen simple de puntos y medallas hasta que llegue la crónica en la etapa 6) y "Seguir jugando"
   (se cierra y se sigue hasta el límite). Ver el final no cambia el estado; se puede volver.
@@ -1246,7 +1251,8 @@ Reglas de la foto **(A)**:
 Entran **todos** los eventos de estos tipos, de todos los jugadores, en el orden en que salieron (copia propia):
 `ciudad-fundada`, `ciudad-capturada`, `asentamiento-sumado`, `ciudad-especializada`, `tecnologia-completada`,
 `jugador-eliminado`, `victoria`, `partida-terminada` (como hoy) y **(A) nuevos en la etapa 6:** `guerra-declarada`,
-`paz-firmada`, `cerca-de-ganar` y `compra` **solo** con `que === 'etapa-horizonte'`. (Mediano al turno 60: ≈ 210 hitos,
+`paz-firmada`, `cerca-de-ganar` (solo mientras la partida está `'en-curso'`, decisión (I) del 22 dic) y `compra`
+**solo** con `que === 'etapa-horizonte'`. `partida-terminada`, si está, es siempre el **último** hito. (Mediano al turno 60: ≈ 210 hitos,
 ≈ 23 000 caracteres; con los nuevos, unos pocos más.) Los hitos se guardan sin filtrar por niebla: quién ve qué lo
 decide `momentosClave` al mostrarlos.
 
@@ -1436,3 +1442,4 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-22 | 6 (sin cambio) | Sección "Estados que comparten partes": `aplicarAccion` devuelve una copia ligera (casillas por encima con `hex`/`vestigio`/`asentamiento` compartidos, niebla con `slice`, registros de crónica compartidos); el estado de entrada y el devuelto son de solo lectura para todos; quien cambie algo copia antes con `structuredClone`; el motor reemplaza (no muta) esas partes. Invariante 3 y "Quién escribe el estado" al día; comentario de `Motor.aplicarAccion` en `types.ts` (sin cambio de firma) | Motor: `aplicarAccion` copia menos (turno de IA medio 46 → 28 ms) (pedido del integrador) | todos los que leen estados: interfaz-arte, ia-rivales, pruebas-balance (prueba con `congelarTodo`), motor (no mutar partes compartidas) |
 | 2026-12-22 | 6 (sin cambio) | Cierre de la etapa 5: `?vitrina=ejercito` documentado (qué cambia en la copia: `inicio`, niebla, unidades, ciudades). Revisión sin violaciones: `src/ui`/`src/render` dentro de sus imports, motor sin `Math.random`/`Date.now`, IA con `ApiIA` exacta y azar local, `costoEtapaHorizonte` en motor, IA y UI. `types.ts` sin cambio | Revisión de cierre de la etapa 5 (pedido del integrador) | nadie (solo documenta lo hecho) |
 | 2026-12-22 | 6 (sin cambio) | Etapa 6: `ResultadoAccion` (ok) y `ApiIA.jugarTurno` devuelven `SoloLectura<EstadoJuego>` (I); comentario de `ApiIA` nombra `victorias.ts` (`costoEtapaHorizonte`); sección 12 de `types.ts`: `ApiGuardado` (`serializar`, `cargarPartida` → `ResultadoCarga`), `ApiCronica` (`turnoDecisivo`, `momentosClave`), `RazonDecisiva`; comentarios de `Cronica` y `versionFormato`. Sección "Pulir y crónica": foto final a media ronda, hitos nuevos, momentos clave, turno decisivo, validación y mensajes de carga, guardado en `localStorage` (ranura, cuándo, tamaño medido), "Seguir" en el inicio, pantalla final con gráficas SVG. Sin campo nuevo en el estado | Etapa 6 (pedido del integrador; OK (I) para `SoloLectura` y el comentario; lo demás (A), Samir lo revisa) | motor (`guardado.ts`, `cronica.ts`, hitos en `acciones/index.ts`, foto final en `terminarPartida`, `copia-ligera.ts`), ia-rivales (`ai/index.ts`, `scripts/sim.ts`), interfaz-arte (`ui/partida.ts`, `ui/guardado.ts`, `ui/cronica.ts`, `ui/fin.ts`, menú de inicio), pruebas-balance (tipos en pruebas, `reglas-render.test.ts`, guardado y crónica) |
+| 2026-12-22 | 6 (sin cambio) | Decisión (I): `cerca-de-ganar` solo mientras `final.estado === 'en-curso'` (ni en la acción de la primera victoria ni después, en `'ganada'` o `'terminada'`); `partida-terminada` es siempre el último evento de la acción que termina y el último hito. Reemplaza la frase "`cerca-de-ganar` también sale en la acción que termina la partida" (huecos de la etapa 5). `types.ts` sin cambio | pruebas-balance vio un "quedó cerca de ganar" por Puntuación después de `partida-terminada` (pequeño 3 IA, semilla 3) que entraba a los momentos clave (OK del integrador, (I)) | motor (ya hecho en `revisarCercaDeGanar`, `victorias.ts`), pruebas-balance (`tests/victorias.test.ts:74` debe pedir que no haya `cerca-de-ganar` en esa acción), interfaz-arte (nada) |

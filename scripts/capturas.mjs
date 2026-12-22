@@ -76,6 +76,16 @@ const VISTAS = [
   //     la partida", solo tú y tus conocidos). La segunda cambia a Territorio y resalta el 2.º pueblo.
   { nombre: 'j-fin', url: '?pueblo=tarqa&tamano=mediano&semilla=42&demo=mitad&panel=fin&fps=1', ancho: 1024, alto: 768, escala: 2, mirar: '.grafica' },
   { nombre: 'j-fin-territorio', url: '?pueblo=kauri&semilla=42&demo=mitad&panel=fin&fps=1', ancho: 768, alto: 1024, escala: 2, clics: ['[data-variable="territorio"]', '.grafica-pueblo:nth-child(2)'], mirar: '.grafica' },
+  // (k) etapa 6 ronda 2: guardado y crónica. Sin parámetros (el guardado solo funciona así): se elige
+  //     pueblo, se empieza (se guarda), se recarga la página y sale "Seguir partida"; en la segunda se
+  //     toca "Seguir" y vuelve el mapa. Luego la crónica de una partida terminada (?demo=final juega
+  //     sola hasta el límite, mediano con 4 rivales: pueblos repetidos), arriba y en los momentos clave.
+  { nombre: 'k-inicio-seguir', url: '', ancho: 1024, alto: 768, escala: 2, sinMapa: true, pasos: [{ clic: '.pueblo' }, { clic: '.rivales-empezar' }, { esperar: 'canvas[data-ready="1"]' }, { recargar: true }, { esperar: '.inicio-seguir' }] },
+  { nombre: 'k-seguida', url: '', ancho: 1024, alto: 768, escala: 2, sinMapa: true, pasos: [{ clic: '.pueblo:nth-child(2)' }, { clic: '.rivales-empezar' }, { esperar: 'canvas[data-ready="1"]' }, { clic: '.boton-turno' }, { espera: 4000 }, { recargar: true }, { clic: '.inicio-seguir' }, { esperar: 'canvas[data-ready="1"]' }, { espera: 1500 }] },
+  // Guardado roto (se escribe texto dañado en la ranura y se recarga): motivo del contrato y "Nueva partida" pregunta.
+  { nombre: 'k-inicio-rechazada', url: '', ancho: 1024, alto: 768, escala: 2, sinMapa: true, pasos: [{ guardar: '{roto' }, { recargar: true }, { esperar: '.inicio-rechazo' }, { clic: '.inicio-boton-nueva' }] },
+  { nombre: 'k-fin-final', url: '?pueblo=tarqa&tamano=mediano&semilla=42&demo=final&panel=fin&fps=1', ancho: 1024, alto: 768, escala: 2, listoMs: 120000 },
+  { nombre: 'k-fin-momentos', url: '?pueblo=tarqa&tamano=mediano&semilla=42&demo=final&panel=fin&fps=1', ancho: 768, alto: 1024, escala: 2, listoMs: 120000, mirar: '.grafica-leyenda' },
 ].filter((v) => soloVistas === null || soloVistas.includes(v.nombre));
 
 const NAVEGADORES = [
@@ -114,7 +124,7 @@ try {
         listo = await pagina.waitForSelector('.pueblo', { timeout: 30000 }).then(() => true, () => false);
       } else {
         try {
-          await pagina.waitForSelector('canvas[data-ready="1"]', { timeout: 30000 });
+          await pagina.waitForSelector('canvas[data-ready="1"]', { timeout: v.listoMs ?? 30000 });
         } catch {
           listo = false;
         }
@@ -128,6 +138,22 @@ try {
         await pagina.waitForTimeout(400);
       }
       if (v.espera !== undefined) await pagina.waitForTimeout(v.espera);
+      // Pasos en orden (etapa 6): tocar, esperar un elemento, esperar un rato o recargar la página
+      // (la recarga conserva el guardado del navegador, como cerrar y abrir Safari).
+      for (const p of v.pasos ?? []) {
+        if (p.clic !== undefined) {
+          await pagina.click(p.clic, { timeout: 15000 }).catch((e) => errores.push(`no pude tocar ${p.clic}: ${String(e).split('\n')[0]}`));
+          await pagina.waitForTimeout(400);
+        }
+        if (p.esperar !== undefined) {
+          const ok = await pagina.waitForSelector(p.esperar, { timeout: 30000 }).then(() => true, () => false);
+          if (!ok) errores.push(`no apareció ${p.esperar}`);
+        }
+        if (p.espera !== undefined) await pagina.waitForTimeout(p.espera);
+        // Escribe texto en la ranura del guardado (para probar un guardado dañado).
+        if (p.guardar !== undefined) await pagina.evaluate((t) => window.localStorage.setItem('albor:partida-auto', t), p.guardar);
+        if (p.recargar === true) await pagina.reload();
+      }
       if (v.toque !== undefined) {
         // Un toque en la pantalla (fracción del ancho y alto), como el dedo: abre la tarjeta de ahí.
         await pagina.mouse.click(v.ancho * v.toque[0], v.alto * v.toque[1]);

@@ -23,7 +23,7 @@ export interface PantallaElegirPueblo {
    * Muestra las tarjetas; al tocar una pasa a rivales y dificultad, y con "Empezar" se cierra y
    * llama a `alElegir`. `inicial` = lo que viene marcado (de la dirección o de la partida anterior).
    */
-  mostrar(alElegir: (eleccion: Eleccion) => void, inicial: Omit<Eleccion, 'pueblo'>): void;
+  mostrar(alElegir: (eleccion: Eleccion) => void, inicial: Omit<Eleccion, 'pueblo'>, extra?: readonly Node[]): void;
   abierta(): boolean;
 }
 
@@ -155,15 +155,17 @@ export function crearPantallaElegirPueblo(raiz: HTMLElement, datos: SoloLectura<
     hoja.scrollTop = 0;
   }
 
-  function mostrar(alElegir: (e: Eleccion) => void, inicial: Omit<Eleccion, 'pueblo'>): void {
+  /** `extra`: nodos entre el subtítulo y las tarjetas (etapa 6: "Ver la crónica de la última partida"). */
+  function mostrar(alElegir: (e: Eleccion) => void, inicial: Omit<Eleccion, 'pueblo'>, extra: readonly Node[] = []): void {
     const lista = el('div', 'pueblos-lista');
-    const volver = (): void => mostrar(alElegir, inicial);
+    const volver = (): void => mostrar(alElegir, inicial, extra);
     for (const p of pueblosElegibles()) {
       lista.append(tarjetaPueblo(datos, p, () => pasoRivales(p, inicial, alElegir, volver)));
     }
     hoja.replaceChildren(
       el('h1', 'pueblos-titulo', 'Albor'),
       el('div', 'pueblos-sub', 'Elige tu pueblo: cada uno tiene su propio árbol y su cumbre.'),
+      ...extra,
       lista,
     );
     fondo.hidden = false;

@@ -27,8 +27,19 @@ export interface SerieGrafica {
   color: string;
   /** La tuya se dibuja más gruesa. */
   mia: boolean;
+  /**
+   * Cómo es la línea: 'continua' para la primera vez que sale un pueblo; 'rayas' y 'puntos' para sus
+   * repeticiones (Avelí / Avelí de las Islas tienen colores casi iguales). La leyenda usa lo mismo.
+   * Sin valor = continua.
+   */
+  trazo?: TrazoSerie;
   valores: (number | null)[];
 }
+
+export type TrazoSerie = 'continua' | 'rayas' | 'puntos';
+const TRAZOS: readonly TrazoSerie[] = ['continua', 'rayas', 'puntos'];
+/** stroke-dasharray de cada trazo (con puntas redondas, '1 7' se ve como puntos). */
+const GUIONES: Record<TrazoSerie, string | null> = { continua: null, rayas: '12 7', puntos: '1 8' };
 
 export interface DatosGrafica {
   /** Eje x: el `turno` de cada foto, en orden. */
@@ -53,14 +64,24 @@ export function seriesCronica(estado: SoloLectura<EstadoJuego>, yo: IdJugador, v
   const fotos = estado.cronica.turnos;
   const turnos = fotos.map((f) => f.turno);
   const series: SerieGrafica[] = [];
+  /** Cuántas veces salió ya cada pueblo (≈ collections.Counter). */
+  const vecesPueblo = new Map<string, number>();
+  const coloresUsados: string[] = [];
   for (const id of pueblosVisibles(estado, yo)) {
     const j = estado.jugadores[id];
     if (j === undefined) continue;
+    const vez = vecesPueblo.get(j.pueblo) ?? 0;
+    vecesPueblo.set(j.pueblo, vez + 1);
+    // Un color casi igual a otro ya dibujado (aunque sea de otro pueblo) también cambia de trazo.
+    const color = colorSeguro(j.color);
+    const parecido = coloresUsados.filter((c) => distanciaColor(c, color) < UMBRAL_PARECIDO).length;
+    coloresUsados.push(color);
+    const trazo = TRAZOS[Math.min(TRAZOS.length - 1, Math.max(vez, parecido))]!;
     const valores = fotos.map((f) => {
       const s: SoloLectura<EstadisticasJugador> | undefined = f.porJugador[id];
       return s === undefined ? null : s[variable];
     });
-    series.push({ id, nombre: id === yo ? `${j.nombre} (tú)` : j.nombre, color: j.color, mia: id === yo, valores });
+    series.push({ id, nombre: id === yo ? `${j.nombre} (tú)` : j.nombre, color: trazo === 'continua' ? color : otroTono(color, Math.max(vez, parecido)), mia: id === yo, trazo, valores });
   }
   return { turnos, series };
 }
@@ -109,8 +130,33 @@ function numeroCorto(v: number): string {
 }
 
 /** Solo colores "#rgb" o "#rrggbb": el color viene del estado y va dentro del texto del SVG. */
-function colorSeguro(c: string): string {
+export function colorSeguro(c: string): string {
   return /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(c) ? c : '#cccccc';
+}
+
+/** "#abc" o "#aabbcc" → [r, g, b] de 0 a 255. */
+function rgb(c: string): [number, number, number] {
+  const h = c.length === 4 ? c.slice(1).split('').map((x) => x + x).join('') : c.slice(1);
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+/** Distancia simple entre dos colores (euclídea en RGB, 0 a ~441). */
+export function distanciaColor(a: string, b: string): number {
+  const [r1, g1, b1] = rgb(a);
+  const [r2, g2, b2] = rgb(b);
+  return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
+}
+/** Por debajo de esto, dos líneas se confunden en el iPad (medido a ojo con los amarillos de Avelí). */
+export const UMBRAL_PARECIDO = 70;
+
+/**
+ * Otro tono del mismo color para una repetición: la 1.ª se aclara hacia el blanco, la 2.ª se oscurece
+ * (así el pueblo sigue reconociéndose por su color, pero no se confunde con el primero).
+ */
+export function otroTono(c: string, vez: number): string {
+  const [r, g, b] = rgb(c);
+  const mezcla = (x: number): number => (vez % 2 === 1 ? Math.round(x + (255 - x) * 0.45) : Math.round(x * 0.62));
+  return `#${[r, g, b].map((x) => mezcla(x).toString(16).padStart(2, '0')).join('')}`;
 }
 
 // --- SVG --------------------------------------------------------------------------------------
@@ -163,7 +209,11 @@ export function svgGrafica(d: DatosGrafica, op: OpcionesGrafica = {}): string | 
   const tm = op.turnoMarcado ?? null;
   if (tm !== null && tm >= x0 && tm <= x1) {
     const x = r1(px(tm));
-    partes.push(`<line class="grafica-decisivo" x1="${x}" x2="${x}" y1="${MARGEN.arriba}" y2="${MARGEN.arriba + altoUtil}" stroke-dasharray="6 5"/>`);
+    // Claro y con guiones cortos: no se confunde con las líneas de rayas de los pueblos repetidos.
+    partes.push(`<line class="grafica-decisivo" x1="${x}" x2="${x}" y1="${MARGEN.arriba}" y2="${MARGEN.arriba + altoUtil}" stroke-dasharray="3 5"/>`);
+    // Etiqueta arriba, del lado donde quepa.
+    const ladoDerecho = Number(x) < ANCHO_SVG - 120;
+    partes.push(`<text class="grafica-decisivo-texto" x="${ladoDerecho ? Number(x) + 6 : Number(x) - 6}" y="${MARGEN.arriba + 12}" text-anchor="${ladoDerecho ? 'start' : 'end'}">turno ${tm}</text>`);
   }
   // Las líneas: primero las normales, después la tuya y al final la resaltada (queda encima).
   const resaltado = op.resaltado ?? null;
@@ -180,8 +230,9 @@ export function svgGrafica(d: DatosGrafica, op: OpcionesGrafica = {}): string | 
     for (const t of tramos) {
       if (t.length === 0) continue;
       const puntos = t.length === 1 ? `${t[0]} ${t[0]}` : t.join(' ');
+      const guiones = GUIONES[s.trazo ?? 'continua'];
       partes.push(
-        `<polyline class="grafica-linea" points="${puntos}" fill="none" stroke="${colorSeguro(s.color)}" stroke-width="${grosor}" stroke-linejoin="round" stroke-linecap="round" opacity="${tenue ? 0.22 : 1}"/>`,
+        `<polyline class="grafica-linea" points="${puntos}" fill="none" stroke="${colorSeguro(s.color)}" stroke-width="${grosor}" stroke-linejoin="round" stroke-linecap="round"${guiones !== null ? ` stroke-dasharray="${guiones}"` : ''} opacity="${tenue ? 0.22 : 1}"/>`,
       );
     }
   }
@@ -250,9 +301,11 @@ export function crearGraficaCronica(estado: SoloLectura<EstadoJuego>, yo: IdJuga
       ...d.series.map((s) => {
         const b = el('button', `grafica-pueblo${s.id === resaltado ? ' grafica-pueblo-activo' : ''}${resaltado !== null && s.id !== resaltado ? ' grafica-pueblo-tenue' : ''}`);
         b.type = 'button';
-        const punto = el('span', `grafica-punto${s.mia ? ' grafica-punto-mio' : ''}`);
-        punto.style.background = colorSeguro(s.color);
-        b.append(punto, el('span', 'grafica-pueblo-nombre', s.nombre));
+        // Muestra de la línea (color y trazo, como en la gráfica): así se distinguen los repetidos.
+        const muestra = el('span', `grafica-muestra${s.mia ? ' grafica-muestra-mia' : ''}`);
+        const guiones = GUIONES[s.trazo ?? 'continua'];
+        muestra.innerHTML = `<svg viewBox="0 0 34 14" width="34" height="14" aria-hidden="true"><line x1="4" y1="7" x2="30" y2="7" stroke="${colorSeguro(s.color)}" stroke-width="${s.mia ? 5 : 4}" stroke-linecap="round"${guiones !== null ? ` stroke-dasharray="${s.trazo === 'rayas' ? '8 5' : '1 6'}"` : ''}/></svg>`;
+        b.append(muestra, el('span', 'grafica-pueblo-nombre', s.nombre));
         b.addEventListener('click', (e) => {
           e.stopPropagation();
           resaltado = resaltado === s.id ? null : s.id;

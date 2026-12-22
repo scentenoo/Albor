@@ -1,4 +1,4 @@
-// ?demo=mitad: juega sola unos 24 turnos con acciones legales (las que lista el motor), para medir el
+// ?demo=mitad: juega sola unos 24 turnos (y ?demo=final, hasta el límite de turnos) con acciones legales (las que lista el motor), para medir el
 // dibujo "a mitad de partida": varias ciudades, unidades repartidas y mucho mapa explorado.
 // Es como jugar a mano muy rápido: cada paso es `enviar(accion)` (pasa por aplicarAccion). No es la IA
 // rival; es un guion simple y determinista (sin Math.random) solo para capturas y pruebas a ojo.
@@ -92,8 +92,17 @@ function elegir(e: SoloLectura<EstadoJuego>, validas: readonly Accion[], usadas:
 
 /** Juega hasta el turno TURNO_META con todos los jugadores (etapa 5: también los rivales, con este mismo guion, no con la IA). */
 export function jugarHastaMitad(): void {
+  jugarHasta(TURNO_META);
+}
+
+/** ?demo=final (etapa 6): el mismo guion hasta que la partida termina (límite de turnos), para la crónica. */
+export function jugarHastaFinal(): void {
+  jugarHasta(Number.POSITIVE_INFINITY);
+}
+
+function jugarHasta(meta: number): void {
   let seguridad = 0;
-  while (partidaActual().turno < TURNO_META && partidaActual().final.estado !== 'terminada' && seguridad++ < 200) {
+  while (partidaActual().turno < meta && partidaActual().final.estado !== 'terminada' && seguridad++ < 1000) {
     const usadas = new Set<string>();
     for (let k = 0; k < MAX_ACCIONES_TURNO; k++) {
       const e = partidaActual();

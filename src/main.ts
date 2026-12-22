@@ -1,14 +1,21 @@
 // Punto de entrada: elige el pueblo (o lo toma de ?pueblo=), crea la partida, dibuja el mapa y conecta
 // los gestos con el controlador del juego.
+// Etapa 6: sin parámetros de prueba, primero mira la partida guardada ("Seguir partida", src/ui/inicio.ts).
 import './ui/estilos.css';
 import { varianteNiebla } from './render/aspecto.ts';
 import { crearEscena } from './render/escena.ts';
 import { crearMapa } from './render/mapa3d.ts';
 import { crearContadorFps } from './ui/fps.ts';
 import { escucharGestos } from './ui/gestos.ts';
+import { guardadoPermitido, leerPartidaGuardada } from './ui/guardado.ts';
+import { mostrarInicio } from './ui/inicio.ts';
 import { crearJuego } from './ui/juego.ts';
-import { dificultadDeUrl, eleccionDeUrl, enviar, motor, nuevaPartida, partidaActual, puebloDeUrl, rivalesDeUrl, tamanoDeUrl, type Eleccion } from './ui/partida.ts';
+import { cargar, dificultadDeUrl, eleccionDeUrl, enviar, motor, nuevaPartida, partidaActual, puebloDeUrl, rivalesDeUrl, tamanoDeUrl, type Eleccion } from './ui/partida.ts';
+import type { EstadoJuego, SoloLectura } from './engine/types.ts';
 import type { PantallaElegirPueblo } from './ui/elegirPueblo.ts';
+
+/** Con qué partida arranca el mapa: una nueva (lo elegido) o la guardada ("Seguir partida"). */
+type Arranque = { tipo: 'nueva'; eleccion: Eleccion } | { tipo: 'cargada'; estado: SoloLectura<EstadoJuego>; aviso: string | null };
 
 // Lo que no hace falta para el primer dibujo va en archivos aparte (import dinámico): la pantalla de
 // elegir pueblo (solo sin ?pueblo=), la vitrina de arte (?vitrina=) y el demo (?demo=mitad). Así el
@@ -26,34 +33,41 @@ function iniciar(): void {
   const tamanoInicial = tamanoDeUrl(params);
   let ultima: Omit<Eleccion, 'pueblo'> = { tamano: tamanoInicial, rivales: rivalesDeUrl(params, tamanoInicial), dificultad: dificultadDeUrl(params) };
   /** Muestra las 3 tarjetas y luego rivales y dificultad; llama a `alElegir` (también para "Nueva partida"). */
-  const pedirPueblo = (alElegir: (eleccion: Eleccion) => void): void => {
+  const pedirPueblo = (alElegir: (eleccion: Eleccion) => void, extra: readonly Node[] = []): void => {
     const recordar = (e: Eleccion): void => {
       ultima = { tamano: e.tamano, rivales: e.rivales, dificultad: e.dificultad };
       alElegir(e);
     };
     if (elegir !== null) {
-      elegir.mostrar(recordar, ultima);
+      elegir.mostrar(recordar, ultima, extra);
       return;
     }
     import('./ui/elegirPueblo.ts')
       .then((m) => {
         elegir ??= m.crearPantallaElegirPueblo(capa, motor.datos);
-        elegir.mostrar(recordar, ultima);
+        elegir.mostrar(recordar, ultima, extra);
       })
       .catch(mostrarError);
   };
 
   const desdeUrl = puebloDeUrl(params);
   // try/catch también dentro del toque: un error al abrir el mapa se ve en pantalla.
-  const arrancarSeguro = (eleccion: Eleccion): void => {
-    arrancar(canvas, capa, params, eleccion, pedirPueblo).catch((error: unknown) => {
+  const arrancarSeguro = (inicio: Arranque): void => {
+    arrancar(canvas, capa, params, inicio, pedirPueblo).catch((error: unknown) => {
       mostrarError(error);
       console.error(error);
     });
   };
   // ?pueblo= salta la pantalla: tamaño, rivales y dificultad salen de ?tamano=, ?rivales= y ?dificultad=.
-  if (desdeUrl !== null) arrancarSeguro(eleccionDeUrl(params, desdeUrl));
-  else pedirPueblo(arrancarSeguro);
+  const nueva = (eleccion: Eleccion): void => arrancarSeguro({ tipo: 'nueva', eleccion });
+  if (desdeUrl !== null) nueva(eleccionDeUrl(params, desdeUrl));
+  else if (!guardadoPermitido(params)) pedirPueblo(nueva); // con ?semilla= y otros de prueba: sin leer el guardado
+  else {
+    mostrarInicio(capa, motor, leerPartidaGuardada(motor.datos), {
+      seguir: (estado, aviso) => arrancarSeguro({ tipo: 'cargada', estado, aviso }),
+      nueva: (extra) => pedirPueblo(nueva, extra),
+    });
+  }
 }
 
 /** Crea la partida con ese pueblo y arma mapa, UI y gestos (una sola vez por carga de página). */
@@ -61,7 +75,7 @@ async function arrancar(
   canvas: HTMLCanvasElement,
   capa: HTMLElement,
   params: URLSearchParams,
-  eleccion: Eleccion,
+  inicio: Arranque,
   pedirPueblo: (alElegir: (eleccion: Eleccion) => void) => void,
 ): Promise<void> {
   // ?fps=1: contador con el dibujo normal del juego (arrastre y reposo por separado, ver ui/fps.ts).
@@ -69,12 +83,15 @@ async function arrancar(
   const medirFps = params.get('fps') === '1' || params.get('fps') === 'max';
   const fpsContinuo = params.get('fps') === 'max';
 
-  nuevaPartida(params, eleccion);
+  if (inicio.tipo === 'nueva') nuevaPartida(params, inicio.eleccion);
+  else cargar(inicio.estado);
   // ?demo=ciudad (para capturas y pruebas a ojo): el colono funda la capital al empezar.
   // Es una acción normal mandada al motor, igual que tocar "Fundar".
   if (params.get('demo') === 'ciudad') fundarConColono();
   // ?demo=mitad: juega sola ~24 turnos con acciones legales (mitad de partida, para medir fps).
   if (params.get('demo') === 'mitad') (await import('./ui/demoMitad.ts')).jugarHastaMitad();
+  // ?demo=final: igual, pero hasta que termina la partida (capturas de la crónica final).
+  if (params.get('demo') === 'final') (await import('./ui/demoMitad.ts')).jugarHastaFinal();
   // ?vitrina=unidades|base|barcos|ciudad|caminos|niveles|mejoras|ejercito: copia de muestra SOLO para mirar el
   // arte (no se juega).
   const modVitrina = params.has('vitrina') ? await import('./ui/vitrina.ts') : null;
@@ -113,7 +130,14 @@ async function arrancar(
   }
 
   // En la vitrina no hay juego: solo se mira (arrastrar y pellizcar siguen moviendo la cámara).
-  const juego = vitrina === null ? crearJuego(capa, esc, mapa, params, pedirPueblo) : null;
+  // El guardado se apaga con parámetros de prueba (?pueblo, ?semilla, ?demo…) y en la vitrina (no hay juego).
+  const juego =
+    vitrina === null
+      ? crearJuego(capa, esc, mapa, params, pedirPueblo, {
+          guardar: guardadoPermitido(params),
+          cargada: inicio.tipo === 'cargada' ? { aviso: inicio.aviso } : null,
+        })
+      : null;
 
   const fps = medirFps ? crearContadorFps(capa, fpsContinuo) : null;
   const pixelRatioInicial = esc.renderer.getPixelRatio();

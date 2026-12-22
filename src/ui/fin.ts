@@ -4,10 +4,13 @@
 // - "Ver final" (o el límite de turnos): puntos de todos, quién ganó y por qué vía, y las medallas.
 //   Etapa 6: ganador, tabla, gráficas de la crónica (src/ui/cronica.ts), semilla y botones.
 //   Mientras la partida sigue, la gráfica muestra solo a ti y a tus conocidos. Mirar el final no cambia el estado.
+//   Etapa 6 (ronda 2): frase de turnoDecisivo con su línea punteada en la gráfica y los momentos clave.
 import type { EstadoJuego, IdJugador, Motor, SoloLectura, VictoriaLograda } from '../engine/types.ts';
+import { momentosClave, turnoDecisivo } from '../engine/cronica.ts';
 import { crearGraficaCronica } from './cronica.ts';
 import { boton, el, fila } from './dom.ts';
 import { emblemaSvg } from './emblema.ts';
+import { fraseDecisiva, listaMomentos } from './momentos.ts';
 import { NOMBRE_VIA, nombreJugador } from './rivales.ts';
 
 export interface PantallaFin {
@@ -18,8 +21,15 @@ export interface PantallaFin {
   abierta(): boolean;
 }
 
-export function crearPantallaFin(raiz: HTMLElement, motor: Motor, alNuevaPartida: () => void): PantallaFin {
-  const fondo = el('div', 'pantalla pantalla-fin');
+export interface OpcionesFin {
+  /** Texto del botón que cierra (por defecto "Ver el mapa" / "Seguir jugando"). En el inicio: "Volver". */
+  textoCerrar?: string;
+  /** Clase extra del fondo (p. ej. 'pantalla-fin-inicio', que va encima de las tarjetas de pueblo). */
+  clase?: string;
+}
+
+export function crearPantallaFin(raiz: HTMLElement, motor: Motor, alNuevaPartida: () => void, op: OpcionesFin = {}): PantallaFin {
+  const fondo = el('div', `pantalla pantalla-fin${op.clase !== undefined ? ` ${op.clase}` : ''}`);
   fondo.hidden = true;
   fondo.setAttribute('role', 'dialog');
   const hoja = el('div', 'pantalla-hoja');
@@ -38,6 +48,14 @@ export function crearPantallaFin(raiz: HTMLElement, motor: Motor, alNuevaPartida
       const gane = final.ganador === yo;
       const quien = gane ? 'Ganaste' : `Ganó ${nombreJugador(estado, final.ganador)}`;
       nodos.push(el('div', `fin-ganador${gane ? ' fin-gane' : ''}`, `${quien} por ${NOMBRE_VIA[final.via]} (turno ${final.turno})`));
+    }
+    // 1b. "Se decidió en el turno k" (turnoDecisivo del motor; null mientras nadie ganó).
+    const decisivo = turnoDecisivo(estado);
+    const frase = decisivo === null ? null : fraseDecisiva(estado, decisivo, yo);
+    if (decisivo !== null && frase !== null) {
+      const caja = el('div', 'fin-decisivo');
+      caja.append(el('b', 'fin-decisivo-turno', `Se decidió en el turno ${decisivo.turno}`), el('span', 'fin-decisivo-frase', frase));
+      nodos.push(caja);
     }
     // Todos los pueblos, de más a menos puntos, con sus medallas (vías logradas).
     const filas = estado.ordenJugadores
@@ -60,14 +78,16 @@ export function crearPantallaFin(raiz: HTMLElement, motor: Motor, alNuevaPartida
       tabla.append(f);
     }
     nodos.push(tabla);
-    // 3. Gráfica de la crónica (una variable a la vez). La línea punteada del turno decisivo y
-    //    la lista de momentos clave llegan cuando el motor tenga cronica.ts (siguiente ronda).
-    nodos.push(el('h3', 'pantalla-seccion', 'Cómo fue la partida'), crearGraficaCronica(estado, yo));
+    // 3. Gráfica de la crónica (una variable a la vez) con la línea punteada del turno decisivo.
+    nodos.push(el('h3', 'pantalla-seccion', 'Cómo fue la partida'), crearGraficaCronica(estado, yo, { turnoMarcado: decisivo?.turno ?? null }));
+    // 4. Momentos clave (a lo sumo 12; mientras la partida sigue, solo lo que pudiste saber).
+    nodos.push(el('h3', 'pantalla-seccion', 'Momentos clave'), listaMomentos(motor.datos, estado, momentosClave(motor.datos, estado, yo, 12), yo));
     nodos.push(fila('Semilla del mapa', String(estado.semilla)));
     const botones = el('div', 'botones-fila');
-    botones.append(boton(terminada ? 'Ver el mapa' : 'Seguir jugando', null, true, cerrar), boton('Nueva partida', null, true, alNuevaPartida, 'boton-principal'));
+    botones.append(boton(op.textoCerrar ?? (terminada ? 'Ver el mapa' : 'Seguir jugando'), null, true, cerrar), boton('Nueva partida', null, true, alNuevaPartida, 'boton-principal'));
     nodos.push(botones);
     hoja.replaceChildren(...nodos);
+    fondo.classList.remove('fin-anuncio'); // la pantalla final es opaca; el anuncio deja ver el mapa
     fondo.hidden = false;
     hoja.scrollTop = 0;
   }
@@ -87,6 +107,7 @@ export function crearPantallaFin(raiz: HTMLElement, motor: Motor, alNuevaPartida
         boton(estado.final.estado === 'terminada' ? 'Ver el mapa' : 'Seguir jugando', null, true, cerrar, 'boton-principal'),
       );
       hoja.replaceChildren(cabeza, el('div', 'pantalla-nota', nota), botones);
+      fondo.classList.add('fin-anuncio');
       fondo.hidden = false;
     },
     cerrar,

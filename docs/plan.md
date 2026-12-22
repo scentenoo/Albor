@@ -330,6 +330,10 @@ parámetros de prueba no guardan; la crónica muestra solo a tus conocidos mient
 - Dudas de Samir de la etapa 5: Dominio (duda 1) y fps con ejército (duda 2); si eligen (c) en Dominio, es una regla de
   curación en el motor (M) con su prueba (P) y una fila en contratos (A).
 
+**Decisión (I) del integrador (22 dic):** `cerca-de-ganar` solo sale mientras la partida está `'en-curso'`; con
+`'ganada'` o `'terminada'` no se emite, y `partida-terminada` es siempre el último hito (contratos.md, "Victorias" y
+"Hitos"). Motor ya lo aplicó; P ajusta `tests/victorias.test.ts:74`.
+
 **Errores de tsc esperados tras el cambio a `SoloLectura` (22 dic, 14) y quién los arregla** (en cada caso: declarar la
 variable `SoloLectura<EstadoJuego>`, o copiar con `structuredClone(...) as EstadoJuego` si de verdad se cambia a mano):
 
