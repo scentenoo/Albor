@@ -1,4 +1,4 @@
-// Vitrina de arte (?vitrina=unidades|base|barcos|ciudad|caminos|niveles|mejoras): un estado de MUESTRA
+// Vitrina de arte (?vitrina=unidades|base|barcos|ciudad|caminos|niveles|mejoras|ejercito): un estado de MUESTRA
 // para revisar figuras, ciudades, caminos y mejoras en las capturas. Copia la partida y le pone
 // unidades, ciudades, caminos y mejoras de ejemplo; esa copia solo se dibuja (main.ts no arranca el
 // juego con ella): la partida real no se toca y no se manda ninguna acción al motor.
@@ -7,8 +7,8 @@ import type { Ciudad, DatosJuego, EstadoJuego, Hex, IdPueblo, SoloLectura, Unida
 import { aspectoDeTerreno } from '../render/aspecto.ts';
 import { jugadorPantalla } from '../render/jugadorPantalla.ts';
 
-export type Vitrina = 'unidades' | 'base' | 'barcos' | 'ciudad' | 'caminos' | 'niveles' | 'mejoras';
-const VITRINAS: readonly Vitrina[] = ['unidades', 'base', 'barcos', 'ciudad', 'caminos', 'niveles', 'mejoras'];
+export type Vitrina = 'unidades' | 'base' | 'barcos' | 'ciudad' | 'caminos' | 'niveles' | 'mejoras' | 'ejercito';
+const VITRINAS: readonly Vitrina[] = ['unidades', 'base', 'barcos', 'ciudad', 'caminos', 'niveles', 'mejoras', 'ejercito'];
 
 export function vitrinaDeUrl(params: URLSearchParams): Vitrina | null {
   const v = params.get('vitrina');
@@ -87,6 +87,59 @@ export function armarVitrina(original: SoloLectura<EstadoJuego>, datos: SoloLect
       ['barca', 'aveli'],
     ];
     barcos.forEach(([t, p], k) => poner(t, idDe(p), agua[k]));
+  } else if (cual === 'ejercito') {
+    // Medida de rendimiento (P7, etapa 5): ~64 unidades de tierra de los 3 pueblos y todos sus
+    // tipos, 12 barcos y 4 ciudades, todo junto (pensada para mediano).
+    // Primero las ciudades (separadas, una por pueblo y otra propia), con una unidad dentro.
+    // Se arma en el centro del mapa (el inicio suele estar en la orilla y la cámara vería el borde):
+    // la cámara empieza ahí porque el inicio del jugador se mueve al centro (solo en esta copia).
+    const medio = mundo.casillas[Math.floor(mundo.alto / 2) * mundo.ancho + Math.floor(mundo.ancho / 2)]?.hex ?? centro;
+    const cercaDe = orden.map((o) => ({ ...o, d: distancia(o.c.hex, medio) })).sort((x, y) => x.d - y.d || x.i - y.i);
+    const tierraM = cercaDe.filter((o) => !esAgua(o.c.terreno) && o.c.asentamiento === null).map((o) => o.c.hex);
+    const aguaM = cercaDe.filter((o) => esAgua(o.c.terreno)).map((o) => o.c.hex);
+    elegidos[0] = { ...elegidos[0]!, inicio: { mundo: mundo.id, hex: { ...medio } } };
+    const usados: Hex[] = [];
+    const lejos = (h: Hex): boolean => usados.every((u) => distancia(u, h) >= 3);
+    const duenos: IdPueblo[] = ['tarqa', 'aveli', 'kauri', 'tarqa'];
+    duenos.forEach((p, k) => {
+      const h = tierraM.find((t) => distancia(t, medio) >= 2 && lejos(t));
+      if (h === undefined) return;
+      usados.push(h);
+      const id = `vc${k}`;
+      ciudades[id] = {
+        id,
+        nombre: datos.pueblos[p]?.nombresCiudades[k] ?? id,
+        dueno: idDe(p),
+        fundador: idDe(p),
+        esCapitalOriginal: k < 3,
+        mundo: mundo.id,
+        posicion: { ...h },
+        poblacion: 6,
+        comida: 0,
+        nivel: 3,
+        radioTerritorio: 1,
+        edificios: ['monumento', 'granero', 'muralla'],
+        especializacion: null,
+        etapasHorizonte: 0,
+        vida: datos.reglas.vidaCiudadBase,
+        comprasEsteTurno: 0,
+        conectada: false,
+      };
+    });
+    // Unidades de tierra: cada casilla libre más cercana (las de ciudad incluidas), turnándose los
+    // pueblos; cada pueblo recorre sus tipos (comunes + únicos). Una de cada 6, herida (barra de vida).
+    const tiposDe = (p: IdPueblo): string[] => ['guerrero', 'arquero', 'jinete', 'lancero', 'guardia-de-hierro', 'ballestero', 'tirador-de-mecha', 'bombarda', 'colono', 'explorador', ...unicas(p)];
+    for (let k = 0; k < 64; k++) {
+      const p = PUEBLOS[k % 3]!;
+      const ts = tiposDe(p);
+      poner(ts[Math.floor(k / 3) % ts.length]!, idDe(p), tierraM[k], k % 6 === 5);
+    }
+    // Barcos: los 5 tipos repartidos entre los pueblos, en el agua más cercana.
+    const barcos = ['barca', 'velero-armado', 'canoa-de-balancin', 'nave-de-escolta', 'nave-ferrada'];
+    for (let k = 0; k < 12; k++) poner(barcos[k % barcos.length]!, idDe(PUEBLOS[k % 3]!), aguaM[k], k % 6 === 5);
+    // Todo eso a la vista sin ?revelar=1: niebla 2 para el jugador de la pantalla (solo en la copia).
+    const hasta = Math.max(...Object.values(unidades).map((u) => distancia(u.posicion, medio)));
+    mundo.niebla[yo.id] = mundo.casillas.map((c, i) => (distancia(c.hex, medio) <= hasta + 1 ? 2 : (mundo.niebla[yo.id]?.[i] ?? 0)));
   } else if (cual === 'caminos') {
     // Caminos (formato 5): dos ciudades propias unidas por un camino recto que cruza un río (puente),
     // una placita suelta y un guerrero sobre el camino. Se buscan en línea recta: A – x – río – x – B.
@@ -263,6 +316,6 @@ export function armarVitrina(original: SoloLectura<EstadoJuego>, datos: SoloLect
     jugadores: { ...e.jugadores, ...Object.fromEntries(elegidos.map((j) => [j.id, j])) },
     ordenJugadores: [...e.ordenJugadores, ...nuevos],
     unidades,
-    ciudades: cual === 'ciudad' || cual === 'caminos' ? ciudades : e.ciudades,
+    ciudades: cual === 'ciudad' || cual === 'caminos' || cual === 'ejercito' ? ciudades : e.ciudades,
   };
 }

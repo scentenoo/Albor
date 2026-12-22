@@ -272,6 +272,12 @@ capitales). Opciones: (a) dejarlo así (Dominio = victoria rara y épica); (b) D
 rivales **vivos** + ≥ la mitad de las ciudades del mapa; (c) una ciudad atacada este turno no se cura; (d) b + c.
 Recomendación del integrador: **(c)**, es la más simple y no cambia qué significa ganar.
 
+**P7 (rendimiento con ejército):** `?vitrina=ejercito` (76 unidades en mediano) da 93–98 llamadas (meta < 150, cumple)
+y ~90–94 mil triángulos (presupuesto de vista típica 60 mil; el terreno de esa zona ya da 52–64 mil). (I) No se toca hasta
+medir fps en el iPad: si baja de ~50 fps, primero rehornear personajes a ~400 triángulos; si no basta, `BatchedMesh`
+con recorte por unidad. **Samir:** abrir `?pueblo=aveli&tamano=mediano&semilla=7&vitrina=ejercito&fps=max`, arrastrar y
+pellizcar y anotar los fps.
+
 **Pendientes que vienen de las etapas 4, 4b y 4d:**
 - P (tras IA): cumbre **con rivales** (P6 arriba); si se sale de 40–60, D ajusta costos.
 - P: rendimiento con **60+ unidades** (P7 arriba). UI corrige si se pasa.

@@ -75,7 +75,7 @@ async function arrancar(
   if (params.get('demo') === 'ciudad') fundarConColono();
   // ?demo=mitad: juega sola ~24 turnos con acciones legales (mitad de partida, para medir fps).
   if (params.get('demo') === 'mitad') (await import('./ui/demoMitad.ts')).jugarHastaMitad();
-  // ?vitrina=unidades|base|barcos|ciudad|caminos|niveles|mejoras: copia de muestra SOLO para mirar el
+  // ?vitrina=unidades|base|barcos|ciudad|caminos|niveles|mejoras|ejercito: copia de muestra SOLO para mirar el
   // arte (no se juega).
   const modVitrina = params.has('vitrina') ? await import('./ui/vitrina.ts') : null;
   const vitrina = modVitrina?.vitrinaDeUrl(params) ?? null;

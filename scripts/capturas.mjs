@@ -68,6 +68,10 @@ const VISTAS = [
   { nombre: 'h-victorias', url: '?pueblo=tarqa&semilla=42&demo=mitad&panel=victorias&fps=1', ancho: 1024, alto: 768, escala: 2 },
   { nombre: 'h-resumen', url: '?pueblo=kauri&semilla=42&rivales=2&dificultad=normal&fps=1', ancho: 1024, alto: 768, escala: 2, clics: ['.boton-turno'], espera: 50 },
   { nombre: 'h-mitad-rivales', url: '?pueblo=aveli&tamano=mediano&semilla=42&demo=mitad&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  // (i) P7 etapa 5: 64 unidades de tierra de los 3 pueblos + 12 barcos + 4 ciudades a la vista en mediano
+  //     (vitrina, sin ?revelar: la copia ya le da niebla 2 al jugador), vista normal del iPad y más lejos.
+  { nombre: 'i-ejercito', url: '?pueblo=aveli&tamano=mediano&semilla=7&vitrina=ejercito&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  { nombre: 'i-ejercito-lejos', url: '?pueblo=aveli&tamano=mediano&semilla=7&vitrina=ejercito&vista=lejos&fps=1', ancho: 1024, alto: 768, escala: 2 },
 ].filter((v) => soloVistas === null || soloVistas.includes(v.nombre));
 
 const NAVEGADORES = [

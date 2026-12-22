@@ -93,11 +93,11 @@
       "costo": 90, "requisitos": ["rutas-de-las-mareas", "flota-mercante"],
       "desbloquea": {
         "efectos": [
-          { "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 10 },
+          { "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 5 },
           { "tipo": "descuento-compra", "que": "edificio", "porcentaje": 10 }
         ]
       },
-      "descripcion": "Cualquier barco puede atracar y comerciar sin pagar entrada: +10 % de oro y edificios 10 % más baratos."
+      "descripcion": "Cualquier barco puede atracar y comerciar sin pagar entrada: +5 % de oro y edificios 10 % más baratos."
     },
     "casco-de-hierro": {
       "id": "casco-de-hierro", "nombre": "Casco de Hierro", "era": "engranajes", "capa": "propia", "pueblo": "aveli",
@@ -114,12 +114,12 @@
       "esCumbre": true, "empujaVictoria": "economia",
       "desbloquea": {
         "efectos": [
-          { "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 10 },
+          { "tipo": "porcentaje-rendimiento", "recurso": "oro", "porcentaje": 5 },
           { "tipo": "rendimiento-ciudad", "extra": { "oro": 2 } },
           { "tipo": "puntos", "extra": 50 }
         ]
       },
-      "descripcion": "Cumbre de Avelí: una torre de luz que se ve desde todos los mares y atrae a todos los mercaderes. +10 % de oro, +2 de oro por ciudad y 50 puntos."
+      "descripcion": "Cumbre de Avelí: una torre de luz que se ve desde todos los mares y atrae a todos los mercaderes. +5 % de oro, +2 de oro por ciudad y 50 puntos."
     }
   },
   "unidades": {

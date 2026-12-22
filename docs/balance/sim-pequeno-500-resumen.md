@@ -1,6 +1,6 @@
 # Simulación pequeno, 500 partidas (dificil)
 
-Semillas 1 a 500; 3 jugadores IA por partida; tardó 206 s con 3 hilo(s).
+Semillas 1 a 500; 3 jugadores IA por partida; tardó 193 s con 3 hilo(s).
 Meta por aparición: 1/3 = 33.3 %; balanceado si el IC 95 % de Wilson de cada pueblo cae entero en [23.3 %, 43.3 %].
 
 ## Por pueblo
@@ -16,15 +16,15 @@ Meta por aparición: 1/3 = 33.3 %; balanceado si el IC 95 % de Wilson de cada pu
 | asiento | n | victorias | p̂ | IC 95 % (Wilson) |
 | --- | --- | --- | --- | --- |
 | 0 | 500 | 171 | 34.2 % | [30.2 %, 38.5 %] |
-| 1 | 500 | 178 | 35.6 % | [31.5 %, 39.9 %] |
-| 2 | 500 | 151 | 30.2 % | [26.3 %, 34.4 %] |
+| 1 | 500 | 177 | 35.4 % | [31.3 %, 39.7 %] |
+| 2 | 500 | 152 | 30.4 % | [26.5 %, 34.6 %] |
 
 ## Por personalidad
 
 | personalidad | n | victorias | p̂ | IC 95 % (Wilson) |
 | --- | --- | --- | --- | --- |
-| constructora | 510 | 164 | 32.2 % | [28.2 %, 36.3 %] |
-| exploradora | 501 | 220 | 43.9 % | [39.6 %, 48.3 %] |
+| constructora | 510 | 165 | 32.4 % | [28.4 %, 36.5 %] |
+| exploradora | 501 | 219 | 43.7 % | [39.4 %, 48.1 %] |
 | guerrera | 489 | 116 | 23.7 % | [20.2 %, 27.7 %] |
 
 ## Vías de victoria
@@ -32,25 +32,25 @@ Meta por aparición: 1/3 = 33.3 %; balanceado si el IC 95 % de Wilson de cada pu
 | vía | partidas | proporción | turno medio |
 | --- | --- | --- | --- |
 | dominio | 0 | 0.0 % | — |
-| ciencia | 105 | 21.0 % | 38.7 |
-| puntuacion | 395 | 79.0 % | 40.0 |
+| ciencia | 101 | 20.2 % | 38.7 |
+| puntuacion | 399 | 79.8 % | 40.0 |
 
-Decididas antes del límite: 105 de 500 (21.0 %). Turno final medio: 39.7.
-Guerras declaradas por partida: 2.55; pazes firmadas: 1.26.
+Decididas antes del límite: 101 de 500 (20.2 %). Turno final medio: 39.7.
+Guerras declaradas por partida: 2.55; pazes firmadas: 1.27.
 
 ## Cumbre (turno en que se completa)
 
 | pueblo | apariciones | llegaron | turno medio |
 | --- | --- | --- | --- |
 | aveli | 500 | 1 | 40.0 |
-| kauri | 500 | 46 | 39.1 |
+| kauri | 500 | 47 | 39.1 |
 | tarqa | 500 | 29 | 38.4 |
 
 ## Errores y tiempos de la IA
 
 Errores: 0.
-Tiempo por turno de un rival: media 10.3 ms, p95 31.8 ms, máximo 212.0 ms (presupuesto: 500 ms).
+Tiempo por turno de un rival: media 9.6 ms, p95 29.4 ms, máximo 125.1 ms (presupuesto: 500 ms).
 
 ## Avisos
 
-- La vía puntuacion se lleva más del 70 % de las victorias (79.0 %).
+- La vía puntuacion se lleva más del 70 % de las victorias (79.8 %).
