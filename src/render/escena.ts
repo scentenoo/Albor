@@ -1,8 +1,27 @@
-// Renderer, escena, luces de atardecer y bucle de dibujo "solo cuando algo cambia".
-import { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } from 'three';
-import { CamaraMesa } from './camara.ts';
+// Renderer, escena, luces y bucle de dibujo "solo cuando algo cambia".
+// Etapa 4b (docs/biblia-arte.md §5): cielo azul pizarra, luz hemisférica + sol, ACES, bruma y sombras
+// PCF que se calculan solo al rearmar el tablero (no en cada cuadro).
+import {
+  ACESFilmicToneMapping,
+  Color,
+  DirectionalLight,
+  FogExp2,
+  HemisphereLight,
+  PCFShadowMap,
+  Scene,
+  Timer,
+  WebGLRenderer,
+} from 'three';
+import { CamaraMesa, type LimitesMesa } from './camara.ts';
 
-export const COLOR_FONDO = '#2a1d17';
+export const COLOR_FONDO = '#243447';
+/** Bruma de atmósfera (no es la niebla de guerra): solo aclara un poco lo más lejano. */
+const COLOR_BRUMA = 0x4b5d6e;
+const DENSIDAD_BRUMA = 0.01;
+/** Dirección desde donde llega el sol (bajo y de lado: las caras de las montañas se distinguen). */
+const DIRECCION_SOL = { x: -30, y: 28, z: 18 };
+/** Cuadros por segundo de las animaciones suaves (oleaje) cuando nada más se mueve: ahorra batería. */
+const FPS_ANIMACION = 30;
 
 export interface Escena {
   readonly renderer: WebGLRenderer;
@@ -14,6 +33,15 @@ export interface Escena {
   pedirDibujo(): void;
   /** Se llama justo después de cada dibujo (la UI mueve la tarjeta y cuenta fps). */
   alDibujar: (() => void) | null;
+  /**
+   * Animación continua (oleaje): recibe los segundos desde el inicio y devuelve si sigue activa.
+   * Mientras devuelva true se dibuja a ~30 fps aunque nada más cambie. null = sin animación.
+   */
+  animar: ((segundos: number) => boolean) | null;
+  /** Encuadra la sombra del sol sobre toda la mesa y pide recalcularla (al rearmar el tablero). */
+  recalcularSombras(limites: LimitesMesa): void;
+  /** Si las sombras reales están activas (`?sombras=0` las apaga y quedan solo las manchas). */
+  readonly conSombras: boolean;
   detener(): void;
 }
 
@@ -24,6 +52,8 @@ export interface OpcionesEscena {
   readonly pixelRatioFijo: number | null;
   /** Suavizado de bordes (`?aa=1|0`); null = automático (solo si el pixel ratio inicial es < 2). */
   readonly suavizado: boolean | null;
+  /** Sombras reales del sol (`?sombras=0` las apaga). Por defecto, sí. */
+  readonly sombras?: boolean;
 }
 
 /** El pixel ratio nunca pasa de 2: más resolución gasta batería sin verse mejor en el iPad. */
@@ -45,16 +75,36 @@ export function crearEscena(canvas: HTMLCanvasElement, opciones: OpcionesEscena)
   const antialias = opciones.suavizado ?? pixelRatio < PIXEL_RATIO_MAX;
   const renderer = new WebGLRenderer({ canvas, antialias, powerPreference: 'high-performance' });
   renderer.setClearColor(COLOR_FONDO);
-  // Sin sombras por ahora: en el iPad cuestan mucho y el relieve ya se lee con el sombreado plano.
+  // ACES: comprime las luces fuertes como una cámara de cine (los colores no se "queman").
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  const conSombras = opciones.sombras !== false;
+  // Sombras: PCF (PCFSoftShadowMap ya no existe en r186+). autoUpdate = false: el mapa de sombras
+  // se dibuja SOLO cuando el tablero cambia (needsUpdate), no en cada cuadro. Como el sol y la mesa
+  // no se mueven, mover la cámara no obliga a recalcularlo.
+  renderer.shadowMap.enabled = conSombras;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
 
   const escena = new Scene();
   escena.background = new Color(COLOR_FONDO);
+  escena.fog = new FogExp2(COLOR_BRUMA, DENSIDAD_BRUMA);
 
-  // Atardecer: cielo cálido y suelo oscuro (luz de relleno) + un sol bajo y anaranjado.
-  escena.add(new HemisphereLight(0xffe2b8, 0x3a2a20, 1.6));
-  const sol = new DirectionalLight(0xffb878, 2.2);
-  sol.position.set(-30, 28, 18); // bajo y de lado: las caras de las montañas se distinguen
-  escena.add(sol);
+  // Cielo frío y claro + rebote de tierra cálido (relleno), y un sol cálido pero limpio.
+  escena.add(new HemisphereLight(0xdbeeff, 0x7a6a53, 1.0));
+  const sol = new DirectionalLight(0xfff1d6, 2.2);
+  sol.position.set(DIRECCION_SOL.x, DIRECCION_SOL.y, DIRECCION_SOL.z);
+  sol.castShadow = conSombras;
+  sol.shadow.mapSize.set(1024, 1024);
+  sol.shadow.radius = 3;
+  sol.shadow.normalBias = 0.05;
+  sol.shadow.bias = -0.0015;
+  escena.add(sol, sol.target); // el target tiene que estar en la escena para que se mueva con él
+
+  // Reloj de las animaciones (Timer reemplaza a Clock desde r183).
+  const reloj = new Timer();
+  reloj.connect(document); // se pausa solo si la pestaña queda oculta
+  let ultimoDibujo = 0;
 
   const camara = new CamaraMesa();
   let sucio = true;
@@ -70,7 +120,32 @@ export function crearEscena(canvas: HTMLCanvasElement, opciones: OpcionesEscena)
       sucio = true;
     },
     alDibujar: null,
+    animar: null,
+    conSombras,
+    recalcularSombras: (l) => {
+      if (!conSombras) return;
+      // Centro y "radio" de la mesa: la cámara de sombra (ortográfica) cubre todo el tablero.
+      const cx = (l.minX + l.maxX) / 2;
+      const cz = (l.minZ + l.maxZ) / 2;
+      const radio = Math.hypot(l.maxX - l.minX, l.maxZ - l.minZ) / 2 + 2;
+      const largo = Math.hypot(DIRECCION_SOL.x, DIRECCION_SOL.y, DIRECCION_SOL.z);
+      const k = (radio + 4) / largo; // el sol queda fuera de la mesa, en la misma dirección
+      sol.position.set(cx + DIRECCION_SOL.x * k, DIRECCION_SOL.y * k, cz + DIRECCION_SOL.z * k);
+      sol.target.position.set(cx, 0, cz);
+      sol.target.updateMatrixWorld();
+      const c = sol.shadow.camera;
+      c.left = -radio;
+      c.right = radio;
+      c.top = radio;
+      c.bottom = -radio;
+      c.near = 0.5;
+      c.far = (radio + 4) * 2 + 4;
+      c.updateProjectionMatrix();
+      renderer.shadowMap.needsUpdate = true;
+      sucio = true;
+    },
     detener: () => {
+      reloj.dispose();
       renderer.setAnimationLoop(null);
       window.removeEventListener('resize', ajustarTamano);
       renderer.dispose();
@@ -117,13 +192,26 @@ export function crearEscena(canvas: HTMLCanvasElement, opciones: OpcionesEscena)
 
   // `tiempo` lo entrega el navegador en milisegundos (como performance.now()).
   renderer.setAnimationLoop((tiempo: number) => {
+    reloj.update(tiempo);
+    // Cuadro "solo de animación": nada cambió, pero el agua se mueve (máx. ~30 fps para ahorrar).
+    let soloAnimacion = false;
     if (!sucio && !continuo) {
-      anterior = -1; // pausa: el próximo cuadro no se compara con este
-      return; // nada cambió: no se dibuja (casi cero trabajo)
+      const animando = api.animar !== null && tiempo - ultimoDibujo >= 1000 / FPS_ANIMACION - 2;
+      if (!animando) {
+        anterior = -1; // pausa: el próximo cuadro no se compara con este
+        return; // nada cambió: no se dibuja (casi cero trabajo)
+      }
+      soloAnimacion = true;
     }
     sucio = false;
+    ultimoDibujo = tiempo;
+    if (api.animar !== null && !api.animar(reloj.getElapsed())) api.animar = null;
     renderer.render(escena, camara.camara);
-    medir(tiempo);
+    // Señal para scripts/capturas.mjs (Playwright): ya hay un cuadro dibujado.
+    if (canvas.dataset['ready'] !== '1') canvas.dataset['ready'] = '1';
+    // Los cuadros a 30 fps del oleaje no cuentan para bajar el pixel ratio (no son lentitud).
+    if (soloAnimacion) anterior = -1;
+    else medir(tiempo);
     api.alDibujar?.();
   });
 

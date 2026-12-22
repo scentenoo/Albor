@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "sim": "node scripts/sim.ts",
     "mapa": "node scripts/mapa.ts",
-    "iconos": "node scripts/iconos.mjs"
+    "iconos": "node scripts/iconos.mjs",
+    "capturas": "node scripts/capturas.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

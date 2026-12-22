@@ -1,0 +1,93 @@
+// Capturas del mapa con Playwright (regla 6 de .claude/rules/render.md), sin pantalla.
+//
+// Uso (PowerShell):  npm run capturas
+//                    npm run capturas -- --salida C:\ruta\carpeta --solo chromium
+// Levanta el servidor de Vite, abre 3 vistas (+1 con todo el mapa revelado) en Chromium
+// (WebGL por software: --use-gl=swiftshader) y en WebKit (el motor de Safari), guarda un .png
+// por vista y escribe en consola: llamadas de dibujo, triángulos y errores de consola.
+// Termina con código 1 si alguna página tuvo errores.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium, webkit } from '@playwright/test';
+import { createServer } from 'vite';
+
+// --- argumentos (como argparse, pero a mano) ---
+const args = process.argv.slice(2);
+const valor = (nombre, porDefecto) => {
+  const k = args.indexOf(nombre);
+  return k >= 0 && args[k + 1] !== undefined ? args[k + 1] : porDefecto;
+};
+const salida = path.resolve(valor('--salida', path.join(os.tmpdir(), 'albor-capturas')));
+const solo = valor('--solo', null); // 'chromium' | 'webkit' | null (los dos)
+mkdirSync(salida, { recursive: true });
+
+/** Las vistas de la regla 6. `fps=1` dibuja todos los cuadros y deja medidas en el canvas. */
+const VISTAS = [
+  // (a) el mapa entero como lo ve el jugador al empezar (casi todo con niebla)
+  { nombre: 'a-mapa', url: '?pueblo=tarqa&tamano=mediano&vista=mapa&semilla=42&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  // (a') el mismo mapa con todo a la vista: el caso más caro para medir y para revisar terrenos
+  { nombre: 'a-mapa-revelado', url: '?pueblo=tarqa&tamano=mediano&vista=mapa&semilla=42&revelar=1&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  // (b) primer plano: ciudad recién fundada con su guerrero al lado (Kauri)
+  { nombre: 'b-ciudad', url: '?pueblo=kauri&semilla=42&demo=ciudad&vista=cerca&revelar=1&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  // (c) proporción del iPad (4:3) con pixel ratio 2, como en Safari (Avelí)
+  { nombre: 'c-ipad', url: '?pueblo=aveli&semilla=7&demo=ciudad&fps=1', ancho: 1024, alto: 768, escala: 2 },
+];
+
+const NAVEGADORES = [
+  { nombre: 'chromium', tipo: chromium, args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] },
+  { nombre: 'webkit', tipo: webkit, args: [] },
+].filter((n) => solo === null || n.nombre === solo);
+
+const servidor = await createServer({ server: { port: 5199, strictPort: false }, logLevel: 'error' });
+await servidor.listen();
+const base = servidor.resolvedUrls?.local[0] ?? 'http://localhost:5199/';
+
+let conErrores = false;
+const informe = [];
+try {
+  for (const nav of NAVEGADORES) {
+    let navegador;
+    try {
+      navegador = await nav.tipo.launch({ args: nav.args });
+    } catch (e) {
+      console.log(`[${nav.nombre}] no pude abrirlo: ${String(e).split('\n')[0]}`);
+      continue;
+    }
+    for (const v of VISTAS) {
+      const ctx = await navegador.newContext({ viewport: { width: v.ancho, height: v.alto }, deviceScaleFactor: v.escala, hasTouch: true });
+      const pagina = await ctx.newPage();
+      const errores = [];
+      pagina.on('console', (m) => {
+        if (m.type() === 'error') errores.push(m.text());
+      });
+      pagina.on('pageerror', (e) => errores.push(String(e)));
+      await pagina.goto(base + v.url);
+      let listo = true;
+      try {
+        await pagina.waitForSelector('canvas[data-ready="1"]', { timeout: 30000 });
+      } catch {
+        listo = false;
+      }
+      await pagina.waitForTimeout(1500); // que pasen varios cuadros (y el contador de fps se llene)
+      const medidas = await pagina.evaluate(() => {
+        const c = document.querySelector('canvas');
+        const caja = document.querySelector('.fps');
+        return { llamadas: c?.dataset.llamadas ?? '?', triangulos: c?.dataset.triangulos ?? '?', fps: caja?.textContent ?? '' };
+      });
+      const archivo = path.join(salida, `${nav.nombre}-${v.nombre}.png`);
+      await pagina.screenshot({ path: archivo });
+      const linea = `[${nav.nombre}] ${v.nombre}: listo=${listo} llamadas=${medidas.llamadas} triangulos=${medidas.triangulos} errores=${errores.length} → ${archivo}`;
+      console.log(linea);
+      for (const e of errores) console.log(`    error: ${e}`);
+      informe.push({ navegador: nav.nombre, vista: v.nombre, listo, ...medidas, errores, archivo });
+      if (errores.length > 0 || !listo) conErrores = true;
+      await ctx.close();
+    }
+    await navegador.close();
+  }
+} finally {
+  await servidor.close();
+}
+writeFileSync(path.join(salida, 'informe.json'), JSON.stringify(informe, null, 2));
+process.exit(conErrores ? 1 : 0);

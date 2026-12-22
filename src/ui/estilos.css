@@ -1,6 +1,6 @@
 /* Estilos base de Albor: pantalla completa, sin zoom, sin rebote y sin selección en Safari del iPad. */
 :root {
-  --fondo: #2a1d17;
+  --fondo: #243447;
   --texto: #f6e7cf;
   /* Zonas seguras del iPad (muesca, barra de inicio). Valen 0 en pantallas sin ellas. */
   --seguro-arriba: env(safe-area-inset-top, 0px);

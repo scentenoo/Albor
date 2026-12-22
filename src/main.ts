@@ -8,7 +8,7 @@ import { crearPantallaElegirPueblo } from './ui/elegirPueblo.ts';
 import { crearContadorFps } from './ui/fps.ts';
 import { escucharGestos } from './ui/gestos.ts';
 import { crearJuego } from './ui/juego.ts';
-import { motor, nuevaPartida, partidaActual, puebloDeUrl } from './ui/partida.ts';
+import { enviar, motor, nuevaPartida, partidaActual, puebloDeUrl } from './ui/partida.ts';
 import type { IdPueblo } from './engine/types.ts';
 
 function iniciar(): void {
@@ -47,6 +47,9 @@ function arrancar(
   const medirFps = params.get('fps') === '1';
 
   nuevaPartida(params, pueblo);
+  // ?demo=ciudad (para capturas y pruebas a ojo): el colono funda la capital al empezar.
+  // Es una acción normal mandada al motor, igual que tocar "Fundar".
+  if (params.get('demo') === 'ciudad') fundarConColono();
   const estado = partidaActual();
 
   // Parámetros para comparar en el iPad: ?dpr=1|1.5|2 fija el pixel ratio, ?aa=1|0 el suavizado,
@@ -58,13 +61,23 @@ function arrancar(
     continuo: medirFps,
     pixelRatioFijo,
     suavizado: aa === '1' ? true : aa === '0' ? false : null,
+    // ?sombras=0: sin sombras reales del sol (quedan las manchas bajo las piezas), para comparar fps.
+    sombras: params.get('sombras') !== '0',
   });
-  const mapa = crearMapa(esc, estado, motor.datos, { niebla: varianteNiebla(params.get('niebla')) });
+  const mapa = crearMapa(esc, estado, motor.datos, {
+    niebla: varianteNiebla(params.get('niebla')),
+    // ?revelar=1: dibuja todo el mapa como visible (solo para revisar el arte y medir; no cambia el estado).
+    revelar: params.get('revelar') === '1',
+    // ?olas=0 apaga el oleaje (y con él el redibujo continuo del agua).
+    olas: params.get('olas') !== '0',
+  });
   esc.camara.configurar(mapa.limites(), mapa.centroInicio());
-  if (params.get('vista') === 'mapa') {
-    // ?vista=mapa: empieza con el mapa entero a la vista (el caso más caro, para medir fps).
+  const vista = params.get('vista');
+  if (vista === 'mapa' || vista === 'cerca') {
+    // ?vista=mapa: el mapa entero a la vista (el caso más caro, para medir fps).
+    // ?vista=cerca: lo más cerca posible del inicio (primer plano para capturas).
     const { ancho, alto } = esc.tamano();
-    esc.camara.acercar(ancho / 2, alto / 2, 0.01, ancho, alto);
+    esc.camara.acercar(ancho / 2, alto / 2, vista === 'mapa' ? 0.01 : 2, ancho, alto);
   }
 
   const juego = crearJuego(capa, esc, mapa, params, pedirPueblo);
@@ -73,6 +86,9 @@ function arrancar(
   esc.alDibujar = () => {
     if (fps !== null) {
       const info = esc.renderer.info.render; // se reinicia sola en cada render()
+      // Para scripts/capturas.mjs: lo que costó el último cuadro, legible desde Playwright.
+      canvas.dataset['llamadas'] = String(info.calls);
+      canvas.dataset['triangulos'] = String(info.triangles);
       fps.cuadro({
         llamadas: info.calls,
         triangulos: info.triangles,
@@ -94,6 +110,15 @@ function arrancar(
     },
     tocar: (x, y) => juego.tocar(x, y),
   });
+}
+
+/** ?demo=ciudad: funda con la primera unidad que puede fundar (si el motor no acepta, sigue igual). */
+function fundarConColono(): void {
+  const e = partidaActual();
+  const unidad = Object.values(e.unidades).find(
+    (u) => u.dueno === e.jugadorActivo && motor.datos.unidades[u.tipo]?.puedeFundar === true,
+  );
+  if (unidad !== undefined) enviar({ tipo: 'fundar-ciudad', jugador: e.jugadorActivo, unidad: unidad.id });
 }
 
 /** En el iPad no hay consola a mano: el error se muestra en pantalla. */
