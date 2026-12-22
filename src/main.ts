@@ -8,6 +8,7 @@ import { crearPantallaElegirPueblo } from './ui/elegirPueblo.ts';
 import { crearContadorFps } from './ui/fps.ts';
 import { escucharGestos } from './ui/gestos.ts';
 import { crearJuego } from './ui/juego.ts';
+import { armarVitrina, vitrinaDeUrl } from './ui/vitrina.ts';
 import { enviar, motor, nuevaPartida, partidaActual, puebloDeUrl } from './ui/partida.ts';
 import type { IdPueblo } from './engine/types.ts';
 
@@ -50,7 +51,9 @@ function arrancar(
   // ?demo=ciudad (para capturas y pruebas a ojo): el colono funda la capital al empezar.
   // Es una acción normal mandada al motor, igual que tocar "Fundar".
   if (params.get('demo') === 'ciudad') fundarConColono();
-  const estado = partidaActual();
+  // ?vitrina=unidades|base|barcos|ciudad: copia de muestra SOLO para mirar el arte (no se juega).
+  const vitrina = vitrinaDeUrl(params);
+  const estado = vitrina !== null ? armarVitrina(partidaActual(), motor.datos, vitrina) : partidaActual();
 
   // Parámetros para comparar en el iPad: ?dpr=1|1.5|2 fija el pixel ratio, ?aa=1|0 el suavizado,
   // ?niebla=1|2|3 el estilo de la niebla.
@@ -81,7 +84,8 @@ function arrancar(
     esc.camara.acercar(ancho / 2, alto / 2, vista === 'mapa' ? 0.01 : vista === 'media' ? 1.6 : 2, ancho, alto);
   }
 
-  const juego = crearJuego(capa, esc, mapa, params, pedirPueblo);
+  // En la vitrina no hay juego: solo se mira (arrastrar y pellizcar siguen moviendo la cámara).
+  const juego = vitrina === null ? crearJuego(capa, esc, mapa, params, pedirPueblo) : null;
 
   const fps = medirFps ? crearContadorFps(capa) : null;
   esc.alDibujar = () => {
@@ -97,7 +101,7 @@ function arrancar(
         suavizado: esc.renderer.getContext().getContextAttributes()?.antialias === true,
       });
     }
-    juego.despuesDeDibujar(); // la tarjeta y los letreros siguen a su casilla aunque la cámara se mueva
+    juego?.despuesDeDibujar(); // la tarjeta y los letreros siguen a su casilla aunque la cámara se mueva
   };
 
   escucharGestos(canvas, {
@@ -109,7 +113,7 @@ function arrancar(
       const { ancho, alto } = esc.tamano();
       esc.camara.acercar(x, y, factor, ancho, alto);
     },
-    tocar: (x, y) => juego.tocar(x, y),
+    tocar: (x, y) => juego?.tocar(x, y),
   });
 }
 

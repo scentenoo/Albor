@@ -20,6 +20,7 @@ const valor = (nombre, porDefecto) => {
 };
 const salida = path.resolve(valor('--salida', path.join(os.tmpdir(), 'albor-capturas')));
 const solo = valor('--solo', null); // 'chromium' | 'webkit' | null (los dos)
+const soloVistas = valor('--vistas', null)?.split(',') ?? null; // p. ej. --vistas d-ciudad,d-barcos
 mkdirSync(salida, { recursive: true });
 
 /** Las vistas de la regla 6. `fps=1` dibuja todos los cuadros y deja medidas en el canvas. */
@@ -34,7 +35,14 @@ const VISTAS = [
   { nombre: 'b-recursos', url: '?pueblo=tarqa&semilla=42&demo=ciudad&vista=media&revelar=1&fps=1', ancho: 1280, alto: 800, escala: 1 },
   // (c) proporción del iPad (4:3) con pixel ratio 2, como en Safari (Avelí)
   { nombre: 'c-ipad', url: '?pueblo=aveli&semilla=7&demo=ciudad&fps=1', ancho: 1024, alto: 768, escala: 2 },
-];
+  // (d) vitrina de arte (src/ui/vitrina.ts, copia de muestra que no se juega):
+  //     unidades de los 3 pueblos juntas, las 10 de tierra base, barcos y ciudades grandes con edificios
+  { nombre: 'd-unidades', url: '?pueblo=tarqa&semilla=42&vitrina=unidades&revelar=1&vista=media&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  { nombre: 'd-base', url: '?pueblo=kauri&semilla=42&vitrina=base&revelar=1&vista=cerca&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  { nombre: 'd-barcos', url: '?pueblo=aveli&semilla=7&vitrina=barcos&revelar=1&vista=media&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  { nombre: 'd-ciudad', url: '?pueblo=tarqa&semilla=42&vitrina=ciudad&revelar=1&vista=cerca&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  { nombre: 'd-ciudades', url: '?pueblo=aveli&semilla=7&vitrina=ciudad&revelar=1&vista=media&fps=1', ancho: 1280, alto: 800, escala: 1 },
+].filter((v) => soloVistas === null || soloVistas.includes(v.nombre));
 
 const NAVEGADORES = [
   { nombre: 'chromium', tipo: chromium, args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] },

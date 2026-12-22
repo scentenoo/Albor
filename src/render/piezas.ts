@@ -230,6 +230,15 @@ function crearDetalle(d: DetalleUnidad, y: number): BufferGeometry {
   }
 }
 
+/**
+ * Detalle de pueblo para cualquier figura: la cabeza en (0, y, z) y su tamaño relativo a la de las
+ * figuras de código (los personajes horneados tienen la cabeza más grande). Geometría nueva: la
+ * cachea quien la pide.
+ */
+export function detalleEn(d: DetalleUnidad, y: number, escala: number, z = 0): BufferGeometry {
+  return crearDetalle(d, 0).scale(escala, escala, escala).translate(0, y, z);
+}
+
 const detalles = new Map<string, BufferGeometry>();
 /** Geometría del detalle para esa silueta (null si la silueta no lleva). Compartida toda la partida. */
 export function geometriaDetalle(s: Silueta, d: DetalleUnidad): BufferGeometry | null {

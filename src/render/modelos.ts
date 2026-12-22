@@ -154,7 +154,9 @@ function reemplazo(id: IdModelo): BufferGeometry {
 
 // --- Carga de los .glb ------------------------------------------------------------------------
 
-const cargadas = new Map<IdModelo, BufferGeometry>();
+const cargadas = new Map<string, BufferGeometry>();
+/** Puntos guardados al hornear (p. ej. `cabeza` de cada personaje), por id de modelo. */
+const anclasCargadas = new Map<string, Record<string, readonly [number, number, number]>>();
 const reemplazos = new Map<IdModelo, BufferGeometry>();
 
 /**
@@ -167,6 +169,20 @@ export function geometriaModelo(id: IdModelo): BufferGeometry {
   let r = reemplazos.get(id);
   if (r === undefined) reemplazos.set(id, (r = reemplazo(id)));
   return r;
+}
+
+/**
+ * Geometría de un modelo de unidad o edificio ('u-…', 'e-…') si ya llegó; null si no (el que llama
+ * usa su figura de código). Trae posición, color y, si se horneó con máscara, `mascara` (1 = va con
+ * el color del jugador).
+ */
+export function geometriaCargada(id: string): BufferGeometry | null {
+  return cargadas.get(id) ?? null;
+}
+
+/** Un ancla horneada del modelo (null si el modelo no llegó o no la tiene). */
+export function ancla(id: string, nombre: string): readonly [number, number, number] | null {
+  return anclasCargadas.get(id)?.[nombre] ?? null;
 }
 
 /** Si ya llegaron los modelos (para no rearmar dos veces). */
@@ -202,6 +218,12 @@ function geometriaDeEscena(escena: { updateMatrixWorld(force?: boolean): void; t
     g.setAttribute('position', aFloat3(pos, 0));
     const col = original.getAttribute('color');
     g.setAttribute('color', col !== undefined ? aFloat3(col, 1) : pintar(new BufferGeometry().setAttribute('position', aFloat3(pos, 0)), '#ffffff').getAttribute('color'));
+    // Color de 4 componentes = horneado con máscara: el alfa dice qué va con el color del jugador.
+    if (col !== undefined && col.itemSize === 4) {
+      const m = new Float32Array(col.count);
+      for (let i = 0; i < col.count; i++) m[i] = col.getW(i) > 0.5 ? 1 : 0;
+      g.setAttribute('mascara', new Float32BufferAttribute(m, 1));
+    }
     if (original.index !== null) g.setIndex(original.index.clone());
     g.applyMatrix4(o.matrixWorld);
     partes.push(g.index !== null ? g.toNonIndexed() : g);
@@ -226,7 +248,8 @@ export function cargarModelos(): Promise<boolean> {
       // Rutas relativas a la página (base './' de Vite): sirve en cualquier carpeta y en la app.
       const resp = await fetch('./assets/assets.json');
       if (!resp.ok) throw new Error(`assets.json: ${resp.status}`);
-      const lista = (await resp.json()) as { modelos?: Record<string, string> };
+      const lista = (await resp.json()) as { modelos?: Record<string, string>; anclas?: Record<string, Record<string, [number, number, number]>> };
+      for (const [id, a] of Object.entries(lista.anclas ?? {})) anclasCargadas.set(id, a);
       const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
         import('three/addons/loaders/GLTFLoader.js'),
         import('three/addons/libs/meshopt_decoder.module.js'),
@@ -235,14 +258,15 @@ export function cargarModelos(): Promise<boolean> {
       // Los .glb vienen comprimidos con meshopt (EXT_meshopt_compression): hace falta su decodificador
       // (WebAssembly; Safari lo tiene desde iOS 11).
       cargador.setMeshoptDecoder(MeshoptDecoder);
+      // Los de IDS_MODELO (recursos y fauna) y los de unidades ('u-') y edificios ('e-').
       const ids = new Set<string>(IDS_MODELO);
       const pedidos = Object.entries(lista.modelos ?? {})
-        .filter(([id]) => ids.has(id))
+        .filter(([id]) => ids.has(id) || id.startsWith('u-') || id.startsWith('e-'))
         .map(async ([id, archivo]) => {
           try {
             const gltf = await cargador.loadAsync(`./assets/${archivo}`);
             const g = geometriaDeEscena(gltf.scene);
-            if (g !== null) cargadas.set(id as IdModelo, g);
+            if (g !== null) cargadas.set(id, g);
           } catch (e) {
             console.warn(`[modelos] no pude cargar ${id}:`, e);
           }

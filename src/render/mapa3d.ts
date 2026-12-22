@@ -15,10 +15,12 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  OctahedronGeometry,
   Quaternion,
   RingGeometry,
   Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hexAPixel, hexDeIndice, indiceDeHex, pixelAHex, vecinos, vecinosEnMapa } from '../engine/hex.ts';
 import { eraDeJugador } from '../engine/investigacion.ts';
 import type {
@@ -62,30 +64,34 @@ import type { Escena } from './escena.ts';
 import { jugadorPantalla } from './jugadorPantalla.ts';
 import {
   ALTO_TORRE,
-  COLOR_DETALLE,
-  DETALLES,
   EMBLEMAS,
-  LUGARES_CASAS,
-  SILUETAS,
   bandera,
-  casasPorNivel,
   detalleUnidad,
   emblema,
-  esBarco,
-  figura,
   formaTecho,
   FORMAS_TECHO,
-  geometriaDetalle,
   geometriaEmblema,
   pared,
-  siluetaDeUnidad,
   techo,
   torre,
-  type DetalleUnidad,
   type Emblema,
   type FormaTecho,
-  type Silueta,
 } from './piezas.ts';
+import { esBarcoForma, geometriaUnidad, materialFiguras, olvidarUnidades, recetaDe, type AnimacionFigura } from './unidades3d.ts';
+import {
+  CUMBRES_CONOCIDAS,
+  ESCALA_CUMBRE,
+  LUGAR_CUMBRE,
+  LUGAR_EDIFICIO,
+  LUGARES_CASAS_RACIMO,
+  geometriaEdificio,
+  geometriaHumo,
+  geometriaTramoMuralla,
+  humoDe,
+  materialHumo,
+  olvidarEdificios,
+} from './ciudad3d.ts';
+import { crearAnimador, type TipoAnimacion } from './animacion.ts';
 
 /** Radio de una casilla en unidades 3D (el `tamano` de hexAPixel). */
 export const TAMANO = 1;
@@ -109,15 +115,16 @@ const COLOR_PIEDRA = '#b9ae98';
 const COLOR_MASTIL = '#efe4cf';
 const COLOR_EMBLEMA = '#fff6e6';
 const COLOR_ESPUMA = '#eaf4f0';
+/** Escala de las figuras de personas (los personajes se hornearon de 0.5 de alto). */
+const ESCALA_PERSONA = 1.22;
 
 /**
  * Lo que cambia con la era del dueño (eraDeJugador; índice 0 = aldeas … 3 = engranajes):
- * las paredes pasan de adobe a piedra y a ladrillo, las casas y la torre crecen, y el equipo de
- * las unidades pasa de madera a bronce, hierro y acero. Solo cambia colores y escalas: no cuesta
- * llamadas de dibujo nuevas.
+ * las paredes pasan de adobe a piedra y a ladrillo, y las casas y la torre crecen. Solo cambia
+ * colores y escalas: no cuesta llamadas de dibujo nuevas. (Las unidades ya cambian por era: cada
+ * era trae sus propios tipos, con su figura.)
  */
 const PARED_POR_ERA = ['#e6d3ad', '#d2c6ae', '#c4b49a', '#b8735a'];
-const EQUIPO_POR_ERA = ['#6b4a2f', '#9a6a33', '#70757b', '#4b5058'];
 const ESCALA_CASA_POR_ERA = [1, 1.1, 1.2, 1.3];
 
 /** Posición 0..3 de la era del jugador (según DefEra.orden); 0 si no existe. */
@@ -152,6 +159,31 @@ interface MaterialesModelo {
   respira: Material;
   peces: Material;
   vuelo: Record<TipoVolador, Material>;
+  /** Unidades y edificios con máscara del color del jugador (unidades3d.ts). */
+  figuras: Record<AnimacionFigura, Material>;
+  humo: Material;
+}
+
+/** Dónde quedó dibujada cada unidad y cada edificio (para animar solo esa instancia). */
+interface Ubicacion {
+  malla: InstancedMesh;
+  indice: number;
+}
+interface Indices {
+  unidades: Map<string, Ubicacion>;
+  /** Clave `ciudad/edificio`. */
+  edificios: Map<string, Ubicacion>;
+  /** Chispas (escondidas, escala 0) listas para mostrarse sobre lo golpeado. */
+  chispas: InstancedMesh | null;
+}
+
+/** Algo que pasó entre dos estados y se anima (solo visual). */
+interface Evento {
+  tipo: TipoAnimacion;
+  /** Unidad (id) o edificio (`ciudad/edificio`). */
+  clave: string;
+  deUnidad: boolean;
+  vector?: Vector3;
 }
 
 /** Casillas a resaltar al elegir una unidad o una ciudad (índices de `Mundo.casillas`). */
@@ -286,7 +318,6 @@ const G_PIEDRA = compartida(new BoxGeometry(0.09, 0.34, 0.09).translate(0, 0.17,
 const G_FICHA = compartida(new CylinderGeometry(0.2, 0.22, 0.05, 12).translate(0, 0.025, 0)); // base de la unidad
 const G_BARRA = compartida(new BoxGeometry(1, 0.045, 0.02)); // barra de vida (se escala en x)
 const G_BORDE = compartida(new BoxGeometry(1, 0.05, 0.07)); // tramo de frontera
-const G_MURO = compartida(new BoxGeometry(1, 0.12, 0.06).translate(0, 0.06, 0)); // muralla
 const G_RESALTE_MOVER = compartida(new CylinderGeometry(0.62, 0.62, 0.02, 6));
 const G_RESALTE_ATACAR = compartida(new RingGeometry(0.55, 0.85, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2));
 const G_RESALTE_TRABAJADA = compartida(new CylinderGeometry(0.16, 0.16, 0.02, 6));
@@ -350,21 +381,29 @@ export function crearMapa(
   COMPARTIDOS.add(materialTablero);
   COMPARTIDOS.add(materialManchas);
   const quieto = materialModelos();
+  const figuraQuieta = materialFiguras('quieto');
+  const humo = materialHumo();
   const mats: MaterialesModelo = olas
     ? {
         quieto,
         respira: materialRespira(),
         peces: materialOrbita({ radio: 0, velocidad: 0.5, aleteo: 0, sube: 0.006, clave: 'peces' }),
         vuelo: porVolador((t) => materialOrbita({ ...VUELO[t], clave: t })),
+        figuras: { quieto: figuraQuieta, respira: materialFiguras('respira'), mecer: materialFiguras('mecer') },
+        humo,
       }
-    : { quieto, respira: quieto, peces: quieto, vuelo: porVolador(() => quieto) };
-  for (const m of [mats.quieto, mats.respira, mats.peces, ...Object.values(mats.vuelo)]) COMPARTIDOS.add(m);
+    : { quieto, respira: quieto, peces: quieto, vuelo: porVolador(() => quieto), figuras: { quieto: figuraQuieta, respira: figuraQuieta, mecer: figuraQuieta }, humo };
+  for (const m of [mats.quieto, mats.respira, mats.peces, ...Object.values(mats.vuelo), ...Object.values(mats.figuras), mats.humo]) COMPARTIDOS.add(m);
+  // Animaciones de eventos (salto, golpe, rebote): solo con el reloj andando (?olas=0 = reposo).
+  const animador = crearAnimador();
   if (olas) {
     esc.animar = (segundos) => {
       TIEMPO_OLAS.value = segundos;
+      animador.avanzar(segundos);
       return true;
     };
   }
+  const indices: Indices = { unidades: new Map(), edificios: new Map(), chispas: null };
   let idMundo = jugadorPantalla(estadoInicial).inicio.mundo;
 
   const grupo = new Group(); // todo lo que depende del estado; se rearma en actualizar()
@@ -395,6 +434,8 @@ export function crearMapa(
   void cargarModelos().then((llegaron) => {
     if (llegaron) {
       olvidarFiguras();
+      olvidarUnidades();
+      olvidarEdificios();
       construir();
     }
     // Señal para scripts/capturas.mjs: ya se sabe si hay modelos (1) o quedaron las figuras (0).
@@ -403,7 +444,8 @@ export function crearMapa(
   });
   let inicio = hexAPixel(jugadorPantalla(estado).inicio.hex, TAMANO);
 
-  function construir(): void {
+  function construir(eventos: readonly Evento[] = []): void {
+    animador.limpiar();
     libera(grupo);
     const jugador = jugadorPantalla(estado);
     mundo = obtenerMundo(estado, idMundo);
@@ -451,8 +493,19 @@ export function crearMapa(
     grupo.add(...construirAsentamientosYVestigios(mundo, nivel, alturas, estado.semilla, datos, manchas));
     grupo.add(construirFronteras(estado, mundo, nivel, alturas));
     const banderas: PiezaBandera[] = [];
-    grupo.add(...construirCiudades(estado, idMundo, mundo, nivel, alturas, datos, banderas, manchas));
-    grupo.add(...construirUnidades(estado, idMundo, mundo, nivel, alturas, datos, jugador.id, manchas));
+    indices.unidades.clear();
+    indices.edificios.clear();
+    grupo.add(...construirCiudades(estado, idMundo, mundo, nivel, alturas, datos, banderas, manchas, esAguaVisible, mats, indices));
+    grupo.add(...construirUnidades(estado, idMundo, mundo, nivel, alturas, datos, jugador.id, manchas, mats, indices));
+    indices.chispas = null;
+    if (olas && eventos.length > 0) {
+      const chispas = crearChispas(eventos.filter((e) => e.tipo === 'chispa').length);
+      if (chispas !== null) {
+        indices.chispas = chispas;
+        grupo.add(chispas);
+      }
+      animarEventos(eventos);
+    }
     const sombras = instanciar(G_MANCHA, materialManchas, manchas);
     sombras.renderOrder = 1; // después del suelo y antes de los resaltes
     grupo.add(sombras);
@@ -486,6 +539,84 @@ export function crearMapa(
     esc.recalcularSombras(limites);
     seleccionar(seleccion);
     dibujarResaltes();
+  }
+
+  /** Pone en marcha las animaciones de los eventos sobre las instancias recién armadas. */
+  function animarEventos(eventos: readonly Evento[]): void {
+    let chispa = 0;
+    for (const e of eventos) {
+      if (e.tipo === 'chispa') {
+        if (indices.chispas === null || e.vector === undefined) continue;
+        // La chispa va en el lugar de lo golpeado (vector = punto en el mundo).
+        _m.compose(e.vector, _q.identity(), _uno);
+        indices.chispas.setMatrixAt(chispa, _m);
+        animador.agregar('chispa', indices.chispas, chispa);
+        chispa++;
+        continue;
+      }
+      const u = e.deUnidad ? indices.unidades.get(e.clave) : indices.edificios.get(e.clave);
+      if (u !== undefined) animador.agregar(e.tipo, u.malla, u.indice, e.vector);
+    }
+    if (animador.hayAlgo()) esc.pedirDibujo();
+  }
+
+  /** Qué cambió de un estado al otro que valga animar (solo lo que el jugador ve ahora). */
+  function diferencias(antes: SoloLectura<EstadoJuego>, despues: SoloLectura<EstadoJuego>): Evento[] {
+    if (antes === despues) return [];
+    const yo = jugadorPantalla(despues);
+    const m = despues.mundos[idMundo];
+    if (m === undefined) return [];
+    const niebla = m.niebla[yo.id] ?? [];
+    const visible = (h: { q: number; r: number }): boolean => {
+      if (opciones.revelar === true) return true;
+      const i = indiceDeHex(m, h);
+      return i !== null && niebla[i] === 2;
+    };
+    const punto = (h: { q: number; r: number }): Vector3 => {
+      const i = indiceDeHex(m, h);
+      const p = hexAPixel(h, TAMANO);
+      return new Vector3(p.x, i === null ? 0 : Math.max(alturas[i] ?? 0, 0), p.y);
+    };
+    const eventos: Evento[] = [];
+    // Lo golpeado: unidades con menos vida (o que ya no están) y ciudades con menos vida.
+    const golpeados: Vector3[] = [];
+    for (const [id, u] of Object.entries(antes.unidades)) {
+      if (u.mundo !== idMundo) continue;
+      const nueva = despues.unidades[id];
+      if (nueva === undefined || nueva.vida < u.vida) {
+        golpeados.push(punto(u.posicion));
+        if (nueva !== undefined && visible(nueva.posicion)) eventos.push({ tipo: 'sacudida', clave: id, deUnidad: true });
+        if (visible(u.posicion)) eventos.push({ tipo: 'chispa', clave: id, deUnidad: true, vector: punto(u.posicion).add(new Vector3(0, 0.45, 0.05)) });
+      }
+    }
+    for (const [id, c] of Object.entries(antes.ciudades)) {
+      const nueva = despues.ciudades[id];
+      if (c.mundo !== idMundo || nueva === undefined) continue;
+      if (nueva.vida < c.vida || nueva.dueno !== c.dueno) {
+        golpeados.push(punto(c.posicion));
+        if (visible(c.posicion)) eventos.push({ tipo: 'chispa', clave: id, deUnidad: false, vector: punto(c.posicion).add(new Vector3(0, 0.6, 0)) });
+      }
+      // Edificio nuevo: rebota al aparecer.
+      if (visible(nueva.posicion)) for (const e of nueva.edificios) if (!c.edificios.includes(e)) eventos.push({ tipo: 'rebote', clave: `${id}/${e}`, deUnidad: false });
+    }
+    for (const [id, u] of Object.entries(despues.unidades)) {
+      if (u.mundo !== idMundo || !visible(u.posicion)) continue;
+      const vieja = antes.unidades[id];
+      if (vieja === undefined) {
+        eventos.push({ tipo: 'rebote', clave: id, deUnidad: true }); // recién comprada
+      } else if (vieja.posicion.q !== u.posicion.q || vieja.posicion.r !== u.posicion.r) {
+        // De dónde viene (con el mismo corrimiento que se usa al dibujarla).
+        eventos.push({ tipo: 'salto', clave: id, deUnidad: true, vector: punto(vieja.posicion).add(new Vector3(0, 0, 0.05)) });
+      } else if (!vieja.haActuado && u.haActuado && golpeados.length > 0) {
+        // Atacó: embiste hacia lo golpeado más cercano.
+        const yoP = punto(u.posicion);
+        let mejor = golpeados[0]!;
+        for (const g of golpeados) if (g.distanceToSquared(yoP) < mejor.distanceToSquared(yoP)) mejor = g;
+        const dir = new Vector3(mejor.x - yoP.x, 0, mejor.z - yoP.z);
+        if (dir.lengthSq() > 1e-6) eventos.push({ tipo: 'golpe', clave: id, deUnidad: true, vector: dir.normalize() });
+      }
+    }
+    return eventos;
   }
 
   function seleccionar(indice: number | null): void {
@@ -561,8 +692,9 @@ export function crearMapa(
     puntoSobre,
     centroDe,
     actualizar: (nuevo) => {
+      const eventos = olas ? diferencias(estado, nuevo) : [];
       estado = nuevo;
-      construir();
+      construir(eventos);
       esc.pedirDibujo();
     },
     reiniciar: (nuevo) => {
@@ -955,7 +1087,45 @@ function construirFronteras(
   return instanciar(G_BORDE, MATERIAL_PLANO, tramos);
 }
 
-/** Ciudades visibles: casas que crecen con el nivel, techos con la forma del pueblo, torre en la capital. */
+/** Lista de piezas por geometría, recordando a quién pertenece cada una (para animarla después). */
+interface Grupo {
+  geometria: BufferGeometry;
+  material: Material;
+  piezas: Pieza[];
+  claves: string[];
+  sombra: boolean;
+}
+
+function agregarA(grupos: Map<string, Grupo>, id: string, geometria: BufferGeometry, material: Material, pieza: Pieza, clave: string, sombra = true): void {
+  let g = grupos.get(id);
+  if (g === undefined) grupos.set(id, (g = { geometria, material, piezas: [], claves: [], sombra }));
+  g.piezas.push(pieza);
+  g.claves.push(clave);
+}
+
+/** Un InstancedMesh por grupo, anotando en `donde` la instancia de cada clave. */
+function instanciarGrupos(grupos: Map<string, Grupo>, donde: Map<string, Ubicacion>): InstancedMesh[] {
+  const mallas: InstancedMesh[] = [];
+  for (const g of grupos.values()) {
+    const malla = instanciar(g.geometria, g.material, g.piezas, g.sombra);
+    g.claves.forEach((c, i) => donde.set(c, { malla, indice: i }));
+    mallas.push(malla);
+  }
+  return mallas;
+}
+
+/** Punto a `radio` casillas del centro, en la dirección `angulo` (grados desde +z hacia +x). */
+function enRacimo(x: number, z: number, angulo: number, radio: number): { x: number; z: number } {
+  const a = (angulo * Math.PI) / 180;
+  return { x: x + Math.sin(a) * radio * TAMANO, z: z + Math.cos(a) * radio * TAMANO };
+}
+
+/**
+ * Ciudades visibles (docs/biblia-arte.md §4.3): casas con el techo del pueblo que crecen con el
+ * nivel y la era, torre con bandera en la capital (pozo en las demás), los edificios construidos en
+ * su lugar fijo del racimo, la muralla almenada, el puerto mirando a la costa, la cumbre del
+ * pueblo cuando el dueño la investigó, y humo en las chimeneas.
+ */
 function construirCiudades(
   estado: SoloLectura<EstadoJuego>,
   idMundo: IdMundo,
@@ -965,6 +1135,9 @@ function construirCiudades(
   datos: SoloLectura<DatosJuego>,
   banderas: PiezaBandera[],
   manchas: Pieza[],
+  esAguaVisible: readonly boolean[],
+  mats: MaterialesModelo,
+  indices: Indices,
 ): InstancedMesh[] {
   const paredes: Pieza[] = [];
   // Record con una lista por forma de techo (≈ defaultdict(list) de Python).
@@ -972,9 +1145,16 @@ function construirCiudades(
   const torres: Pieza[] = [];
   const puntas: Pieza[] = [];
   const muros: Pieza[] = [];
+  const humos: Pieza[] = [];
   const fondos: Pieza[] = [];
   const llenas: Pieza[] = [];
+  const edificios = new Map<string, Grupo>();
   const colorPiedra = new Color(COLOR_PIEDRA);
+  const gris = new Color(0xffffff);
+  /** Una columna de humo: 3 bocanadas en el mismo punto, con la fase en el giro (ciudad3d.ts). */
+  const columnaHumo = (x: number, y: number, z: number, escala: number): void => {
+    for (let k = 0; k < 3; k++) humos.push({ x, y, z, color: gris, rotY: (k / 3) * Math.PI * 2 + 0.2, escala: new Vector3(escala, escala, escala) });
+  };
   for (const c of Object.values(estado.ciudades)) {
     if (c.mundo !== idMundo) continue;
     const i = indiceDeHex(mundo, c.posicion);
@@ -988,17 +1168,74 @@ function construirCiudades(
     const era = indiceEra(datos, dueno);
     const colorPared = new Color(PARED_POR_ERA[era]!);
     const crece = ESCALA_CASA_POR_ERA[era]!;
-    const giro = (azarDecorativo(i, estado.semilla, 2) - 0.5) * 0.6; // un poco torcidas, fijo por casilla
-    // Las casas grandes primero (las del centro), más chicas hacia afuera.
-    LUGARES_CASAS.slice(0, casasPorNivel(c.nivel)).forEach((l, k) => {
-      const s = (k < 3 ? 1 : 0.85) * crece;
+    const giro = (azarDecorativo(i, estado.semilla, 2) - 0.5) * 0.4; // un poco torcidas, fijo por casilla
+    /** Lo que ya ocupa lugar en el racimo (para que las casas no se metan encima). */
+    const ocupados: { x: number; z: number; r: number }[] = [{ x, z: z - 0.1, r: 0.15 }];
+    const ponerEdificio = (id: string, px: number, pz: number, rotY: number, escala: number): void => {
+      agregarA(edificios, id, geometriaEdificio(id), mats.figuras.quieto, { x: px, y, z: pz, color, rotY, escala: new Vector3(escala, escala, escala) }, `${c.id}/${id}`);
+      manchas.push(mancha(px, y, pz, 0.34 * escala));
+      ocupados.push({ x: px, z: pz, r: 0.15 * escala });
+      const h = humoDe(id);
+      if (h !== null) columnaHumo(px + h[0] * escala, y + h[1] * escala, pz + h[2] * escala, 1.6);
+    };
+
+    let unicos = 0;
+    for (const e of c.edificios) {
+      if (e === 'muralla') {
+        const r = 0.76;
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3 + Math.PI / 6; // medio de cada lado del hexágono
+          muros.push({ x: x + Math.sin(a) * r, y, z: z + Math.cos(a) * r, color, rotY: a, escala: new Vector3(0.86, 1, 1) });
+        }
+        continue;
+      }
+      if (e === 'puerto') {
+        // Mirando a la primera vecina que se ve como agua; el muelle sale desde la orilla.
+        let dir: { x: number; z: number } | null = null;
+        for (const v of vecinosEnMapa(mundo, c.posicion)) {
+          const j = indiceDeHex(mundo, v);
+          if (j === null || !esAguaVisible[j]) continue;
+          const p = hexAPixel(v, TAMANO);
+          dir = { x: (p.x - x) / Math.sqrt(3), z: (p.y - z) / Math.sqrt(3) };
+          break;
+        }
+        dir ??= { x: 0, z: -1 };
+        const px = x + dir.x * 0.5;
+        const pz = z + dir.z * 0.5;
+        agregarA(edificios, 'puerto', geometriaEdificio('puerto'), mats.figuras.quieto, { x: px, y, z: pz, color, rotY: Math.atan2(dir.x, dir.z) }, `${c.id}/puerto`);
+        ocupados.push({ x: px, z: pz, r: 0.12 });
+        continue;
+      }
+      const unico = datos.edificios[e]?.pueblo !== undefined;
+      const lugar = LUGAR_EDIFICIO[e] ?? (unico ? LUGAR_EDIFICIO[unicos++ === 0 ? 'unico1' : 'unico2'] : LUGAR_EDIFICIO['otro'])!;
+      const p = enRacimo(x, z, lugar.angulo, lugar.radio);
+      ponerEdificio(e, p.x, p.z, giro * 0.5, 1);
+    }
+    // La cumbre del pueblo, en la capital, cuando el dueño ya la investigó.
+    const cumbre = pueblo?.cumbre;
+    if (c.esCapitalOriginal && cumbre !== undefined && dueno?.tecnologiasConocidas.includes(cumbre) === true) {
+      const p = enRacimo(x, z, LUGAR_CUMBRE.angulo, LUGAR_CUMBRE.radio);
+      ponerEdificio(CUMBRES_CONOCIDAS.has(cumbre) ? cumbre : 'cumbre', p.x, p.z, 0, ESCALA_CUMBRE);
+    }
+
+    // Casas: las primeras libres de la lista, más grandes al centro. 2 + nivel (crece hacia afuera).
+    const cuantas = Math.max(0, 2 + c.nivel);
+    let k = 0;
+    for (const l of LUGARES_CASAS_RACIMO) {
+      if (k >= cuantas) break;
+      const p = enRacimo(x, z, l.angulo, l.radio);
+      if (ocupados.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + 0.1)) continue;
+      const s = (k < 3 ? 0.9 : 0.78) * crece;
       const escala = new Vector3(s, s * (k % 2 === 0 ? 1 : 0.85), s);
-      const px = x + l.dx;
-      const pz = z + l.dz;
-      paredes.push({ x: px, y, z: pz, color: colorPared, rotY: giro, escala });
-      manchas.push(mancha(px, y, pz, 0.42 * s));
-      porTecho[forma].push({ x: px, y: y + 0.2 * escala.y, z: pz, color, rotY: giro, escala: new Vector3(s, s, s) });
-    });
+      paredes.push({ x: p.x, y, z: p.z, color: colorPared, rotY: giro, escala });
+      manchas.push(mancha(p.x, y, p.z, 0.42 * s));
+      porTecho[forma].push({ x: p.x, y: y + 0.2 * escala.y, z: p.z, color, rotY: giro, escala: new Vector3(s, s, s) });
+      // Humo: en la primera casa de toda ciudad y en dos con techo a dos aguas (chimeneas de Tarqa).
+      if (k === 0 || (forma === 'dos-aguas' && k === 1)) columnaHumo(p.x + 0.05 * s, y + 0.36 * s, p.z - 0.04 * s, 1);
+      ocupados.push({ x: p.x, z: p.z, r: 0.12 * s });
+      k++;
+    }
+
     if (c.esCapitalOriginal) {
       // La torre sube con la era y lleva arriba la bandera del pueblo.
       const alto = 1 + era * 0.15;
@@ -1008,35 +1245,35 @@ function construirCiudades(
       puntas.push({ x, y, z: z - 0.1, color, escala });
       banderas.push({ x, y: y + ALTO_TORRE * alto - 0.03, z: z - 0.1, color, emblema: emblema(pueblo?.aspecto.emblema), escala: 0.5, rotY: 0 });
     } else {
-      // Ciudad sin torre: un pozo de piedra en la plaza.
-      torres.push({ x, y, z: z - 0.1, color: colorPiedra, escala: new Vector3(0.8, 0.3, 0.8) });
-    }
-    if (c.edificios.includes('muralla')) {
-      const r = 0.72;
-      for (let k = 0; k < 6; k++) {
-        const a = (k * Math.PI) / 3 + Math.PI / 6; // medio de cada lado del hexágono
-        muros.push({ x: x + Math.sin(a) * r, y, z: z + Math.cos(a) * r, color: colorPiedra, rotY: a, escala: new Vector3(0.78, 1, 1) });
-      }
+      // Ciudad sin torre: pozo en la plaza y una bandera chica con el emblema del pueblo.
+      agregarA(edificios, 'pozo', geometriaEdificio('pozo'), mats.figuras.quieto, { x, y, z: z - 0.1, color, rotY: giro }, `${c.id}/pozo`);
+      manchas.push(mancha(x, y, z - 0.1, 0.24));
+      banderas.push({ x: x + 0.1, y, z: z - 0.16, color, emblema: emblema(pueblo?.aspecto.emblema), escala: 0.42, rotY: 0 });
     }
     const max = datos.reglas.vidaCiudadBase;
     if (max > 0 && c.vida < max) barraVida(x, y + 0.95, z, c.vida / max, fondos, llenas);
   }
   const t = torre();
+  const humo = instanciar(geometriaHumo(), mats.humo, humos);
+  humo.frustumCulled = false; // el shader lo sube por encima de su esfera
   return [
     instanciar(pared(), MATERIAL_PLANO, paredes, true),
     ...FORMAS_TECHO.map((f) => instanciar(techo(f), MATERIAL_PLANO, porTecho[f], true)),
     instanciar(t.equipo, MATERIAL_PLANO, torres, true),
     instanciar(t.dueno, MATERIAL_PLANO, puntas, true),
-    instanciar(G_MURO, MATERIAL_PLANO, muros, true),
+    instanciar(geometriaTramoMuralla(), mats.figuras.quieto, muros, true),
+    ...instanciarGrupos(edificios, indices.edificios),
+    humo,
     instanciar(G_BARRA, MATERIAL_PLANO, fondos),
     instanciar(G_BARRA, MATERIAL_PLANO, llenas),
   ];
 }
 
 /**
- * Unidades visibles (niebla 2): cada clase con su silueta, sobre una ficha redonda.
- * La ficha de las unidades propias que todavía pueden actuar es clara; la de las demás, del color
- * del dueño. Barra de vida solo si están heridas.
+ * Unidades visibles (niebla 2): una figura por tipo (unidades3d.ts) sobre una ficha redonda. La
+ * ficha de las unidades propias que todavía pueden actuar es clara; la de las demás, del color del
+ * dueño. La figura lleva el color del dueño en su máscara y el detalle de su pueblo. Barra de vida
+ * solo si están heridas.
  */
 function construirUnidades(
   estado: SoloLectura<EstadoJuego>,
@@ -1047,16 +1284,14 @@ function construirUnidades(
   datos: SoloLectura<DatosJuego>,
   yo: string,
   manchas: Pieza[],
+  mats: MaterialesModelo,
+  indices: Indices,
 ): InstancedMesh[] {
-  const cuerpos = new Map<Silueta, Pieza[]>(SILUETAS.map((s) => [s, []]));
-  const equipos = new Map<Silueta, Pieza[]>(SILUETAS.map((s) => [s, []]));
+  const figuras = new Map<string, Grupo>();
   const fichas: Pieza[] = [];
   const fondos: Pieza[] = [];
   const llenas: Pieza[] = [];
   const lista = new Color(COLOR_LISTA);
-  // Detalle de cada pueblo (casco, pañuelo, plumas): una lista por silueta y detalle.
-  const porDetalle = new Map<string, Pieza[]>();
-  const coloresDetalle = Object.fromEntries(DETALLES.map((d) => [d, new Color(COLOR_DETALLE[d])])) as Record<DetalleUnidad, Color>;
   // Casillas con ciudad: la unidad se corre hacia adelante para no quedar entre las casas.
   const conCiudad = new Set<string>();
   for (const c of Object.values(estado.ciudades)) if (c.mundo === idMundo) conCiudad.add(`${c.posicion.q},${c.posicion.r}`);
@@ -1065,19 +1300,21 @@ function construirUnidades(
     if (u.mundo !== idMundo) continue;
     const i = indiceDeHex(mundo, u.posicion);
     if (i === null || nivel(i) !== 2) continue;
-    const silueta = siluetaDeUnidad(datos.unidades[u.tipo]);
+    const def = datos.unidades[u.tipo];
+    const receta = recetaDe(def);
+    const barco = esBarcoForma(receta.forma);
     const color = colorJugador(estado, u.dueno);
     const dueno = estado.jugadores[u.dueno];
-    const colorEquipo = new Color(EQUIPO_POR_ERA[indiceEra(datos, dueno)]!);
-    const barco = esBarco(silueta);
+    const detalle = detalleUnidad(datos.pueblos[dueno?.pueblo ?? '']?.aspecto.detalleUnidad);
     const { x: cx, y: cz } = hexAPixel(u.posicion, TAMANO);
     const enCiudad = conCiudad.has(`${u.posicion.q},${u.posicion.r}`);
     const x = cx;
     const z = cz + (enCiudad ? 0.42 : 0.05);
     const y = Math.max(alturas[i] ?? 0, 0);
     const puedeActuar = u.dueno === yo && !u.haActuado && u.movimientosRestantes > 0;
-    // Los barcos van de lado (se leen mejor como barco) y su ficha queda a ras del agua, como una onda.
-    const rotY = barco ? Math.PI / 2 + (azarDecorativo(i, estado.semilla, 3) - 0.5) * 0.5 : 0;
+    // Los barcos van en diagonal (se ven el casco a lo largo y las velas de frente) y su ficha
+    // queda a ras del agua, como una onda.
+    const rotY = barco ? 0.75 + (azarDecorativo(i, estado.semilla, 3) - 0.5) * 0.4 : 0;
     fichas.push({
       x,
       y: barco ? y - 0.035 : y,
@@ -1085,32 +1322,38 @@ function construirUnidades(
       color: puedeActuar ? lista : color.clone().multiplyScalar(0.7),
       escala: barco ? new Vector3(1.2, 1, 1.2) : undefined,
     });
-    cuerpos.get(silueta)!.push({ x, y, z, color, rotY });
-    if (!barco) manchas.push(mancha(x, y, z, 0.62));
-    equipos.get(silueta)!.push({ x, y, z, color: colorEquipo, rotY });
-    const detalle = detalleUnidad(datos.pueblos[dueno?.pueblo ?? '']?.aspecto.detalleUnidad);
-    if (detalle !== null && !barco) {
-      const clave = `${silueta}/${detalle}`;
-      let l = porDetalle.get(clave);
-      if (l === undefined) porDetalle.set(clave, (l = []));
-      l.push({ x, y, z, color: coloresDetalle[detalle], rotY });
-    }
+    const g = geometriaUnidad(def, detalle);
+    const material = barco ? mats.figuras.mecer : mats.figuras.respira;
+    // Un poco más grandes que a tamaño de maqueta: la silueta tiene que leerse desde lejos.
+    const s = barco ? 1.15 : receta.forma === 'persona' ? ESCALA_PERSONA : 1.12;
+    agregarA(figuras, g.uuid, g, material, { x, y, z, color, rotY, escala: new Vector3(s, s, s) }, u.id);
+    if (!barco) manchas.push(mancha(x, y, z, receta.forma === 'jinete' || receta.forma === 'bombarda' ? 0.7 : 0.58));
     const max = datos.reglas.vidaUnidad;
-    if (max > 0 && u.vida < max) barraVida(x, y + 0.9, z, u.vida / max, fondos, llenas);
+    if (max > 0 && u.vida < max) barraVida(x, y + 0.92, z, u.vida / max, fondos, llenas);
   }
-  const mallas = [instanciar(G_FICHA, MATERIAL_PLANO, fichas)];
-  for (const s of SILUETAS) {
-    const f = figura(s);
-    mallas.push(instanciar(f.dueno, MATERIAL_PLANO, cuerpos.get(s)!, true), instanciar(f.equipo, MATERIAL_PLANO, equipos.get(s)!, true));
-    for (const d of DETALLES) {
-      const piezas = porDetalle.get(`${s}/${d}`);
-      const g = geometriaDetalle(s, d);
-      // Solo se crea la malla si alguien lleva ese detalle: lo que no está no cuesta nada.
-      if (piezas !== undefined && g !== null) mallas.push(instanciar(g, MATERIAL_PLANO, piezas));
-    }
-  }
-  mallas.push(instanciar(G_BARRA, MATERIAL_PLANO, fondos), instanciar(G_BARRA, MATERIAL_PLANO, llenas));
-  return mallas;
+  return [
+    instanciar(G_FICHA, MATERIAL_PLANO, fichas),
+    ...instanciarGrupos(figuras, indices.unidades),
+    instanciar(G_BARRA, MATERIAL_PLANO, fondos),
+    instanciar(G_BARRA, MATERIAL_PLANO, llenas),
+  ];
+}
+
+/** Chispa de golpe: estrella clara de 8 puntas (dos pirámides cruzadas), escondida hasta animarse. */
+const G_CHISPA = compartida(
+  mergeGeometries([new OctahedronGeometry(0.09, 0).scale(1, 1.6, 0.35), new OctahedronGeometry(0.09, 0).scale(1.6, 1, 0.35).rotateZ(Math.PI / 4)].map((g) => g.toNonIndexed()))!,
+);
+const MATERIAL_CHISPA = new MeshBasicMaterial({ color: '#fff3b0' });
+COMPARTIDOS.add(MATERIAL_CHISPA);
+
+function crearChispas(cuantas: number): InstancedMesh | null {
+  if (cuantas === 0) return null;
+  const malla = new InstancedMesh(G_CHISPA, MATERIAL_CHISPA, cuantas);
+  const cero = new Matrix4().makeScale(0, 0, 0);
+  for (let k = 0; k < cuantas; k++) malla.setMatrixAt(k, cero);
+  malla.frustumCulled = false;
+  malla.renderOrder = 6;
+  return malla;
 }
 
 /**

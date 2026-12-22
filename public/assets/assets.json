@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "comentario": "id del modelo -> archivo (relativo a esta carpeta). Lo lee src/render/modelos.ts.",
+  "version": 2,
+  "comentario": "id del modelo -> archivo (relativo a esta carpeta). Lo lee src/render/modelos.ts. Generado por scripts/arte/lista.mjs.",
   "modelos": {
     "bloques": "glb/bloques.glb",
     "caballo": "glb/caballo.glb",
@@ -8,11 +8,141 @@
     "carretilla": "glb/carretilla.glb",
     "cierva": "glb/cierva.glb",
     "ciervo": "glb/ciervo.glb",
+    "e-cuartel": "glb/e-cuartel.glb",
+    "e-herreria": "glb/e-herreria.glb",
+    "e-mercado": "glb/e-mercado.glb",
+    "e-mina": "glb/e-mina.glb",
+    "e-pozo": "glb/e-pozo.glb",
+    "e-templo": "glb/e-templo.glb",
+    "e-torre-base": "glb/e-torre-base.glb",
+    "e-torreon": "glb/e-torreon.glb",
     "lobo": "glb/lobo.glb",
     "oveja": "glb/oveja.glb",
     "saco": "glb/saco.glb",
     "troncos": "glb/troncos.glb",
+    "u-arquero": "glb/u-arquero.glb",
+    "u-ballestero": "glb/u-ballestero.glb",
+    "u-centinela-del-paso": "glb/u-centinela-del-paso.glb",
+    "u-cerbatanero": "glb/u-cerbatanero.glb",
+    "u-colono": "glb/u-colono.glb",
+    "u-explorador": "glb/u-explorador.glb",
+    "u-guardia-de-hierro": "glb/u-guardia-de-hierro.glb",
+    "u-guardian-del-bosque": "glb/u-guardian-del-bosque.glb",
+    "u-guerrero": "glb/u-guerrero.glb",
+    "u-hondero-de-altura": "glb/u-hondero-de-altura.glb",
+    "u-jinete-torso": "glb/u-jinete-torso.glb",
+    "u-lancero": "glb/u-lancero.glb",
+    "u-rastreador-de-fronda": "glb/u-rastreador-de-fronda.glb",
+    "u-rompemuros": "glb/u-rompemuros.glb",
+    "u-tirador-de-mecha": "glb/u-tirador-de-mecha.glb",
     "vaca": "glb/vaca.glb",
     "zorro": "glb/zorro.glb"
+  },
+  "anclas": {
+    "u-arquero": {
+      "cabeza": [
+        0,
+        0.2744,
+        0
+      ]
+    },
+    "u-ballestero": {
+      "cabeza": [
+        0,
+        0.2826,
+        0
+      ]
+    },
+    "u-centinela-del-paso": {
+      "cabeza": [
+        0,
+        0.2711,
+        0
+      ]
+    },
+    "u-cerbatanero": {
+      "cabeza": [
+        0,
+        0.2826,
+        0
+      ]
+    },
+    "u-colono": {
+      "cabeza": [
+        0,
+        0.2826,
+        0
+      ]
+    },
+    "u-explorador": {
+      "cabeza": [
+        0,
+        0.2826,
+        0
+      ]
+    },
+    "u-guardia-de-hierro": {
+      "cabeza": [
+        0,
+        0.2632,
+        0.0362
+      ]
+    },
+    "u-guardian-del-bosque": {
+      "cabeza": [
+        0,
+        0.2826,
+        0
+      ]
+    },
+    "u-guerrero": {
+      "cabeza": [
+        0,
+        0.3044,
+        0
+      ]
+    },
+    "u-hondero-de-altura": {
+      "cabeza": [
+        0.0004,
+        0.2826,
+        -0.0038
+      ]
+    },
+    "u-jinete-torso": {
+      "cabeza": [
+        0,
+        0.1607,
+        0
+      ]
+    },
+    "u-lancero": {
+      "cabeza": [
+        0,
+        0.2669,
+        0
+      ]
+    },
+    "u-rastreador-de-fronda": {
+      "cabeza": [
+        0,
+        0.2744,
+        0
+      ]
+    },
+    "u-rompemuros": {
+      "cabeza": [
+        0.0047,
+        0.2809,
+        -0.0176
+      ]
+    },
+    "u-tirador-de-mecha": {
+      "cabeza": [
+        0,
+        0.2826,
+        0
+      ]
+    }
   }
 }
