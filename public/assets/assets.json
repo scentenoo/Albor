@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "comentario": "id del modelo -> archivo (relativo a esta carpeta). Lo lee src/render/modelos.ts.",
+  "modelos": {
+    "bloques": "glb/bloques.glb",
+    "caballo": "glb/caballo.glb",
+    "caja": "glb/caja.glb",
+    "carretilla": "glb/carretilla.glb",
+    "cierva": "glb/cierva.glb",
+    "ciervo": "glb/ciervo.glb",
+    "lobo": "glb/lobo.glb",
+    "oveja": "glb/oveja.glb",
+    "saco": "glb/saco.glb",
+    "troncos": "glb/troncos.glb",
+    "vaca": "glb/vaca.glb",
+    "zorro": "glb/zorro.glb"
+  }
+}

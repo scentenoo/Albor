@@ -15,7 +15,6 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
-  OctahedronGeometry,
   Quaternion,
   RingGeometry,
   Vector3,
@@ -23,7 +22,6 @@ import {
 import { hexAPixel, hexDeIndice, indiceDeHex, pixelAHex, vecinos, vecinosEnMapa } from '../engine/hex.ts';
 import { eraDeJugador } from '../engine/investigacion.ts';
 import type {
-  CategoriaRecurso,
   Casilla,
   DatosJuego,
   EstadoJuego,
@@ -40,6 +38,7 @@ import {
   TIPOS_DECORADO,
   decoradoDeCasilla,
   geometriaDecorado,
+  libre,
   materialCasillas,
   materialMancha,
   type Ocupacion,
@@ -47,6 +46,18 @@ import {
 } from './decorado.ts';
 import { ESTILOS_NIEBLA, aspectoVisible, azarDecorativo, type EstiloNiebla, type VarianteNiebla } from './aspecto.ts';
 import type { LimitesMesa } from './camara.ts';
+import {
+  TIPOS_VOLADOR,
+  VUELO,
+  faunaDeCasilla,
+  geometriaVolador,
+  materialModelos,
+  materialOrbita,
+  materialRespira,
+  type TipoVolador,
+} from './fauna.ts';
+import { IDS_MODELO, cargarModelos, geometriaModelo, type IdModelo } from './modelos.ts';
+import { COLOR_CATEGORIA, ESCALA_RECURSO, G_ARO, G_CERCA, G_ESPUMA_PECES, LUGAR_RECURSO, figuraRecurso, olvidarFiguras } from './recursos3d.ts';
 import type { Escena } from './escena.ts';
 import { jugadorPantalla } from './jugadorPantalla.ts';
 import {
@@ -127,12 +138,21 @@ interface PiezaBandera {
   escala: number;
   rotY: number;
 }
-const COLOR_RECURSO: Record<CategoriaRecurso, string> = {
-  basico: '#f2c94c',
-  estrategico: '#b8c4cc',
-  lujo: '#d65db1',
-  'natural-unico': '#ffffff',
-};
+/**
+ * Materiales de los modelos con color por vértice (recursos y fauna). Se crean con el mapa; con
+ * ?olas=0 todos son el quieto (sin reloj no hay animación).
+ */
+/** Un valor por tipo de volador (como un dict por comprensión de Python). */
+function porVolador<T>(f: (t: TipoVolador) => T): Record<TipoVolador, T> {
+  return { ave: f('ave'), 'ave-tropical': f('ave-tropical'), aguila: f('aguila'), aleta: f('aleta') };
+}
+
+interface MaterialesModelo {
+  quieto: Material;
+  respira: Material;
+  peces: Material;
+  vuelo: Record<TipoVolador, Material>;
+}
 
 /** Casillas a resaltar al elegir una unidad o una ciudad (índices de `Mundo.casillas`). */
 export interface Resaltes {
@@ -260,7 +280,6 @@ function geometriaCasilla(radio: number): BufferGeometry {
 const G_CASILLA = compartida(geometriaCasilla(RADIO_CASILLA));
 const G_RIO = compartida(new BoxGeometry(1, 0.03, 0.24).translate(0.5, 0, 0)); // de x=0 a x=1
 const G_NUDO_RIO = compartida(new CylinderGeometry(0.12, 0.12, 0.03, 8));
-const G_GEMA = compartida(new OctahedronGeometry(0.17, 0));
 const G_CHOZA = compartida(new BoxGeometry(0.24, 0.2, 0.24).translate(0, 0.1, 0));
 const G_TECHO_CHOZA = compartida(new ConeGeometry(0.22, 0.2, 4).translate(0, 0.1, 0)); // pirámide
 const G_PIEDRA = compartida(new BoxGeometry(0.09, 0.34, 0.09).translate(0, 0.17, 0));
@@ -275,6 +294,9 @@ const G_RESALTE_TRABAJADA = compartida(new CylinderGeometry(0.16, 0.16, 0.02, 6)
 // así el oleaje sube y baja contra ella).
 const G_ESPUMA = compartida(new BoxGeometry(1, 0.06, 0.11).translate(0, 0.01, 0));
 compartida(G_MANCHA);
+compartida(G_ARO);
+compartida(G_CERCA);
+compartida(G_ESPUMA_PECES);
 for (const t of TIPOS_DECORADO) compartida(geometriaDecorado(t));
 
 /** Lo visto antes (niebla 1) se ve apagado: menos saturado y más oscuro. */
@@ -327,6 +349,16 @@ export function crearMapa(
   const materialManchas = materialMancha();
   COMPARTIDOS.add(materialTablero);
   COMPARTIDOS.add(materialManchas);
+  const quieto = materialModelos();
+  const mats: MaterialesModelo = olas
+    ? {
+        quieto,
+        respira: materialRespira(),
+        peces: materialOrbita({ radio: 0, velocidad: 0.5, aleteo: 0, sube: 0.006, clave: 'peces' }),
+        vuelo: porVolador((t) => materialOrbita({ ...VUELO[t], clave: t })),
+      }
+    : { quieto, respira: quieto, peces: quieto, vuelo: porVolador(() => quieto) };
+  for (const m of [mats.quieto, mats.respira, mats.peces, ...Object.values(mats.vuelo)]) COMPARTIDOS.add(m);
   if (olas) {
     esc.animar = (segundos) => {
       TIEMPO_OLAS.value = segundos;
@@ -356,6 +388,19 @@ export function crearMapa(
   let resaltes: Resaltes | null = null;
 
   let limites = calcularLimites(mundo);
+
+  // Modelos 3D en segundo plano: el mapa ya se dibuja con las figuras de código; cuando llegan,
+  // se rearma una vez con los modelos. Si fallan, queda todo como está (sin errores).
+  const lienzo = esc.renderer.domElement;
+  void cargarModelos().then((llegaron) => {
+    if (llegaron) {
+      olvidarFiguras();
+      construir();
+    }
+    // Señal para scripts/capturas.mjs: ya se sabe si hay modelos (1) o quedaron las figuras (0).
+    lienzo.dataset['modelos'] = llegaron ? '1' : '0';
+    esc.pedirDibujo();
+  });
   let inicio = hexAPixel(jugadorPantalla(estado).inicio.hex, TAMANO);
 
   function construir(): void {
@@ -401,8 +446,8 @@ export function crearMapa(
     const manchas: Pieza[] = [];
     grupo.add(...construirRios(mundo, nivel, esAguaVisible, alturas));
     grupo.add(construirEspuma(mundo, nivel, esAguaVisible));
-    grupo.add(construirRecursos(mundo, nivel, alturas, datos));
-    grupo.add(...construirDecorado(estado, idMundo, mundo, nivel, alturas, esAguaVisible, manchas));
+    grupo.add(...construirRecursos(estado, idMundo, mundo, nivel, alturas, datos, mats, manchas));
+    grupo.add(...construirDecorado(estado, idMundo, mundo, nivel, alturas, esAguaVisible, manchas, mats));
     grupo.add(...construirAsentamientosYVestigios(mundo, nivel, alturas, estado.semilla, datos, manchas));
     grupo.add(construirFronteras(estado, mundo, nivel, alturas));
     const banderas: PiezaBandera[] = [];
@@ -668,8 +713,11 @@ function construirDecorado(
   alturas: readonly number[],
   esAguaVisible: readonly boolean[],
   manchas: Pieza[],
+  mats: MaterialesModelo,
 ): InstancedMesh[] {
   // Map de tipo → lista de piezas (≈ defaultdict(list)).
+  const animales = new Map<IdModelo, Pieza[]>(IDS_MODELO.map((m) => [m, []]));
+  const voladores = new Map<TipoVolador, Pieza[]>(TIPOS_VOLADOR.map((t) => [t, []]));
   const porTipo = new Map<TipoDecorado, Pieza[]>(TIPOS_DECORADO.map((t) => [t, []]));
   const conCiudad = new Set<string>();
   const conUnidad = new Set<string>();
@@ -677,8 +725,18 @@ function construirDecorado(
   for (const u of Object.values(estado.unidades)) if (u.mundo === idMundo) conUnidad.add(`${u.posicion.q},${u.posicion.r}`);
   mundo.casillas.forEach((c, i) => {
     const n = nivel(i);
-    if (n === 0 || esAguaVisible[i]) return;
+    if (n === 0) return;
     const clave = `${c.hex.q},${c.hex.r}`;
+    // Fauna: solo en lo que se ve AHORA y sin nada parado en la casilla.
+    const conFauna = n === 2 && !conCiudad.has(clave) && !conUnidad.has(clave) && c.asentamiento === null && c.vestigio === null;
+    if (esAguaVisible[i]) {
+      if (conFauna) {
+        const centroAgua = hexAPixel(c.hex, TAMANO);
+        const f = faunaDeCasilla(c.terreno, i, estado.semilla, [], () => true);
+        for (const v of f.aire) voladores.get(v.tipo)!.push({ x: centroAgua.x + v.dx, y: 0.0, z: centroAgua.y + v.dz, color: new Color(0xffffff), rotY: v.rotY });
+      }
+      return;
+    }
     const centro = hexAPixel(c.hex, TAMANO);
     // Ríos: ángulo de cada tramo que sale del centro (mismo criterio que construirRios).
     let rios: number[] | null = null;
@@ -702,7 +760,18 @@ function construirDecorado(
       rios,
     };
     const y = alturas[i] ?? 0;
-    for (const p of decoradoDeCasilla(c.terreno, i, estado.semilla, ocupacion)) {
+    const piezasDecorado = decoradoDeCasilla(c.terreno, i, estado.semilla, ocupacion);
+    if (conFauna) {
+      const f = faunaDeCasilla(c.terreno, i, estado.semilla, piezasDecorado, (dx, dz, r) => libre(dx, dz, r, ocupacion));
+      for (const a of f.tierra) {
+        const x = centro.x + a.dx;
+        const z = centro.y + a.dz;
+        animales.get(a.modelo)!.push({ x, y, z, color: new Color(0xffffff), rotY: a.rotY, escala: new Vector3(a.escala, a.escala, a.escala) });
+        manchas.push(mancha(x, y, z, 0.2 * a.escala));
+      }
+      for (const v of f.aire) voladores.get(v.tipo)!.push({ x: centro.x + v.dx, y: y + v.alto, z: centro.y + v.dz, color: new Color(0xffffff), rotY: v.rotY });
+    }
+    for (const p of piezasDecorado) {
       const x = centro.x + p.dx;
       const z = centro.y + p.dz;
       porTipo.get(p.tipo)!.push({
@@ -721,26 +790,68 @@ function construirDecorado(
     const piezas = porTipo.get(t)!;
     if (piezas.length > 0) mallas.push(instanciar(geometriaDecorado(t), MATERIAL_PLANO, piezas, DECORADO_CON_SOMBRA.has(t)));
   }
+  // Animales: un InstancedMesh por especie; no proyectan sombra real (llevan mancha).
+  for (const [m, piezas] of animales) if (piezas.length > 0) mallas.push(instanciar(geometriaModelo(m), mats.respira, piezas));
+  for (const [t, piezas] of voladores) {
+    if (piezas.length === 0) continue;
+    const malla = instanciar(geometriaVolador(t), mats.vuelo[t], piezas);
+    // Vuelan lejos de su punto (el shader los mueve): que no los descarte por estar "fuera de cámara".
+    malla.frustumCulled = false;
+    mallas.push(malla);
+  }
   return mallas;
 }
 
-/** Recursos: una gema pequeña con el color de su categoría. */
+/**
+ * Recursos (docs/biblia-arte.md §4.2): la figura de cada recurso (un InstancedMesh por tipo) y, en
+ * el suelo, un aro fino del color de su categoría si está sin explotar o una cerca de estacas si ya
+ * tiene su mejora. Los peces nadan en círculo y llevan espuma alrededor.
+ */
 function construirRecursos(
+  estado: SoloLectura<EstadoJuego>,
+  idMundo: IdMundo,
   mundo: SoloLectura<Mundo>,
   nivel: (i: number) => EstadoNiebla,
   alturas: readonly number[],
   datos: SoloLectura<DatosJuego>,
-): InstancedMesh {
-  const gemas: Pieza[] = [];
+  mats: MaterialesModelo,
+  manchas: Pieza[],
+): InstancedMesh[] {
+  const porRecurso = new Map<string, Pieza[]>();
+  const aros: Pieza[] = [];
+  const cercas: Pieza[] = [];
+  const espumas: Pieza[] = [];
+  // En la casilla de una ciudad las casas ocupan todo: queda solo el aro (o la cerca).
+  const conCiudad = new Set<string>();
+  for (const c of Object.values(estado.ciudades)) if (c.mundo === idMundo) conCiudad.add(`${c.posicion.q},${c.posicion.r}`);
   mundo.casillas.forEach((c, i) => {
     const n = nivel(i);
     if (c.recurso === null || n === 0) return;
     const def = datos.recursos[c.recurso];
-    const color = apagar(new Color(def !== undefined ? COLOR_RECURSO[def.categoria] : '#ffffff'), n);
-    const { x, y: z } = hexAPixel(c.hex, TAMANO);
-    gemas.push({ x: x + 0.38, y: Math.max(alturas[i] ?? 0, 0) + 0.2, z: z + 0.22, color, rotY: Math.PI / 4 });
+    const categoria = def?.categoria ?? 'basico';
+    const centro = hexAPixel(c.hex, TAMANO);
+    const x = centro.x + LUGAR_RECURSO.dx;
+    const z = centro.y + LUGAR_RECURSO.dz;
+    const y = Math.max(alturas[i] ?? 0, 0);
+    const rotY = azarDecorativo(i, estado.semilla, 777) * Math.PI * 2;
+    let lista = porRecurso.get(c.recurso);
+    if (lista === undefined) porRecurso.set(c.recurso, (lista = []));
+    const escala = new Vector3(ESCALA_RECURSO, ESCALA_RECURSO, ESCALA_RECURSO);
+    if (!conCiudad.has(`${c.hex.q},${c.hex.r}`)) lista.push({ x, y, z, color: apagar(new Color(0xffffff), n), rotY, escala });
+    const agua = (alturas[i] ?? 0) <= 0;
+    if (agua) espumas.push({ x, y, z, color: apagar(new Color(COLOR_ESPUMA), n), escala });
+    else manchas.push(mancha(x, y, z, 0.36 * ESCALA_RECURSO));
+    if (c.mejora !== null) cercas.push({ x, y, z, color: apagar(new Color('#8a6040'), n), rotY, escala });
+    else aros.push({ x, y: agua ? y + 0.02 : y, z, color: apagar(new Color(COLOR_CATEGORIA[categoria]), n), escala });
   });
-  return instanciar(G_GEMA, MATERIAL_PLANO, gemas);
+  const mallas: InstancedMesh[] = [];
+  for (const [id, piezas] of porRecurso) {
+    const fig = figuraRecurso(id, datos.recursos[id]?.categoria ?? 'basico');
+    const material = fig.animacion === 'respira' ? mats.respira : fig.animacion === 'nada' ? mats.peces : mats.quieto;
+    mallas.push(instanciar(fig.geometria, material, piezas));
+  }
+  mallas.push(instanciar(G_ARO, MATERIAL_PLANO, aros), instanciar(G_CERCA, MATERIAL_PLANO, cercas), instanciar(G_ESPUMA_PECES, MATERIAL_PLANO, espumas));
+  return mallas;
 }
 
 /** Piezas de una barra de vida (fondo oscuro + parte llena) a la altura y, centrada en x. */

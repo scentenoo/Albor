@@ -30,6 +30,8 @@ const VISTAS = [
   { nombre: 'a-mapa-revelado', url: '?pueblo=tarqa&tamano=mediano&vista=mapa&semilla=42&revelar=1&fps=1', ancho: 1280, alto: 800, escala: 1 },
   // (b) primer plano: ciudad recién fundada con su guerrero al lado (Kauri)
   { nombre: 'b-ciudad', url: '?pueblo=kauri&semilla=42&demo=ciudad&vista=cerca&revelar=1&fps=1', ancho: 1280, alto: 800, escala: 1 },
+  // (b') más lejos y con todo a la vista: recursos y fauna alrededor de la ciudad (Tarqa)
+  { nombre: 'b-recursos', url: '?pueblo=tarqa&semilla=42&demo=ciudad&vista=media&revelar=1&fps=1', ancho: 1280, alto: 800, escala: 1 },
   // (c) proporción del iPad (4:3) con pixel ratio 2, como en Safari (Avelí)
   { nombre: 'c-ipad', url: '?pueblo=aveli&semilla=7&demo=ciudad&fps=1', ancho: 1024, alto: 768, escala: 2 },
 ];
@@ -69,6 +71,8 @@ try {
       } catch {
         listo = false;
       }
+      // Los modelos .glb llegan después del primer cuadro: se espera la señal (o 10 s).
+      const modelos = await pagina.waitForSelector('canvas[data-modelos]', { timeout: 10000 }).then(() => pagina.evaluate(() => document.querySelector('canvas')?.dataset.modelos ?? '?'), () => 'sin señal');
       await pagina.waitForTimeout(1500); // que pasen varios cuadros (y el contador de fps se llene)
       const medidas = await pagina.evaluate(() => {
         const c = document.querySelector('canvas');
@@ -77,10 +81,10 @@ try {
       });
       const archivo = path.join(salida, `${nav.nombre}-${v.nombre}.png`);
       await pagina.screenshot({ path: archivo });
-      const linea = `[${nav.nombre}] ${v.nombre}: listo=${listo} llamadas=${medidas.llamadas} triangulos=${medidas.triangulos} errores=${errores.length} → ${archivo}`;
+      const linea = `[${nav.nombre}] ${v.nombre}: listo=${listo} modelos=${modelos} llamadas=${medidas.llamadas} triangulos=${medidas.triangulos} errores=${errores.length} → ${archivo}`;
       console.log(linea);
       for (const e of errores) console.log(`    error: ${e}`);
-      informe.push({ navegador: nav.nombre, vista: v.nombre, listo, ...medidas, errores, archivo });
+      informe.push({ navegador: nav.nombre, vista: v.nombre, listo, modelos, ...medidas, errores, archivo });
       if (errores.length > 0 || !listo) conErrores = true;
       await ctx.close();
     }

@@ -20,6 +20,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { azarDecorativo } from './aspecto.ts';
+import { LUGAR_RECURSO } from './recursos3d.ts';
 
 // --- Geometrías (base en y = 0, en radios de casilla) --------------------------------------
 
@@ -149,7 +150,7 @@ export interface Ocupacion {
   ciudad: boolean;
   /** Hay unidad, asentamiento o vestigio: el centro queda libre. */
   centroOcupado: boolean;
-  /** Hay recurso: su marca está en (0.38, 0.22) y queda libre alrededor. */
+  /** Hay recurso: su figura está en LUGAR_RECURSO y queda libre alrededor. */
   recurso: boolean;
   /** Ángulos (rad, plano x-z) de los tramos de río que salen del centro. */
   rios: readonly number[] | null;
@@ -194,11 +195,11 @@ function distanciaARio(dx: number, dz: number, a: number): number {
 }
 
 /** Si la pieza deja libre lo que la casilla necesita (centro, recurso, río). */
-function libre(dx: number, dz: number, radio: number, o: Ocupacion): boolean {
+export function libre(dx: number, dz: number, radio: number, o: Ocupacion): boolean {
   const r = Math.hypot(dx, dz);
   if (o.ciudad && r < 0.68) return false;
   if (o.centroOcupado && r < LIBRE_CENTRO + radio) return false;
-  if (o.recurso && Math.hypot(dx - 0.38, dz - 0.22) < 0.17 + radio) return false;
+  if (o.recurso && Math.hypot(dx - LUGAR_RECURSO.dx, dz - LUGAR_RECURSO.dz) < LUGAR_RECURSO.radio + radio) return false;
   if (o.rios !== null) {
     if (r < 0.16 + radio) return false;
     for (const a of o.rios) if (distanciaARio(dx, dz, a) < 0.13 + radio) return false;
@@ -315,7 +316,7 @@ export function decoradoDeCasilla(terreno: string, indice: number, semilla: numb
         const e = 0.75 + z(30 + k) * 0.5;
         const base = { dx: Math.cos(a) * r, dz: Math.sin(a) * r, rotY: giro(k), escala: e };
         // Los picos sí van aunque haya unidad (están en el borde), pero no tapan el recurso.
-        if (o.recurso && Math.hypot(base.dx - 0.38, base.dz - 0.22) < 0.3) continue;
+        if (o.recurso && Math.hypot(base.dx - LUGAR_RECURSO.dx, base.dz - LUGAR_RECURSO.dz) < LUGAR_RECURSO.radio + 0.13) continue;
         salida.push({ ...base, tipo: 'pico', color: z(40 + k) < 0.5 ? '#7d7068' : '#8a7e75', mancha: 0 });
         salida.push({ ...base, tipo: 'nieve-pico', color: COLOR_NIEVE, mancha: 0 });
       }

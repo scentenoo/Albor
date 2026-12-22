@@ -10,6 +10,11 @@ export default defineConfig({
     chunkSizeWarningLimit: 800,
     // Por defecto Vite 8 compila para Safari/iOS 16.4 o más nuevo: sirve para el iPad.
   },
+  // Los cargadores de modelos se importan tarde (import dinámico); sin esto, en dev la primera
+  // carga tras agregarlos daba 504 hasta recargar.
+  optimizeDeps: {
+    include: ['three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/libs/meshopt_decoder.module.js'],
+  },
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',

@@ -73,11 +73,12 @@ function arrancar(
   });
   esc.camara.configurar(mapa.limites(), mapa.centroInicio());
   const vista = params.get('vista');
-  if (vista === 'mapa' || vista === 'cerca') {
+  if (vista === 'mapa' || vista === 'cerca' || vista === 'media') {
     // ?vista=mapa: el mapa entero a la vista (el caso más caro, para medir fps).
     // ?vista=cerca: lo más cerca posible del inicio (primer plano para capturas).
+    // ?vista=media: unas 5 casillas alrededor del inicio (recursos y fauna de cerca).
     const { ancho, alto } = esc.tamano();
-    esc.camara.acercar(ancho / 2, alto / 2, vista === 'mapa' ? 0.01 : 2, ancho, alto);
+    esc.camara.acercar(ancho / 2, alto / 2, vista === 'mapa' ? 0.01 : vista === 'media' ? 1.6 : 2, ancho, alto);
   }
 
   const juego = crearJuego(capa, esc, mapa, params, pedirPueblo);
