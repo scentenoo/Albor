@@ -125,6 +125,45 @@ describe('avisar-guerra', () => {
   });
 });
 
+describe('avisar-guerra a quien ya te avisó (contrato I)', () => {
+  it('"{nombre} ya te avisó." (IA y humano), no se lista, y el aviso del otro queda intacto', () => {
+    // j1 (IA) avisa a j0 en su turno 1; luego en el turno 2 de j0 (humano) y de j1 no se puede devolver el aviso.
+    const s = hastaTurnoDe(base3(), 'j1');
+    const avisado = aplicar(s, { tipo: 'avisar-guerra', jugador: 'j1', contra: 'j0' }).estado;
+    const e = hastaTurnoDe(avisado, 'j0');
+    expect(e.turno).toBe(2);
+    const devolver: Accion = { tipo: 'avisar-guerra', jugador: 'j0', contra: 'j1' };
+    expect(rechazo(e, devolver)).toBe(`${nombre(e, 'j1')} ya te avisó.`);
+    expect(motor.accionesValidas(e, 'j0').filter((a) => a.tipo === 'avisar-guerra').map(clave)).toEqual([
+      clave({ tipo: 'avisar-guerra', jugador: 'j0', contra: 'j2' }),
+    ]);
+    // El rechazo no tocó el aviso de j1: puede declarar en su turno 2.
+    expect(rel(e, 'j0', 'j1')).toMatchObject({ avisoGuerraPor: 'j1', avisoDesdeTurno: 1 });
+    const f = hastaTurnoDe(e, 'j1');
+    expect(rechazo(f, { tipo: 'declarar-guerra', jugador: 'j1', contra: 'j0' })).toBeNull();
+    // Una IA avisada tampoco puede devolver el aviso.
+    const g = aplicar(hastaTurnoDe(base3(), 'j1'), { tipo: 'avisar-guerra', jugador: 'j1', contra: 'j2' }).estado;
+    const h2 = hastaTurnoDe(g, 'j2');
+    expect(rechazo(h2, { tipo: 'avisar-guerra', jugador: 'j2', contra: 'j1' })).toBe(`${nombre(h2, 'j1')} ya te avisó.`);
+  });
+
+  it('orden: "Solo se avisa estando en paz." va antes; el humano avisado sí puede declarar sin aviso', () => {
+    const s = hastaTurnoDe(base3(), 'j1');
+    const e = hastaTurnoDe(aplicar(s, { tipo: 'avisar-guerra', jugador: 'j1', contra: 'j0' }).estado, 'j0');
+    const r = aplicar(e, { tipo: 'declarar-guerra', jugador: 'j0', contra: 'j1' });
+    expect(rel(r.estado, 'j0', 'j1')).toMatchObject({ estado: 'guerra', avisoGuerraPor: null, avisoDesdeTurno: null });
+    expect(rechazo(r.estado, { tipo: 'avisar-guerra', jugador: 'j0', contra: 'j1' })).toBe('Solo se avisa estando en paz.');
+  });
+
+  it('cuando el aviso del otro vence, ya se puede avisar de vuelta', () => {
+    let e = aplicar(hastaTurnoDe(base3(), 'j1'), { tipo: 'avisar-guerra', jugador: 'j1', contra: 'j0' }).estado;
+    // Avisó en el turno 1; con vigenciaAviso se borra al cerrar la ronda del turno 1 + vigenciaAviso.
+    while (rel(e, 'j0', 'j1').avisoGuerraPor !== null) e = hastaTurnoDe(e, 'j0', true);
+    expect(e.turno).toBe(1 + vigenciaAviso + 1);
+    expect(rechazo(e, { tipo: 'avisar-guerra', jugador: 'j0', contra: 'j1' })).toBeNull();
+  });
+});
+
 describe('declarar-guerra', () => {
   it('el humano declara sin aviso: guerra desde el turno, evento guerra-declarada (jugador = contra)', () => {
     const { estado, eventos: ev } = aplicar(base3(), { tipo: 'declarar-guerra', jugador: 'j0', contra: 'j2' });
@@ -479,7 +518,25 @@ describe('eventoVisiblePara', () => {
     expect(ve({ tipo: 'guerra-avisada', turno: 1, jugador: 'j1', lugar: null, por: 'j2', contra: 'j1' }, 'j0')).toBe(false);
   });
 
-  // Hueco 3 de la bitácora de motor (no fijado en el contrato): ¿el que avisa o propone ve su propio
-  // guerra-avisada / paz-propuesta? Hoy no (jugador = contra / a). Se activa cuando arquitecto lo fije.
-  it.todo('el que avisa o propone ve su propio guerra-avisada / paz-propuesta (por === yo), si el contrato lo fija');
+  // Contrato (I, 22 dic), regla 2: quien avisa o propone también ve su propio evento (por === yo).
+  it('2b. el que avisa o propone ve su propio guerra-avisada / paz-propuesta (por === yo); un tercero no', () => {
+    const avisada: Evento = { tipo: 'guerra-avisada', turno: 1, jugador: 'j2', lugar: null, por: 'j1', contra: 'j2' };
+    const propuesta: Evento = { tipo: 'paz-propuesta', turno: 1, jugador: 'j2', lugar: null, por: 'j1', a: 'j2' };
+    for (const ev of [avisada, propuesta]) {
+      expect(ve(ev, 'j1'), `${ev.tipo} para quien lo hizo`).toBe(true);
+      expect(ve(ev, 'j2'), `${ev.tipo} para quien lo recibe`).toBe(true);
+      expect(ve(ev, 'j0'), `${ev.tipo} para un tercero`).toBe(false);
+    }
+    // Y con los eventos reales que da el motor (jugador = contra / a, no el que avisa).
+    const g = base3();
+    const r = aplicar(g, { tipo: 'avisar-guerra', jugador: 'j0', contra: 'j1' });
+    const ev = eventosDe(r.eventos, 'guerra-avisada')[0]!;
+    expect(ev.jugador).toBe('j1');
+    expect([apiE.eventoVisiblePara(datos, r.estado, ev, 'j0'), apiE.eventoVisiblePara(datos, r.estado, ev, 'j2')]).toEqual([true, false]);
+    const w = base3();
+    ponerRelacion(w, 'j0', 'j1', 'guerra');
+    const r2 = aplicar(w, { tipo: 'proponer-paz', jugador: 'j0', a: 'j1' });
+    const ev2 = eventosDe(r2.eventos, 'paz-propuesta')[0]!;
+    expect([apiE.eventoVisiblePara(datos, r2.estado, ev2, 'j0'), apiE.eventoVisiblePara(datos, r2.estado, ev2, 'j1'), apiE.eventoVisiblePara(datos, r2.estado, ev2, 'j2')]).toEqual([true, true, false]);
+  });
 });

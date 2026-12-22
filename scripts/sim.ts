@@ -216,7 +216,7 @@ function filaCsv(f: Fila): string {
     vacio(f.via), vacio(f.turnoVictoria), f.llegoLimite === null ? '' : f.llegoLimite ? '1' : '0', vacio(f.turnoFinal),
     String(f.guerras), String(f.pazes),
     ...Array.from({ length: MAX_ASIENTOS }, (_, k) => asiento(f.cumbreTurno, k)),
-    String(f.errores), media(f.ms).toFixed(1), (f.ms.length === 0 ? 0 : Math.max(...f.ms)).toFixed(1),
+    String(f.errores), media(f.ms).toFixed(1), (f.ms.length === 0 ? 0 : f.ms.reduce((a, b) => (b > a ? b : a), 0)).toFixed(1),
   ];
   return celdas.join(',');
 }
@@ -340,7 +340,7 @@ function resumen(filas: readonly Fila[], o: Opciones, segundos: number): string 
   lineas.push('');
   lineas.push(`Errores: ${errores.length}.`);
   for (const f of errores.slice(0, 10)) lineas.push(`- semilla ${f.semilla}: ${f.mensajeError ?? '?'}`);
-  lineas.push(`Tiempo por turno de un rival: media ${media(ms).toFixed(1)} ms, p95 ${percentil(ms, 0.95).toFixed(1)} ms, máximo ${(ms.length === 0 ? 0 : Math.max(...ms)).toFixed(1)} ms (presupuesto: 500 ms).`);
+  lineas.push(`Tiempo por turno de un rival: media ${media(ms).toFixed(1)} ms, p95 ${percentil(ms, 0.95).toFixed(1)} ms, máximo ${(ms.length === 0 ? 0 : ms.reduce((a, b) => (b > a ? b : a), 0)).toFixed(1)} ms (presupuesto: 500 ms).`);
   lineas.push('');
   lineas.push('## Avisos');
   lineas.push('');

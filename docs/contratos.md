@@ -29,11 +29,40 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
    es igual a `e` y la partida sigue igual.
 2. **En el estado no hay campos opcionales:** lo que puede faltar es `T | null`. En los **datos**
    (`Def*`) sí hay `campo?:`, porque en un JSON escrito a mano se omite lo que no aplica.
-3. **El motor nunca muta el estado que recibe.** `aplicarAccion` devuelve un estado nuevo (puede
-   copiar con `structuredClone` y modificar la copia). Los parámetros son `SoloLectura<EstadoJuego>`,
-   así TypeScript marca error si alguien intenta escribir en ellos.
+3. **El motor nunca muta el estado que recibe.** `aplicarAccion` devuelve un estado nuevo. Los
+   parámetros son `SoloLectura<EstadoJuego>`, así TypeScript marca error si alguien intenta escribir en ellos.
+   **Desde el 22 dic el estado devuelto comparte partes con el de entrada** (copia ligera, ver
+   "Estados que comparten partes" abajo): por eso el de entrada y el devuelto son **de solo lectura para
+   todos**, no solo para el motor.
 4. **Solo las acciones cambian el estado.** La UI, la IA y las pruebas mandan `Accion`; nadie edita
    campos a mano. El render solo lee.
+
+### Estados que comparten partes (copia ligera, 2026-12-22)
+
+`aplicarAccion` ya no copia el estado entero (`structuredClone`): usa `clonarParaAccion` (`src/engine/util.ts`),
+que copia todo **salvo lo grande**, que pasa compartido (el mismo objeto en memoria en los dos estados):
+- cada `Casilla` se copia por encima (`{ ...c }`), pero su `hex`, `vestigio` y `asentamiento` son los
+  mismos objetos que en el estado de entrada;
+- la niebla se copia con `slice()` (arreglo nuevo de números);
+- la crónica tiene arreglos nuevos, pero cada registro de turno es el mismo objeto.
+
+Viniendo de Python: es como `copy.copy` en vez de `copy.deepcopy` para esas partes. Si alguien hace
+`nuevo.mundos[0].casillas[5].vestigio.tipo = 'x'`, **también cambia el estado viejo** (y la partida
+guardada, el deshacer, la comparación de la IA...). El JSON sigue igual que antes (mismo orden de claves).
+
+Reglas para todos (UI, render, IA, pruebas, simulador, scripts):
+1. **El estado de entrada y el devuelto son de solo lectura.** Nadie les asigna campos, ni hace `push`,
+   `splice`, `sort`, `reverse`, `fill` ni `delete` sobre sus arreglos u objetos. Para ordenar: `[...arr].sort(...)`.
+2. **Quien necesite cambiar algo copia antes, en profundidad**: `structuredClone(estado)` (≈ `copy.deepcopy`)
+   y cambia solo la copia. Así lo hace `?vitrina` (`src/ui/vitrina.ts`) y así deben hacerlo las pruebas que
+   arman situaciones a mano. Una copia por encima (`{ ...estado }`) **no basta**.
+3. Cambiar a mano una copia solo se permite en pruebas y en `?vitrina`; en una partida real el estado
+   cambia solo por acciones (invariante 4). Si esa copia se le pasa al motor, debe seguir cumpliendo la invariante 1.
+4. El motor tampoco cambia por dentro `hex`, `vestigio`, `asentamiento` ni un registro de crónica ya
+   escrito: cuando algo de eso cambia, lo **reemplaza** por un objeto nuevo en la copia (regla de motor).
+5. Comprobación: `src/engine/copia-ligera.ts` (`comprobarCopiaLigera`, `congelarTodo`, `motorReferencia`)
+   congela la entrada con `Object.freeze` recursivo y compara con `aplicarAccionReferencia` (copia entera).
+   Una prueba de `tests/` que congele los estados con `congelarTodo` encuentra a quien escriba donde no debe.
 5. **Determinismo.** Todo el azar sale de `estado.rng` (mulberry32). Misma `semilla` + mismas
    acciones = mismo estado, en Node y en Safari. Nunca `Math.random` ni `Date.now` en el motor ni la IA.
 6. **Orden de iteración explícito.** Jugadores en el orden de `ordenJugadores`; ciudades y unidades
@@ -222,7 +251,8 @@ Solo firmas en `types.ts`; la lógica la escribe motor. Se importan directo del 
 
 **Quién escribe el estado.** Solo el motor crea estados (`crearPartida`, `aplicarAccion`). Hay **un solo
 lugar** en la UI que guarda la partida actual (p. ej. `let estado` en `src/main.ts` o `src/ui/partida.ts`)
-y la **reemplaza** por lo que devuelve el motor; nunca cambia un campo. Las funciones de `src/render` y
+y la **reemplaza** por lo que devuelve el motor; nunca cambia un campo (ni del estado nuevo ni del
+viejo: comparten partes, ver "Estados que comparten partes"). Las funciones de `src/render` y
 `src/ui` reciben `SoloLectura<EstadoJuego>` y `SoloLectura<DatosJuego>` y solo leen.
 - `src/render` puede importar: `import type` de `types.ts`, `hex.ts`, `niebla.ts` y Three.js. **No**
   importa `motor.ts`, `generador.ts` ni nada que cree o cambie estados (lo revisa una prueba).
@@ -1236,3 +1266,4 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-22 | 6 (sin cambio) | Huecos de la etapa 5: `avisar-guerra` rechaza con "{nombre} ya te avisó." si `avisoGuerraPor === contra` (último rechazo de la acción); `eventoVisiblePara` paso 2 suma `por === yo` en `guerra-avisada`/`paz-propuesta`; `jugador`/`lugar` de los eventos de diplomacia; orden de eventos con eliminados y fin por humanos tras victorias y cerca; `cerca-de-ganar` también en la acción que termina la partida. Anotados: `personalidad` ausente = `null`; "Esa ciudad no existe." antes de los 6 rechazos de la etapa; `responder-paz` con `acepta` no booleano → "Hay que decir si se acepta o no." (tras los comunes). `types.ts` sin cambio | Revisión de pruebas-balance (7 huecos + 1); decisión del integrador en piloto automático | motor (rechazo nuevo en `validarAvisarGuerra`, `por === yo` en `eventos.ts`), pruebas-balance (quitar el `it.todo` del hueco 3, probar el rechazo nuevo), ia-rivales (no avisar a quien ya avisó), interfaz-arte (mostrar al humano su propio aviso/propuesta) |
 | 2026-12-22 | 6 (sin cambio) | Propuestas de ia-rivales: "cerca de ganar" por Ciencia = `etapas ≥ max(1, meta − 1)` (sin `umbralCerca`, que queda solo para Dominio y Puntuación); `TurnoIA`/`decidirTurno`: si una acción termina la partida, la lista acaba ahí sin `terminar-turno`; simulador: archivos `sim-{mapa}-{N}[-{dificultad}]` (sufijo si no es `dificil`) y `--hilos`. Parámetros de la dirección `?rivales`, `?dificultad`, `?panel` documentados. `types.ts`: solo comentarios (`TurnoIA.acciones`, `ProgresoVia.cerca`, `reglas.victorias.umbralCerca`) | Con 0.75 y metas de 2–3 etapas, "cerca" en Ciencia solo salía al ganar; el motor rechaza `terminar-turno` en una partida terminada; no pisar corridas de otra dificultad (OK del integrador) | motor (`progresoCiencia` en `victorias.ts`), ia-rivales (`calcularLideres` en `ai/plan.ts` puede quitar `faltaUna`), pruebas-balance (prueba de "cerca" en Ciencia y de un turno de IA que gana), interfaz-arte (nada: ya lo hace) |
 | 2026-12-22 | 6 (sin cambio) | `ReglasPorTamano.costoOroPorEtapaHorizonte?: number[]` (opcional): si está, reemplaza entera a `reglas.horizonte.costoOroPorEtapa` en ese tamaño; validación (enteros ≥ 1 que no bajan, largo entre `etapasHorizonte` y `horizonte.etapas.length`); la lista general solo debe alcanzar a los tamaños sin lista propia. Solo datos: no cambia el estado | Propuesta de datos-pueblos: con una sola lista, la única palanca por tamaño era la 3.ª etapa (120/200/1400 rompe la subida ordenada) (OK del integrador, (I)) | motor (`validarComprarEtapa`/`ejecutarComprarEtapa` en `victorias.ts`), datos-pueblos (`reglas.json` y validación en `src/data/index.ts`), ia-rivales (`calcularReserva` en `ai/puntaje.ts`), interfaz-arte (`ui/contenidos.ts`, `ui/progreso.ts`), pruebas-balance (`tests/datos.test.ts`, `tests/victorias.test.ts`) |
+| 2026-12-22 | 6 (sin cambio) | Sección "Estados que comparten partes": `aplicarAccion` devuelve una copia ligera (casillas por encima con `hex`/`vestigio`/`asentamiento` compartidos, niebla con `slice`, registros de crónica compartidos); el estado de entrada y el devuelto son de solo lectura para todos; quien cambie algo copia antes con `structuredClone`; el motor reemplaza (no muta) esas partes. Invariante 3 y "Quién escribe el estado" al día; comentario de `Motor.aplicarAccion` en `types.ts` (sin cambio de firma) | Motor: `aplicarAccion` copia menos (turno de IA medio 46 → 28 ms) (pedido del integrador) | todos los que leen estados: interfaz-arte, ia-rivales, pruebas-balance (prueba con `congelarTodo`), motor (no mutar partes compartidas) |

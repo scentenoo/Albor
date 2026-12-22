@@ -776,7 +776,12 @@ export interface Motor {
   readonly datos: SoloLectura<DatosJuego>;
   /** Arma el mapa con la semilla y deja el turno 1 listo. Lanza Error (en español) si la config no es válida. */
   crearPartida(config: ConfigPartida): EstadoJuego;
-  /** Nunca modifica `estado`: devuelve uno nuevo. Mismo estado + misma acción = mismo resultado. */
+  /**
+   * Nunca modifica `estado`: devuelve uno nuevo. Mismo estado + misma acción = mismo resultado.
+   * El estado devuelto COMPARTE partes con el de entrada (casillas: hex/vestigio/asentamiento;
+   * registros de crónica), como copy.copy de Python: los dos son de solo lectura para todos.
+   * Quien quiera cambiar algo a mano hace antes structuredClone (≈ copy.deepcopy). Ver contratos.md.
+   */
   aplicarAccion(estado: SoloLectura<EstadoJuego>, accion: Accion): ResultadoAccion;
   /** Todas las acciones que aplicarAccion aceptaría ahora para ese jugador (vacío si no es su turno). */
   accionesValidas(estado: SoloLectura<EstadoJuego>, jugador: IdJugador): Accion[];

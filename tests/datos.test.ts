@@ -209,6 +209,17 @@ function idsEnTexto(texto: string): string[] {
 
 const repetidos = (lista: string[]): string[] => lista.filter((x, i) => lista.indexOf(x) !== i);
 
+/** Problemas de una lista de costos del Horizonte: enteros ≥ 1, que no bajan, no más que `maxEtapas`. */
+function problemasListaCostos(costos: readonly number[], maxEtapas: number): string[] {
+  const p: string[] = [];
+  if (costos.length > maxEtapas) p.push(`${costos.length} costos y solo ${maxEtapas} etapas`);
+  costos.forEach((c, k) => {
+    if (!Number.isInteger(c) || c < 1) p.push(`costo[${k}] = ${c} no es entero ≥ 1`);
+    if (k > 0 && c < costos[k - 1]!) p.push(`costo[${k}] = ${c} baja`);
+  });
+  return p;
+}
+
 describe('claves de los JSON', () => {
   it('sin claves desconocidas (satisfies no lo detecta en JSON importados)', () => {
     const fallas: string[] = [];
@@ -1381,20 +1392,42 @@ describe('etapa 5: reglas nuevas del formato 6 (reglas.json) y líderes', () => 
     });
   });
 
-  it('Horizonte: nombre, descripción y una etapa con nombre por costo; costos que no bajan y alcanzan a cada tamaño', () => {
+  it('Horizonte: nombre, descripción y 3 etapas con nombre propio; la lista general de costos en orden', () => {
     const h = r.horizonte;
     expect(h.nombre).toBe('Proyecto Horizonte');
     expect(h.descripcion.trim()).not.toBe('');
-    expect(h.etapas).toHaveLength(h.costoOroPorEtapa.length);
     expect(h.etapas).toHaveLength(3);
     for (const e of h.etapas) {
       expect(e.nombre.trim()).not.toBe('');
       expect(e.descripcion.trim()).not.toBe('');
     }
     expect(new Set(h.etapas.map((e) => e.nombre)).size).toBe(h.etapas.length);
-    for (let k = 1; k < h.costoOroPorEtapa.length; k++) expect(h.costoOroPorEtapa[k]!).toBeGreaterThanOrEqual(h.costoOroPorEtapa[k - 1]!);
-    for (const t of Object.values(datos.reglasPorTamano)) expect(h.costoOroPorEtapa.length).toBeGreaterThanOrEqual(t.etapasHorizonte);
+    expect(problemasListaCostos(h.costoOroPorEtapa, h.etapas.length)).toEqual([]);
     expect(datos.tecnologias[h.tecnologiaRequerida]).toBeDefined();
+  });
+
+  // Contrato (I, 22 dic), "Costos por tamaño": costos = reglasPorTamano[t].costoOroPorEtapaHorizonte ?? general.
+  // Cada lista: enteros ≥ 1 que no bajan, a lo sumo horizonte.etapas.length; la que usa cada tamaño
+  // (la propia o, si falta, la general) alcanza a su etapasHorizonte.
+  it('Horizonte por tamaño: cada lista propia en orden y la que usa cada tamaño alcanza a su meta', () => {
+    const h = r.horizonte;
+    for (const [tam, t] of Object.entries(datos.reglasPorTamano)) {
+      const propia = t.costoOroPorEtapaHorizonte;
+      if (propia !== undefined) expect(problemasListaCostos(propia, h.etapas.length), tam).toEqual([]);
+      const usada = propia ?? h.costoOroPorEtapa;
+      expect(usada.length, `${tam}: costos para ${t.etapasHorizonte} etapas`).toBeGreaterThanOrEqual(t.etapasHorizonte);
+    }
+    // Hoy los dos tamaños traen su lista (reglas.json): la 3.ª etapa de mediano es la cara.
+    expect(datos.reglasPorTamano.pequeno.costoOroPorEtapaHorizonte).toBeDefined();
+    expect(datos.reglasPorTamano.mediano.costoOroPorEtapaHorizonte).toBeDefined();
+  });
+
+  it('problemasListaCostos detecta lo inválido (control del revisor)', () => {
+    expect(problemasListaCostos([120, 200], 3)).toEqual([]);
+    expect(problemasListaCostos([200, 120], 3).length).toBeGreaterThan(0); // baja
+    expect(problemasListaCostos([0, 10], 3).length).toBeGreaterThan(0); // < 1
+    expect(problemasListaCostos([1.5], 3).length).toBeGreaterThan(0); // no entero
+    expect(problemasListaCostos([1, 2, 3, 4], 3).length).toBeGreaterThan(0); // más costos que etapas
   });
 
   it('rivalesMinimo: pequeño 1, mediano 2, y ≤ rivales', () => {

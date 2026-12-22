@@ -67,23 +67,28 @@ describe('accionesValidas: tiempo con ~20 unidades', () => {
     }
     expect(k).toBe(20);
 
-    const medir = (f: () => unknown): number => {
-      const tiempos: number[] = [];
-      for (let r = 0; r < 7; r++) {
-        const t0 = performance.now();
-        f();
-        tiempos.push(performance.now() - t0);
-      }
-      return tiempos.sort((a, b) => a - b)[3]!; // mediana de 7
-    };
     const nueva = accionesValidas(datos, e, 'j0');
     expect(nueva).toEqual(accionesValidasReferencia(datos, e, 'j0'));
     expect(nueva.filter((a) => a.tipo === 'mover-unidad').length).toBeGreaterThan(100);
-    const msNueva = medir(() => accionesValidas(datos, e, 'j0'));
-    const msVieja = medir(() => accionesValidasReferencia(datos, e, 'j0'));
-    console.log(`accionesValidas con 20 unidades: nueva ${msNueva.toFixed(1)} ms, anterior ${msVieja.toFixed(1)} ms`);
-    // Margen amplio para máquinas lentas: al menos 3 veces más rápida y bajo 50 ms (meta: < 15 ms).
+    // Robusto a la CPU ocupada (falló una vez así): las dos versiones se miden INTERCALADAS (si la máquina
+    // se pone lenta, les toca a las dos) y se toma el MÍNIMO de 9 corridas de cada una (el mínimo es lo que
+    // tarda sin interrupciones: una pausa del sistema solo agranda algunas corridas, nunca achica).
+    const tNueva: number[] = [];
+    const tVieja: number[] = [];
+    for (let r = 0; r < 9; r++) {
+      let t0 = performance.now();
+      accionesValidas(datos, e, 'j0');
+      tNueva.push(performance.now() - t0);
+      t0 = performance.now();
+      accionesValidasReferencia(datos, e, 'j0');
+      tVieja.push(performance.now() - t0);
+    }
+    const msNueva = Math.min(...tNueva);
+    const msVieja = Math.min(...tVieja);
+    console.log(`accionesValidas con 20 unidades (mínimo de 9): nueva ${msNueva.toFixed(1)} ms, anterior ${msVieja.toFixed(1)} ms`);
+    // Lo que se prueba es la razón (≥ 3 veces más rápida; en la máquina de Samir ≈ 6×). El umbral absoluto
+    // es solo una red muy holgada (meta: < 15 ms) para detectar algo que se volvió lentísimo.
     expect(msNueva * 3).toBeLessThan(msVieja);
-    expect(msNueva).toBeLessThan(50);
+    expect(msNueva).toBeLessThan(200);
   }, 30_000);
 });

@@ -493,3 +493,41 @@ describe('Costos del Horizonte por tamaño (contrato I): costoEtapaHorizonte', (
     expect(eventosDe(r2.eventos, 'compra')[0]!.costo).toBe(general[1]);
   });
 });
+
+describe('Costos del Horizonte por tamaño con los datos reales (contrato I)', () => {
+  // Oráculo escrito aquí desde el contrato, sin pasar por costoEtapaHorizonte:
+  // costos = reglasPorTamano[t].costoOroPorEtapaHorizonte ?? reglas.horizonte.costoOroPorEtapa.
+  const costosDe = (t: 'pequeno' | 'mediano'): readonly number[] => datos.reglasPorTamano[t].costoOroPorEtapaHorizonte ?? h.costoOroPorEtapa;
+
+  for (const tam of ['pequeno', 'mediano'] as const) {
+    it(`${tam}: cada etapa (de la 1.ª a la meta) cobra lo de su lista`, () => {
+      const lista = costosDe(tam);
+      const meta = datos.reglasPorTamano[tam].etapasHorizonte;
+      expect(lista.length).toBeGreaterThanOrEqual(meta);
+      const cobrados: number[] = [];
+      for (let k = 0; k < meta; k++) {
+        const e = tableroRivales({ jugadores: 2, tamano: tam });
+        ponerCapitales(e);
+        e.ciudades['c1']!.especializacion = 'academia';
+        e.ciudades['c1']!.etapasHorizonte = k; // ya tiene k etapas: la que compra es la k-ésima (desde 0)
+        e.jugadores['j0']!.tecnologiasConocidas.push(TEC);
+        e.jugadores['j0']!.oro = lista[k]!; // justo lo que cuesta
+        const comprar: Accion = { tipo: 'comprar-etapa-horizonte', jugador: 'j0', ciudad: 'c1' };
+        const r = aplicar(e, comprar);
+        expect(r.estado.jugadores['j0']!.oro).toBe(0);
+        cobrados.push(eventosDe(r.eventos, 'compra')[0]!.costo);
+        // Con uno menos no alcanza, y el motivo dice el costo de ESTE tamaño.
+        e.jugadores['j0']!.oro = lista[k]! - 1;
+        expect(rechazo(e, comprar)).toBe(`Te falta oro: la etapa cuesta ${lista[k]}.`);
+        expect(victorias.costoEtapaHorizonte(datos, tam, k)).toBe(lista[k]);
+      }
+      expect(cobrados).toEqual(lista.slice(0, meta));
+    });
+  }
+
+  it('los dos tamaños no cobran lo mismo en todas las etapas (si no, la lista por tamaño no haría nada)', () => {
+    const p = costosDe('pequeno');
+    const m = costosDe('mediano');
+    expect(JSON.stringify(m.slice(0, p.length)) === JSON.stringify(p) && m.length === p.length).toBe(false);
+  });
+});
