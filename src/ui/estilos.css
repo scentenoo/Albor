@@ -616,6 +616,88 @@ button.recurso:active {
   color: #f2c94c;
 }
 
+/* --- Gráfica de la crónica (src/ui/cronica.ts): botones de 44 px o más, sin hover ---------- */
+.grafica-variables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+.grafica-variable,
+.grafica-pueblo {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid rgba(246, 231, 207, 0.2);
+  border-radius: 22px;
+  background: rgba(246, 231, 207, 0.08);
+  color: var(--texto);
+  font: inherit;
+  font-size: 16px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.grafica-variable-activa {
+  background: #f2c94c;
+  border-color: #f2c94c;
+  color: #2a1d12;
+  font-weight: 700;
+}
+.grafica-dibujo {
+  border-radius: 14px;
+  background: rgba(246, 231, 207, 0.05);
+  padding: 4px;
+}
+.grafica-svg {
+  display: block;
+  height: auto;
+}
+.grafica-rejilla {
+  stroke: rgba(246, 231, 207, 0.14);
+  stroke-width: 1;
+}
+.grafica-eje {
+  fill: rgba(246, 231, 207, 0.75);
+  font-size: 15px;
+}
+.grafica-decisivo {
+  stroke: #f2c94c;
+  stroke-width: 2;
+}
+.grafica-vacia {
+  padding: 24px 12px;
+  text-align: center;
+}
+.grafica-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.grafica-pueblo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.grafica-pueblo-activo {
+  border-color: var(--texto);
+  background: rgba(246, 231, 207, 0.2);
+  font-weight: 700;
+}
+.grafica-pueblo-tenue {
+  opacity: 0.5;
+}
+.grafica-punto {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex: none;
+}
+.grafica-punto-mio {
+  width: 18px;
+  height: 18px;
+  box-shadow: 0 0 0 2px var(--texto);
+}
+
 /* --- Avisos que llevan a un lugar del mapa ------------------------------------------------- */
 .aviso-tocable {
   text-decoration: underline;

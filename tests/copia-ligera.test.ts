@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { comprobarCopiaLigera, congelarTodo, motorReferencia } from '../src/engine/copia-ligera.ts';
 import { jugarTurno } from '../src/engine/ai/index.ts';
-import type { EstadoJuego, TipoAccion } from '../src/engine/types.ts';
+import type { EstadoJuego, SoloLectura, TipoAccion } from '../src/engine/types.ts';
 import { configPartida, configPueblos, datos, hexCF, motor, ponerCiudad, ponerUnidad } from './utiles/partidas.ts';
 import { ponerRelacion, tableroRivales } from './utiles/rivales.ts';
 import { configIA, topeTurnos } from './utiles/ia.ts';
@@ -60,7 +60,7 @@ describe('partidas con IA: motor normal = motorReferencia, turno a turno', () =>
   ];
 
   it.each(casos)('%s', (_nombre, crear, tope) => {
-    let estado: EstadoJuego = crear();
+    let estado: SoloLectura<EstadoJuego> = crear();
     const max = Math.min(tope, topeTurnos(estado));
     let turnos = 0;
     const diferencias: string[] = [];

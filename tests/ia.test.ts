@@ -98,7 +98,7 @@ describe('determinismo y acciones ok', () => {
 
   it('dos partidas enteras desde la misma config dan el mismo final', () => {
     const jugarEntera = () => {
-      let e: EstadoJuego = motor.crearPartida(configIA(13, 'pequeno', 3, 'normal'));
+      let e: SoloLectura<EstadoJuego> = motor.crearPartida(configIA(13, 'pequeno', 3, 'normal'));
       const tope = topeTurnos(e);
       for (let k = 0; k < tope && e.final.estado !== 'terminada'; k++) e = jugarTurno(motor, e, e.jugadorActivo).estado;
       return JSON.stringify(e);
@@ -174,7 +174,7 @@ describe('la IA no mira la niebla 0', () => {
     const problemas: string[] = [];
     let probados = 0;
     for (const [cfg, cada] of [[configIA(31, 'pequeno', 3, 'dificil'), 3], [configIA(32, 'mediano', 5, 'normal'), 7]] as const) {
-      let e: EstadoJuego = motor.crearPartida(cfg);
+      let e: SoloLectura<EstadoJuego> = motor.crearPartida(cfg);
       const tope = topeTurnos(e);
       for (let k = 0; k < tope && e.final.estado !== 'terminada'; k++) {
         const yo = e.jugadorActivo;
@@ -201,7 +201,7 @@ describe('la IA no mira la niebla 0', () => {
 
 describe('cronómetro de la IA en mediano', () => {
   it('partida mediana de 5 IA en Difícil: ningún turno de rival pasa de 2 s (presupuesto 0,5 s; el real se imprime)', () => {
-    let e: EstadoJuego = motor.crearPartida(configIA(3, 'mediano', 5, 'dificil'));
+    let e: SoloLectura<EstadoJuego> = motor.crearPartida(configIA(3, 'mediano', 5, 'dificil'));
     const tope = topeTurnos(e);
     const tiempos: number[] = [];
     for (let k = 0; k < tope && e.final.estado !== 'terminada'; k++) {

@@ -93,11 +93,13 @@ export function copia(e: SoloLectura<EstadoJuego>): EstadoJuego {
 /**
  * Aplica una acción que DEBE ser aceptada; si el motor la rechaza, la prueba falla con su motivo
  * (así el mensaje de Vitest dice por qué). Devuelve el estado nuevo y los eventos.
+ * El estado del motor es SoloLectura (copia ligera: comparte partes con `e`); aquí se devuelve
+ * una copia profunda para que las pruebas puedan editarlo sin tocar el estado de entrada.
  */
 export function aplicar(e: SoloLectura<EstadoJuego>, accion: Accion): { estado: EstadoJuego; eventos: Evento[] } {
   const r = motor.aplicarAccion(e, accion);
   if (!r.ok) throw new Error(`El motor rechazó ${JSON.stringify(accion)}: ${r.motivo}`);
-  return { estado: r.estado, eventos: r.eventos };
+  return { estado: copia(r.estado), eventos: r.eventos };
 }
 
 /** Motivo del rechazo, o null si la acción se acepta (para `expect(rechazo(...)).not.toBeNull()`). */

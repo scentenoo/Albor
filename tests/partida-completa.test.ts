@@ -99,7 +99,7 @@ function jugarAlAzar(inicio: EstadoJuego, semilla: number, pesos: Pesos, maxCamb
     const tomar = otras.find((x) => x.tipo === 'mover-unidad' && estado.mundos['origen']!.casillas[indiceDeHex(estado.mundos['origen']!, x.destino)!]!.asentamiento !== null);
     if (tomar !== undefined && accion.tipo !== 'terminar-turno' && azar() < 0.3) accion = tomar;
 
-    let nuevo: EstadoJuego;
+    let nuevo: SoloLectura<EstadoJuego>;
     if (accion.tipo === 'atacar') {
       const prev = motor.preverCombate(estado, accion.unidad, accion.objetivo);
       if (prev.posible) ataques[prev.objetivo.clase]++;
@@ -145,8 +145,8 @@ function jugarAlAzar(inicio: EstadoJuego, semilla: number, pesos: Pesos, maxCamb
 }
 
 /** Repite las acciones desde `inicio` y devuelve el estado final (para el determinismo). */
-function repetir(inicio: EstadoJuego, acciones: readonly Accion[]): EstadoJuego {
-  let e: EstadoJuego = copia(inicio);
+function repetir(inicio: EstadoJuego, acciones: readonly Accion[]): SoloLectura<EstadoJuego> {
+  let e: SoloLectura<EstadoJuego> = copia(inicio);
   for (const a of acciones) {
     const r = motor.aplicarAccion(e, a);
     if (!r.ok) throw new Error(`al repetir, rechazada: ${JSON.stringify(a)} → ${r.motivo}`);

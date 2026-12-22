@@ -7,7 +7,8 @@ import type { Accion, ConfigPartida, DefPueblo, Dificultad, EstadoJuego, Evento,
 export const motor: Motor = crearMotor(datos);
 
 // `let` de módulo ≈ una variable global del módulo en Python. null hasta crear la partida.
-let estado: EstadoJuego | null = null;
+// SoloLectura: el estado que devuelve el motor comparte partes con el anterior; no se cambia a mano.
+let estado: SoloLectura<EstadoJuego> | null = null;
 
 /** Funciones a llamar cuando el estado cambia (≈ una lista de callbacks en Python). */
 type Oyente = (nuevo: SoloLectura<EstadoJuego>, eventos: readonly Evento[]) => void;

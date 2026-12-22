@@ -601,6 +601,8 @@ export function crearJuego(
   // diplomacia se abre con el primer rival conocido (o el primero, si aún no conoces a nadie).
   const panel = params.get('panel');
   if (panel === 'victorias') abrirProgreso();
+  // ?panel=fin: la pantalla final con la crónica ("Así va la partida" si aún no termina).
+  if (panel === 'fin') fin.mostrar(estado, yo);
   if (panel === 'diplomacia') {
     const rival = estado.jugadores[yo]?.conocidos[0] ?? estado.ordenJugadores.find((id) => id !== yo);
     if (rival !== undefined) abrirDiplomacia(rival);

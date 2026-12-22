@@ -2,8 +2,10 @@
 // - Anuncio grande al primer 'victoria': "Kauri ganó por Ciencia" (o "¡Ganaste…!") con "Ver final"
 //   y "Seguir jugando" (se sigue hasta el límite; otras vías cuentan como medallas).
 // - "Ver final" (o el límite de turnos): puntos de todos, quién ganó y por qué vía, y las medallas.
-//   Es un resumen simple hasta que llegue la crónica (etapa 6). Mirar el final no cambia el estado.
+//   Etapa 6: ganador, tabla, gráficas de la crónica (src/ui/cronica.ts), semilla y botones.
+//   Mientras la partida sigue, la gráfica muestra solo a ti y a tus conocidos. Mirar el final no cambia el estado.
 import type { EstadoJuego, IdJugador, Motor, SoloLectura, VictoriaLograda } from '../engine/types.ts';
+import { crearGraficaCronica } from './cronica.ts';
 import { boton, el, fila } from './dom.ts';
 import { emblemaSvg } from './emblema.ts';
 import { NOMBRE_VIA, nombreJugador } from './rivales.ts';
@@ -58,15 +60,9 @@ export function crearPantallaFin(raiz: HTMLElement, motor: Motor, alNuevaPartida
       tabla.append(f);
     }
     nodos.push(tabla);
-    const ultimo = estado.cronica.turnos[estado.cronica.turnos.length - 1]?.porJugador[yo];
-    if (ultimo !== undefined) {
-      nodos.push(
-        fila('Tu población', String(ultimo.poblacion)),
-        fila('Tus ciudades', String(ultimo.ciudades)),
-        fila('Tus tecnologías', String(ultimo.tecnologias)),
-        fila('Tu territorio', `${ultimo.territorio} casillas`),
-      );
-    }
+    // 3. Gráfica de la crónica (una variable a la vez). La línea punteada del turno decisivo y
+    //    la lista de momentos clave llegan cuando el motor tenga cronica.ts (siguiente ronda).
+    nodos.push(el('h3', 'pantalla-seccion', 'Cómo fue la partida'), crearGraficaCronica(estado, yo));
     nodos.push(fila('Semilla del mapa', String(estado.semilla)));
     const botones = el('div', 'botones-fila');
     botones.append(boton(terminada ? 'Ver el mapa' : 'Seguir jugando', null, true, cerrar), boton('Nueva partida', null, true, alNuevaPartida, 'boton-principal'));

@@ -5,7 +5,7 @@
 //
 // Convención: las funciones que reciben `EstadoJuego` (sin SoloLectura) MODIFICAN esa copia.
 import { evento } from './comun.ts';
-import { puntos, registrarTurno, terminarPartida } from './turno.ts';
+import { puntos, terminarPartida } from './turno.ts';
 import { idsOrdenados, redondear, tiene, type Datos, type Estado } from './util.ts';
 import type {
   AccionComprarEtapaHorizonte,
@@ -185,8 +185,10 @@ export function revisarVictorias(datos: Datos, estado: EstadoJuego, eventos: Eve
         if (estado.config.seguirTrasVictoria) {
           estado.final = { estado: 'ganada', ganador: id, via, turno: estado.turno };
         } else {
-          estado.final = { estado: 'terminada', ganador: id, via, turno: estado.turno };
-          eventos.push(evento(estado, null, null, { tipo: 'partida-terminada', final: { ...estado.final } }));
+          // Etapa 6: pasa por terminarPartida ('ganada' → 'terminada' + 'partida-terminada', los mismos
+          // eventos de antes) para que tome la foto del turno en curso si falta (fin a media ronda).
+          estado.final = { estado: 'ganada', ganador: id, via, turno: estado.turno };
+          terminarPartida(datos, estado, eventos);
         }
       }
       // Si ya era 'ganada': medalla (suma porVictoria en puntos), el ganador no cambia.
@@ -221,8 +223,7 @@ export function revisarHumanosEliminados(datos: Datos, estado: EstadoJuego, even
   if (estado.final.estado === 'terminada') return;
   const humanos = estado.ordenJugadores.filter((id) => estado.jugadores[id]!.esHumano);
   if (humanos.length === 0 || !humanos.every((id) => estado.jugadores[id]!.eliminado)) return;
-  registrarTurno(datos, estado);
-  terminarPartida(datos, estado, eventos);
+  terminarPartida(datos, estado, eventos); // con la foto del turno si falta
 }
 
 // ---------------------------------------------------------------------------

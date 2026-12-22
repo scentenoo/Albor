@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { vecinos } from '../src/engine/hex.ts';
 import type { EstadoJuego, Hex, PrevisionCombate } from '../src/engine/types.ts';
-import { aplicar, casilla, datos, eventosDe, hexCF, motor, pintar, ponerCiudad, ponerUnidad, redondear, reglas, tableroLimpio } from './utiles/partidas.ts';
+import { aplicar, casilla, copia, datos, eventosDe, hexCF, motor, pintar, ponerCiudad, ponerUnidad, redondear, reglas, tableroLimpio } from './utiles/partidas.ts';
 import { combateEsperado, revisarAtaque } from './utiles/revisar.ts';
 
 const cb = reglas.combate;
@@ -23,7 +23,7 @@ function atacar(e: EstadoJuego, unidad: string, objetivo: Hex) {
   expect(prev).toEqual(combateEsperado(e, unidad, objetivo));
   const r = revisarAtaque(e, { tipo: 'atacar', jugador: e.jugadorActivo, unidad, objetivo });
   expect(r.problemas).toEqual([]);
-  return { prev: prev as Extract<PrevisionCombate, { posible: true }>, estado: r.estado!, eventos: r.eventos };
+  return { prev: prev as Extract<PrevisionCombate, { posible: true }>, estado: copia(r.estado!), eventos: r.eventos }; // copia: el estado del motor es SoloLectura
 }
 
 describe('fórmula y previsto = ocurrido en casos armados', () => {

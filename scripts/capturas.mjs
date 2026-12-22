@@ -72,6 +72,10 @@ const VISTAS = [
   //     (vitrina, sin ?revelar: la copia ya le da niebla 2 al jugador), vista normal del iPad y más lejos.
   { nombre: 'i-ejercito', url: '?pueblo=aveli&tamano=mediano&semilla=7&vitrina=ejercito&fps=1', ancho: 1024, alto: 768, escala: 2 },
   { nombre: 'i-ejercito-lejos', url: '?pueblo=aveli&tamano=mediano&semilla=7&vitrina=ejercito&vista=lejos&fps=1', ancho: 1024, alto: 768, escala: 2 },
+  // (j) etapa 6: pantalla final con la gráfica de la crónica a mitad de partida (?panel=fin: "Así va
+  //     la partida", solo tú y tus conocidos). La segunda cambia a Territorio y resalta el 2.º pueblo.
+  { nombre: 'j-fin', url: '?pueblo=tarqa&tamano=mediano&semilla=42&demo=mitad&panel=fin&fps=1', ancho: 1024, alto: 768, escala: 2, mirar: '.grafica' },
+  { nombre: 'j-fin-territorio', url: '?pueblo=kauri&semilla=42&demo=mitad&panel=fin&fps=1', ancho: 768, alto: 1024, escala: 2, clics: ['[data-variable="territorio"]', '.grafica-pueblo:nth-child(2)'], mirar: '.grafica' },
 ].filter((v) => soloVistas === null || soloVistas.includes(v.nombre));
 
 const NAVEGADORES = [
@@ -128,7 +132,10 @@ try {
         // Un toque en la pantalla (fracción del ancho y alto), como el dedo: abre la tarjeta de ahí.
         await pagina.mouse.click(v.ancho * v.toque[0], v.alto * v.toque[1]);
         await pagina.waitForTimeout(600);
-        if (v.mirar !== undefined) await pagina.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: 'start' }), v.mirar);
+      }
+      // Desplaza hasta un elemento (p. ej. la tarjeta de compras o la gráfica de la pantalla final).
+      if (v.mirar !== undefined) {
+        await pagina.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: 'start' }), v.mirar);
         await pagina.waitForTimeout(300);
       }
       const medidas = await pagina.evaluate(() => {

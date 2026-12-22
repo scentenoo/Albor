@@ -55,7 +55,8 @@ export function comprobarCopiaLigera(datos: Datos, inicio: Estado, semilla: numb
   const tipos = new Set<TipoAccion>();
   const problemas: string[] = [];
   // JSON ida y vuelta: el inicio queda propio de esta función (y se puede congelar sin afectar a nadie).
-  let estado = JSON.parse(JSON.stringify(inicio)) as EstadoJuego;
+  // De solo lectura (`Estado`): aplicarAccion devuelve SoloLectura<EstadoJuego> y aquí nunca se modifica a mano.
+  let estado: Estado = JSON.parse(JSON.stringify(inicio)) as EstadoJuego;
   let enEsteTurno = 0;
   let pasos = 0;
   for (; pasos < maxPasos && estado.final.estado !== 'terminada' && problemas.length < 5; pasos++) {

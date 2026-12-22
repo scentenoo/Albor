@@ -3,6 +3,7 @@
 //   y otros archivos de src/render.
 // - src/ui (y src/main.ts) además pueden importar motor.ts, rendimiento.ts (desde la etapa 3, para las
 //   tarjetas de ciudad y los precios) y src/data/index.ts (y sus .css). src/render NO importa rendimiento.ts.
+//   Etapa 6: la UI también puede importar guardado.ts y cronica.ts.
 // - Ni render ni UI cambian campos del estado: solo el motor crea estados nuevos.
 // - Ni render ni UI usan Math.random (lo decorativo se deriva de la semilla o del índice).
 import { posix } from 'node:path';
@@ -43,6 +44,8 @@ const PERMITIDOS_RENDER = ['src/engine/types', 'src/engine/hex', 'src/engine/nie
 const PERMITIDOS_UI_EXTRA = [
   'src/engine/motor', 'src/engine/rendimiento', 'src/data/index', 'src/data',
   'src/engine/diplomacia', 'src/engine/victorias', 'src/engine/eventos', 'src/engine/ai/index',
+  // Etapa 6 (types.ts, ApiGuardado/ApiCronica): guardar/cargar partida y la crónica.
+  'src/engine/guardado', 'src/engine/cronica',
 ];
 
 function importPermitido(capa: 'render' | 'ui', r: string): boolean {
@@ -241,6 +244,13 @@ describe('el revisor de render/UI detecta casos', () => {
     expect(importsProhibidos('render', R, `import { eventoVisiblePara } from '../engine/eventos.ts';`)).toHaveLength(1);
     expect(importsProhibidos('ui', U, `import { calcularCombate } from '../engine/combate.ts';`)).toHaveLength(1);
     expect(importsProhibidos('ui', U, `import { terminarTurno } from '../engine/turno.ts';`)).toHaveLength(1);
+    // Etapa 6: guardado y crónica, solo para la UI (render no).
+    const bien6 = [
+      `import { serializar, cargarPartida } from '../engine/guardado.ts';`,
+      `import { resumenCronica } from '../engine/cronica.ts';`,
+    ].join('\n');
+    expect(importsProhibidos('ui', U, bien6)).toEqual([]);
+    expect(importsProhibidos('render', R, `import { serializar } from '../engine/guardado.ts';`)).toHaveLength(1);
   });
 
   it('detecta escrituras en el estado', () => {

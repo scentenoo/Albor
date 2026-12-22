@@ -1,6 +1,6 @@
 # Contratos entre módulos
 
-**Versión de formato actual: 6** (2026-12-22, etapa 5: rivales y victorias; ver "Rivales y victorias"). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
+**Versión de formato actual: 6** (2026-12-22, etapa 5: rivales y victorias; ver "Rivales y victorias"; la etapa 6, "Pulir y crónica", no la sube). Explica `src/engine/types.ts`. Si este documento y el código no coinciden, **manda `types.ts`** y se
 corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
 
 ## Flujo
@@ -16,7 +16,7 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
                     ResultadoAccion: { ok, estado nuevo, eventos } | { ok: false, motivo }
                                        |
                                        v
-                                 EstadoJuego  --->  guardado (JSON en el navegador)
+                                 EstadoJuego  --->  guardado: serializar / cargarPartida (motor) + localStorage (UI)
                                        |
                                        v
                   render (src/render) y UI (src/ui): SOLO LEEN y dibujan
@@ -33,7 +33,8 @@ corrige este texto. Solo **arquitecto** cambia ambos, con OK del integrador.
    parámetros son `SoloLectura<EstadoJuego>`, así TypeScript marca error si alguien intenta escribir en ellos.
    **Desde el 22 dic el estado devuelto comparte partes con el de entrada** (copia ligera, ver
    "Estados que comparten partes" abajo): por eso el de entrada y el devuelto son **de solo lectura para
-   todos**, no solo para el motor.
+   todos**, no solo para el motor. Desde la etapa 6 **(I)** también el estado que devuelven `aplicarAccion` y
+   `jugarTurno` es `SoloLectura<EstadoJuego>`: tsc marca a quien intente escribirlo.
 4. **Solo las acciones cambian el estado.** La UI, la IA y las pruebas mandan `Accion`; nadie edita
    campos a mano. El render solo lee.
 
@@ -92,6 +93,8 @@ Reglas para todos (UI, render, IA, pruebas, simulador, scripts):
 | `Ciudad`, `Unidad` | Lo que hay sobre el mapa | motor | render, UI, IA |
 | `RelacionDiplomatica` | Guerra o paz por par de jugadores (`"j0\|j2"`) | motor | UI, IA |
 | `Cronica`, `RegistroTurno` | Foto por turno para las gráficas + hitos | motor | UI (crónica), simulador |
+| `ApiCronica` (`cronica.ts`) | Momentos clave y turno decisivo para la pantalla final (etapa 6) | motor | UI (crónica), pruebas |
+| `ApiGuardado`, `ResultadoCarga` (`guardado.ts`) | Estado → texto y texto → estado validado (etapa 6) | motor | UI (`ui/guardado.ts`, menú de inicio), pruebas |
 | `VictoriaLograda`, `EstadoFinal` | Medallas y si la partida sigue | motor | UI, simulador |
 | `ConfigPartida` | Semilla, tamaño, pueblos, dificultad, victorias activas | UI, simulador | motor |
 | `Accion` | Unión discriminada: lo único que cambia el estado | UI, IA, pruebas | motor |
@@ -1194,6 +1197,160 @@ sorteados, en orden sorteado. `victoriasActivas` las tres, `seguirTrasVictoria: 
 | `pueblos/*.json` | `lider { nombre, titulo }` en los 3 pueblos reales |
 | `index.ts` | junta `personalidades` en `DatosJuego` y revisa con una función los ids y los 13 factores |
 
+## Pulir y crónica (etapa 6, formato 6 sin cambio)
+
+Contrato de la etapa 6 (arquitecto, 22 dic; lo marcado **(A)** lo decidió el arquitecto en piloto automático y lo
+marcado **(I)** lo aprobó el integrador: **Samir lo revisa**, ver "Decisiones a revisar" 14). Tipos en `types.ts`,
+sección 12: `ApiGuardado`, `ResultadoCarga`, `ApiCronica`, `RazonDecisiva`.
+
+**`versionFormato` no sube (sigue en 6)** **(A)**: la forma de `EstadoJuego` no cambia. Lo nuevo es qué tipos de evento
+entran a `cronica.hitos` (contenido, no forma), funciones puras y reglas de la UI. Además no existe ningún guardado
+anterior (el guardado nace en esta etapa), así que no hay nada que migrar. Si en esta etapa alguien necesita un campo
+nuevo en el estado, se pide al arquitecto y entonces sí sube a 7.
+
+### Estados de solo lectura en los resultados (I)
+- `ResultadoAccion` (ok) y `ApiIA.jugarTurno` devuelven `estado: SoloLectura<EstadoJuego>` (antes `EstadoJuego`). Así tsc
+  marca cualquier escritura sobre un estado que comparte partes con otro (ver "Estados que comparten partes"). No cambia
+  nada al correr: es solo para el compilador (viniendo de Python: como un `Final` que sí se revisa).
+- Quien guarda "el estado actual" lo declara `SoloLectura<EstadoJuego>` (p. ej. `let estado: SoloLectura<EstadoJuego> | null`).
+  `crearPartida` sigue devolviendo `EstadoJuego` (es nuevo, de nadie más) y se puede asignar a una variable `SoloLectura`.
+- Dentro del motor, la copia que arma `aplicarAccion` sigue siendo `EstadoJuego` mutable hasta que la devuelve.
+- Pruebas que cambian un estado a mano: `const e = structuredClone(r.estado) as EstadoJuego` (copia profunda; el cast es
+  seguro justo porque es una copia nueva). Nunca un cast sin copiar.
+- Al aplicarlo, tsc da 14 errores (lista y dueños en `plan.md`, etapa 6, fila 1).
+
+### Crónica: qué se registra
+Ya existía desde la etapa 3; **no cambia** `EstadisticasJugador` (una foto por turno y por jugador, también los
+eliminados, que siguen con ceros):
+
+| Campo | Qué es | Gráfica de la crónica |
+| --- | --- | --- |
+| `poblacion` | Σ población de sus ciudades | **Población** |
+| `ciencia` | ciencia que rindió ese turno (`ultimoIngreso.ciencia`) | **Ciencia** |
+| `oro` | oro que rindió ese turno (`ultimoIngreso.oro`) | **Oro** |
+| `cultura` | cultura que rindió ese turno | (no se grafica) |
+| `tesoro` | oro guardado al cerrar | (no se grafica) |
+| `territorio` | casillas con `dueno` = él | **Territorio** |
+| `fuerzaMilitar` | Σ fuerza × vida/vidaMax de sus militares, a 1 decimal | **Fuerza militar** |
+| `ciudades`, `tecnologias`, `puntos` | conteos y puntos de Puntuación | tabla final (no se grafican) |
+
+Reglas de la foto **(A)**:
+1. Se toma al cerrar cada ronda (paso (b) del cierre, como hoy), con `turno` = el de esa ronda.
+2. **Nuevo:** si la partida pasa a `'terminada'` a media ronda (victoria con `seguirTrasVictoria: false`, humanos
+   caídos, todos eliminados), `terminarPartida` toma una última foto del turno en curso **solo si falta** (la última
+   foto no tiene ese `turno`). Hoy una victoria por Ciencia a media ronda no deja la foto de su turno. Nunca hay dos
+   fotos con el mismo `turno` (invariante nueva que prueba P). `turnos` queda en orden creciente de `turno`.
+3. Tamaño medido: un mediano de 5 IA al turno 60 tiene 60 fotos ≈ 46 000 caracteres; no se poda nada.
+
+### Hitos (`cronica.hitos`)
+Entran **todos** los eventos de estos tipos, de todos los jugadores, en el orden en que salieron (copia propia):
+`ciudad-fundada`, `ciudad-capturada`, `asentamiento-sumado`, `ciudad-especializada`, `tecnologia-completada`,
+`jugador-eliminado`, `victoria`, `partida-terminada` (como hoy) y **(A) nuevos en la etapa 6:** `guerra-declarada`,
+`paz-firmada`, `cerca-de-ganar` y `compra` **solo** con `que === 'etapa-horizonte'`. (Mediano al turno 60: ≈ 210 hitos,
+≈ 23 000 caracteres; con los nuevos, unos pocos más.) Los hitos se guardan sin filtrar por niebla: quién ve qué lo
+decide `momentosClave` al mostrarlos.
+
+### `momentosClave(datos, estado, jugador, max = 12)` (`src/engine/cronica.ts`) (A)
+1. Recorre `cronica.hitos` en orden.
+2. **Qué puede saber:** si `final.estado === 'terminada'`, todos; si no (pantalla "Así va la partida"), solo los que
+   `eventoVisiblePara(datos, estado, hito, jugador)` acepta.
+3. **Se descartan:** `ciudad-especializada`, `asentamiento-sumado`, `partida-terminada`; `tecnologia-completada` salvo
+   que sea cumbre (`datos.tecnologias[id]?.esCumbre === true`); `ciudad-fundada` salvo la **primera de cada jugador**
+   (en todo `hitos`, no solo entre los visibles).
+4. **Prioridad** (menor = más importante): 1 `victoria`; 2 `ciudad-capturada`, `jugador-eliminado`; 3 `cerca-de-ganar`,
+   `guerra-declarada`, `paz-firmada`, `compra` (etapa del Horizonte); 4 cumbre; 5 primera ciudad.
+5. Si quedan más de `max`, se queda con los `max` de menor prioridad; en empate, los más **recientes** (índice mayor).
+   El resultado vuelve en el orden original de `hitos`. `max` entero ≥ 0; `max = 0` → `[]`.
+6. Son los mismos objetos de `hitos` (solo lectura); la UI arma la frase de cada uno ("Turno 23 · Tarqa tomó Ilun").
+
+### `turnoDecisivo(estado)` (`src/engine/cronica.ts`) (A)
+"En qué turno se decidió todo" (diseño, "Después de ganar"). `null` si `final.estado === 'en-curso'`. Si no, con
+G = `final.ganador`, V = `final.via`, T = `final.turno`:
+- **V = `'puntuacion'`:** k = el menor `turno` de una foto tal que en esa foto y en **todas** las siguientes G tiene
+  `puntos` estrictamente mayores que cada otro jugador → `{ turno: k, razon: 'lider-desde' }`. Si no hay (la última foto
+  no lo tiene solo arriba, p. ej. empate desempatado), `{ turno: T, razon: 'victoria' }`.
+- **V = `'dominio'` o `'ciencia'`:** si hay en `hitos` un `cerca-de-ganar` con `quien === G` y `via === V`, el `turno` del
+  primero → `'cerca-de-ganar'`; si no, `{ turno: T, razon: 'victoria' }`.
+- Frases de la UI: `lider-desde` → "Desde el turno k, {G} no soltó el primer lugar."; `cerca-de-ganar` → "En el turno k,
+  {G} quedó cerca de ganar por {vía}."; `victoria` → "{G} ganó por {vía} en el turno T." ("Tú" / "ganaste" si G es el
+  jugador de la pantalla).
+
+### Guardado (`src/engine/guardado.ts` puro + `src/ui/guardado.ts` con `localStorage`)
+**Motor (puro, sin DOM):**
+- `serializar(estado)` = `JSON.stringify(estado)` (sin espacios). Estado igual → texto igual.
+- `cargarPartida(datos, texto) → ResultadoCarga`. **Nunca lanza.** Revisa en este orden y para en el primero que falla:
+  1. `JSON.parse` falla, o no da un objeto plano → `"La partida guardada está dañada y no se puede abrir."`
+  2. `versionFormato` no es un número entero → el mismo mensaje de dañada.
+  3. `versionFormato !== VERSION_FORMATO` → `"Esta partida es de otra versión del juego (formato {n}; ahora es {m}) y no
+     se puede abrir. Empieza una nueva."` **(A) Sin migraciones en el MVP:** un guardado viejo se rechaza con ese
+     mensaje (no hay guardados de formatos anteriores: el guardado nace con el 6).
+  4. **Forma mínima:** tiene **exactamente** las claves de `EstadoJuego` (ni más ni menos); `ordenJugadores` no vacío
+     y cada id está en `jugadores`; `jugadorActivo` está en `ordenJugadores`; `mundos` tiene al menos un mundo y en
+     cada uno `casillas.length === ancho × alto` y `niebla[id].length === casillas.length` para cada jugador;
+     `cronica.turnos` e `hitos` son arreglos → si no, mensaje de dañada.
+  5. **Ids de datos:** cada `jugador.pueblo` (y su `personalidad` si no es null), `unidad.tipo`, `casilla.terreno`,
+     `casilla.recurso`/`mejora` (si no son null), `ciudad.edificios`, `tecnologiasConocidas`, `tecnologiasAparecidas`,
+     `inspiraciones` e `investigacionActual` (si no es null) existen en `datos` (con `tiene`) → si no,
+     `"La partida guardada usa contenido que este juego ya no tiene ({id}) y no se puede abrir."` (el primer id que falte,
+     recorriendo en ese orden de campos y en el orden de iteración de las invariantes).
+  6. `ok: true` con `estado` (el objeto parseado) y `aviso` = `versionDatos !== datos.version` ?
+     `"Esta partida se guardó con otros datos del juego ({versionDatos}); algunos números pueden haber cambiado."` : `null`.
+  No revisa reglas de juego ni las invariantes 11–12 (eso lo hacen las pruebas con `tests/utiles/revisar.ts`).
+- Propiedad que prueba P: `cargarPartida(datos, serializar(e))` da `ok: true`, `aviso: null` y un estado igual a `e`
+  (`toEqual`), y seguir jugando desde él da lo mismo que desde `e` (determinismo).
+
+**UI (`src/ui/guardado.ts`, nuevo; el único archivo que toca `localStorage`)** **(A)**:
+- **Una sola ranura automática**, clave `albor:partida-auto` (todas las claves del juego empiezan con `albor:`). Sin ranura
+  manual en el MVP: no hay menú donde ponerla sin romper la pantalla limpia; si se pide después, es otra clave
+  (`albor:partida-manual`) con las mismas funciones.
+- **Cuándo se guarda:** (1) al empezar cada turno del humano (después de que jugaron los rivales y antes de que toque
+  nada); (2) al terminar la partida; (3) al esconderse la página (`visibilitychange` con `document.visibilityState ===
+  'hidden'` y `pagehide`): en el iPad cerrar Safari o cambiar de app no avisa de otra forma. Guarda el estado **actual**,
+  aunque sea a media animación del turno rival (cada estado entre acciones es válido).
+- **Partida nueva:** al confirmar pueblo, rivales y dificultad, se guarda enseguida (pisa la anterior).
+- `setItem` puede lanzar (`QuotaExceededError`, navegación privada): se atrapa con `try/catch`; un solo aviso por
+  partida "No se pudo guardar la partida en este iPad." y se sigue jugando. Nunca se rompe el juego por el guardado.
+- **Tamaño (medido):** mediano con 5 pueblos al turno 60 = **≈ 203 000 caracteres** (casillas 97 000, crónica 69 000,
+  unidades 16 000, ciudades 8 000, niebla 6 000); pequeño al 40 ≈ 90 000. Safari deja ≈ 5 MB por sitio (cuenta ≈ 2 bytes
+  por carácter → ≈ 0,4 MB por partida mediana): cabe **más de 10 veces**. **No se poda ni se comprime nada (A).** Si algún
+  día no cabe, lo primero sería guardar la niebla como texto de dígitos y las fotos de crónica como arreglos.
+- Fuera de `src/ui/guardado.ts` nadie usa `localStorage`; el estado cargado entra a `ui/partida.ts` por una función nueva
+  (p. ej. `cargar(estado)`), igual que hoy entra el de `crearPartida`.
+
+### Menú de inicio: "Seguir" (A)
+- Al abrir el juego, la UI lee `albor:partida-auto`. Si hay texto y `cargarPartida` da `ok: true` y
+  `final.estado !== 'terminada'`: antes de las tarjetas de pueblo, una tarjeta grande **"Seguir partida"** con el
+  emblema y nombre de tu pueblo, "Turno {t} de {límite}", tamaño, y abajo **"Nueva partida"** (que lleva a las 3
+  tarjetas de siempre). Si había `aviso`, se muestra al seguir.
+- Si `cargarPartida` da `ok: false`: aviso con el `motivo` y el botón "Nueva partida" (la ranura se pisa al empezar otra;
+  no se borra sola, por si se arregla con una versión nueva).
+- Si la partida guardada está `'terminada'`: no hay "Seguir"; sí un botón chico **"Ver la crónica de la última partida"**.
+- Al seguir: si `jugadorActivo` no es el humano (se guardó a media ronda), primero juegan los rivales que faltan (como al
+  terminar el turno), y recién ahí le toca al humano. Cámara centrada en la capital (o `inicio`).
+- Parámetros de la dirección `?pueblo`, `?semilla`, `?tamano`, `?vitrina`… siguen saltándose el menú y **no** guardan
+  **(A)** (son para probar y para capturas: no deben pisar la partida de Samir). `?vitrina` nunca guarda (ya era regla).
+
+### Pantalla final con crónica (`src/ui/fin.ts` y `src/ui/cronica.ts`, SVG hecho a mano, sin dependencias)
+Reemplaza al "Ver final" simple de la etapa 5. Se abre con "Ver final", sola al llegar a `'terminada'` y desde
+"Ver la crónica de la última partida". De arriba abajo:
+1. Ganador, vía y turno (como hoy) y la frase de `turnoDecisivo`.
+2. Tabla de puntos con medallas (como hoy).
+3. **Gráfica** de una variable a la vez, con 5 botones grandes: Población, Ciencia, Oro, Territorio, Fuerza militar.
+   Una línea por pueblo con su `color` (la tuya más gruesa), eje x = `turno` de las fotos, eje y de 0 al máximo de lo que
+   se dibuja (sin números negativos), 3–4 marcas en cada eje, línea vertical punteada en el turno de `turnoDecisivo`.
+   SVG con `viewBox` y ancho 100 % (se ve igual en vertical y horizontal); sin hover: tocar un pueblo de la leyenda
+   resalta su línea. Con 0 o 1 foto: "Todavía no hay turnos para graficar."
+4. **Momentos clave:** `momentosClave(..., 12)` como lista "Turno n · frase".
+5. Semilla y botones ("Ver el mapa"/"Seguir jugando" y "Nueva partida").
+- **Qué pueblos se dibujan (A):** con la partida terminada, todos; mientras sigue ("Así va la partida" tras ganar con
+  `seguirTrasVictoria`), solo tú y tus `conocidos` (como en el panel de victorias); los demás no aparecen.
+- La gráfica es una función pura que arma el SVG (`svgGrafica(series, opciones): SVGElement` o el texto del SVG) para
+  poder probar la escala sin pantalla. Mirar la crónica no cambia el estado.
+
+### Lo que NO cambia en la etapa 6
+Reglas de juego, `EstadoJuego`, acciones, eventos (solo qué tipos van a `hitos`), datos. El "ajuste fino" de D es solo
+de números en `src/data` (si cambia `datos.version`, los guardados viejos cargan con `aviso`).
+
 ## Viniendo de Python
 
 | TypeScript | Python más parecido |
@@ -1236,6 +1393,16 @@ sorteados, en orden sorteado. `victoriasActivas` las tres, `seguirTrasVictoria: 
     simulador agrega `-{dificultad}` al nombre de sus archivos si no es `dificil`; el costo de oro del Horizonte puede
     ir por tamaño (`reglasPorTamano.*.costoOroPorEtapaHorizonte`, propuesta de datos-pueblos).
 
+14. Etapa 6, lo marcado **(A)** en "Pulir y crónica" (arquitecto en piloto automático, 22 dic; Samir lo revisa):
+    el formato no sube (6); una foto final si la partida termina a media ronda; entran a los hitos guerra, paz, "cerca
+    de ganar" y etapas del Horizonte; "momentos clave" = 12 como máximo con prioridad fija; "se decidió en el turno k"
+    (líder sin soltarlo en Puntuación, "cerca de ganar" en Dominio y Ciencia); una sola ranura automática
+    (`albor:partida-auto`) sin ranura manual; se guarda al empezar tu turno, al terminar y al esconder la página; un
+    guardado de otro formato se rechaza con un mensaje (sin migraciones), uno de otros datos se carga con aviso; no se
+    poda nada (≈ 0,2 M caracteres en mediano); "Seguir partida" en el inicio; los parámetros de prueba no guardan; la
+    crónica muestra solo a tus conocidos mientras la partida sigue. **(I)** del integrador: `SoloLectura<EstadoJuego>` en
+    `ResultadoAccion` y `jugarTurno`.
+
 ## Cuándo sube `versionFormato`
 
 Solo cuando cambia la **forma de `EstadoJuego`** (lo que va al guardado): campo nuevo, quitado o con
@@ -1268,3 +1435,4 @@ otro tipo. Cambios en `DatosJuego`/`Def*` (para eso está `versionDatos`), en fi
 | 2026-12-22 | 6 (sin cambio) | `ReglasPorTamano.costoOroPorEtapaHorizonte?: number[]` (opcional): si está, reemplaza entera a `reglas.horizonte.costoOroPorEtapa` en ese tamaño; validación (enteros ≥ 1 que no bajan, largo entre `etapasHorizonte` y `horizonte.etapas.length`); la lista general solo debe alcanzar a los tamaños sin lista propia. Solo datos: no cambia el estado | Propuesta de datos-pueblos: con una sola lista, la única palanca por tamaño era la 3.ª etapa (120/200/1400 rompe la subida ordenada) (OK del integrador, (I)) | motor (`validarComprarEtapa`/`ejecutarComprarEtapa` en `victorias.ts`), datos-pueblos (`reglas.json` y validación en `src/data/index.ts`), ia-rivales (`calcularReserva` en `ai/puntaje.ts`), interfaz-arte (`ui/contenidos.ts`, `ui/progreso.ts`), pruebas-balance (`tests/datos.test.ts`, `tests/victorias.test.ts`) |
 | 2026-12-22 | 6 (sin cambio) | Sección "Estados que comparten partes": `aplicarAccion` devuelve una copia ligera (casillas por encima con `hex`/`vestigio`/`asentamiento` compartidos, niebla con `slice`, registros de crónica compartidos); el estado de entrada y el devuelto son de solo lectura para todos; quien cambie algo copia antes con `structuredClone`; el motor reemplaza (no muta) esas partes. Invariante 3 y "Quién escribe el estado" al día; comentario de `Motor.aplicarAccion` en `types.ts` (sin cambio de firma) | Motor: `aplicarAccion` copia menos (turno de IA medio 46 → 28 ms) (pedido del integrador) | todos los que leen estados: interfaz-arte, ia-rivales, pruebas-balance (prueba con `congelarTodo`), motor (no mutar partes compartidas) |
 | 2026-12-22 | 6 (sin cambio) | Cierre de la etapa 5: `?vitrina=ejercito` documentado (qué cambia en la copia: `inicio`, niebla, unidades, ciudades). Revisión sin violaciones: `src/ui`/`src/render` dentro de sus imports, motor sin `Math.random`/`Date.now`, IA con `ApiIA` exacta y azar local, `costoEtapaHorizonte` en motor, IA y UI. `types.ts` sin cambio | Revisión de cierre de la etapa 5 (pedido del integrador) | nadie (solo documenta lo hecho) |
+| 2026-12-22 | 6 (sin cambio) | Etapa 6: `ResultadoAccion` (ok) y `ApiIA.jugarTurno` devuelven `SoloLectura<EstadoJuego>` (I); comentario de `ApiIA` nombra `victorias.ts` (`costoEtapaHorizonte`); sección 12 de `types.ts`: `ApiGuardado` (`serializar`, `cargarPartida` → `ResultadoCarga`), `ApiCronica` (`turnoDecisivo`, `momentosClave`), `RazonDecisiva`; comentarios de `Cronica` y `versionFormato`. Sección "Pulir y crónica": foto final a media ronda, hitos nuevos, momentos clave, turno decisivo, validación y mensajes de carga, guardado en `localStorage` (ranura, cuándo, tamaño medido), "Seguir" en el inicio, pantalla final con gráficas SVG. Sin campo nuevo en el estado | Etapa 6 (pedido del integrador; OK (I) para `SoloLectura` y el comentario; lo demás (A), Samir lo revisa) | motor (`guardado.ts`, `cronica.ts`, hitos en `acciones/index.ts`, foto final en `terminarPartida`, `copia-ligera.ts`), ia-rivales (`ai/index.ts`, `scripts/sim.ts`), interfaz-arte (`ui/partida.ts`, `ui/guardado.ts`, `ui/cronica.ts`, `ui/fin.ts`, menú de inicio), pruebas-balance (tipos en pruebas, `reglas-render.test.ts`, guardado y crónica) |

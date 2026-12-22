@@ -11,6 +11,7 @@ import {
   casilla,
   clave,
   configPueblos,
+  copia,
   datos,
   eventosDe,
   hexCF,
@@ -44,7 +45,7 @@ function atacar(e: EstadoJuego, unidad: string, objetivo: Hex) {
   expect(prev).toEqual(combateEsperado(e, unidad, objetivo));
   const r = revisarAtaque(e, { tipo: 'atacar', jugador: e.jugadorActivo, unidad, objetivo });
   expect(r.problemas).toEqual([]);
-  return { prev: prev as Extract<PrevisionCombate, { posible: true }>, estado: r.estado! };
+  return { prev: prev as Extract<PrevisionCombate, { posible: true }>, estado: copia(r.estado!) }; // copia: el estado del motor es SoloLectura
 }
 
 describe('mover barcos: solo por agua', () => {

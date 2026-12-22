@@ -71,7 +71,7 @@ export interface Paso {
   antes: Estado;
   validas: readonly Accion[];
   accion: Accion;
-  despues: EstadoJuego;
+  despues: Estado; // SoloLectura: comparte partes con `antes` (copia ligera)
   eventos: Evento[];
   numero: number;
 }

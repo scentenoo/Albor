@@ -21,6 +21,8 @@
 // RelacionDiplomatica, Jugador.conocidos y .cercaDeGanar, acción 'avisar-guerra',
 // eventos públicos, ProgresoVia.cerca, ApiIA (decidirTurno), ApiDiplomacia,
 // ApiVictorias, ApiEventos, DefPersonalidad y reglas de diplomacia/victorias/IA.
+// Etapa 6 (2026-12-22, formato sigue en 6): ResultadoAccion y ApiIA.jugarTurno devuelven
+// SoloLectura<EstadoJuego>; ApiGuardado (serializar/cargarPartida), ApiCronica, RazonDecisiva.
 // Explicación completa y historial en docs/contratos.md.
 //
 // Este archivo SOLO declara tipos: no tiene lógica ni imports (sin DOM ni Three).
@@ -213,6 +215,7 @@ export interface EstadoJuego {
    * Versión del formato de guardado (actual: 6). Sube SOLO cuando cambia la
    * forma de EstadoJuego (lo que se guarda). Cambios en DatosJuego o en las
    * firmas de funciones no la suben (para los datos está versionDatos).
+   * cargarPartida rechaza todo guardado con otro número (sin migraciones en el MVP).
    */
   versionFormato: number;
   /** DatosJuego.version con que se creó la partida (avisar si no coincide). */
@@ -435,9 +438,16 @@ export interface RelacionDiplomatica {
 }
 
 export interface Cronica {
-  /** Una foto por turno completo (al cerrar cada ronda), en orden. */
+  /**
+   * Una foto por turno completo (al cerrar cada ronda), en orden; si la partida termina a
+   * media ronda, una última foto de ese turno. Nunca dos con el mismo `turno` (etapa 6).
+   */
   turnos: RegistroTurno[];
-  /** Momentos clave para el resumen final (capturas, victorias, cumbres…). */
+  /**
+   * Momentos clave para el resumen final, en orden. Qué tipos entran: contratos.md,
+   * "Crónica" (etapa 6 suma guerra-declarada, paz-firmada, cerca-de-ganar y la compra
+   * de una etapa del Horizonte). Son TODOS los de la partida: la UI filtra con momentosClave.
+   */
   hitos: Evento[];
 }
 
@@ -639,9 +649,13 @@ export type TipoAccion = Accion['tipo'];
 // 6. Resultados y eventos
 // -----------------------------------------------------------------------------
 
-/** Unión discriminada por `ok` (como devolver (True, estado) o (False, motivo)). */
+/**
+ * Unión discriminada por `ok` (como devolver (True, estado) o (False, motivo)).
+ * Etapa 6 (I): `estado` es SoloLectura porque comparte partes con el de entrada (copia
+ * ligera): tsc marca cualquier escritura. Quien necesite cambiarlo copia con structuredClone.
+ */
 export type ResultadoAccion =
-  | { ok: true; estado: EstadoJuego; eventos: Evento[] }
+  | { ok: true; estado: SoloLectura<EstadoJuego>; eventos: Evento[] }
   | { ok: false; motivo: string }; // motivo en español, listo para mostrar
 
 export interface EventoBase {
@@ -828,7 +842,8 @@ export interface TurnoIA {
  * - Solo usan el motor (`accionesValidas`, `aplicarAccion` sobre copias para planear,
  *   `preverCombate`, `sugerirInvestigacion`, `progresoVictorias`, `puntos`), las funciones
  *   de solo lectura de src/engine (investigacion.ts → infoTecnologia, caminos.ts,
- *   rendimiento.ts, hex.ts, diplomacia.ts) y motor.datos. Nunca editan el estado.
+ *   rendimiento.ts, hex.ts, diplomacia.ts, victorias.ts → costoEtapaHorizonte) y motor.datos.
+ *   Nunca editan el estado: lo reciben y lo devuelven como SoloLectura (etapa 6, (I)).
  * - Azar (errores en 'facil'/'normal'): un mulberry32 LOCAL sembrado con
  *   semillaIA = (estado.rng ^ Math.imul(n + 1, 0x9e3779b1) ^ Math.imul(estado.turno, 0x85ebca6b)) >>> 0,
  *   con n = índice del jugador en ordenJugadores. No toca estado.rng. Nunca Math.random ni Date.now.
@@ -850,7 +865,7 @@ export interface ApiIA {
     estado: SoloLectura<EstadoJuego>,
     jugador: IdJugador,
     opciones?: OpcionesIA,
-  ): { estado: EstadoJuego; acciones: Accion[]; eventos: Evento[] };
+  ): { estado: SoloLectura<EstadoJuego>; acciones: Accion[]; eventos: Evento[] };
 }
 
 // -----------------------------------------------------------------------------
@@ -1685,4 +1700,52 @@ export interface ApiEventos {
    * resumen). Regla exacta en contratos.md, "Eventos públicos y avisos".
    */
   eventoVisiblePara(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, evento: SoloLectura<Evento>, jugador: IdJugador): boolean;
+}
+
+// -----------------------------------------------------------------------------
+// 12. Etapa 6 (formato 6 sin cambio): crónica y guardado. Funciones puras que
+//     implementa `motor`; las usa la UI (pantalla final y menú de inicio) y las
+//     pruebas. El guardado en el navegador (localStorage) vive en src/ui; el motor
+//     solo pasa el estado a texto y lo valida al volver (sin DOM).
+// -----------------------------------------------------------------------------
+
+/**
+ * Resultado de cargarPartida (como ResultadoAccion: se mira `ok` antes de usar lo demás).
+ * `aviso`: texto en español para mostrar aunque se cargue (p. ej. datos de otra versión), o null.
+ * El estado es nuevo (sale de JSON.parse) y no comparte nada con nadie.
+ */
+export type ResultadoCarga =
+  | { ok: true; estado: SoloLectura<EstadoJuego>; aviso: string | null }
+  | { ok: false; motivo: string };
+
+/** Lo que exporta src/engine/guardado.ts. */
+export interface ApiGuardado {
+  /** JSON.stringify(estado), sin espacios. Igual estado → igual texto (mismo orden de claves). */
+  serializar(estado: SoloLectura<EstadoJuego>): string;
+  /**
+   * Lee un texto guardado y lo valida (reglas y mensajes en contratos.md, "Guardado").
+   * Nunca lanza: todo error (JSON roto, otra versionFormato, ids que no existen) es ok: false.
+   */
+  cargarPartida(datos: SoloLectura<DatosJuego>, texto: string): ResultadoCarga;
+}
+
+/** Por qué la crónica dice que la partida "se decidió" en ese turno (la UI arma la frase). */
+export type RazonDecisiva =
+  /** Victoria por Puntuación: desde ese turno el ganador fue primero sin soltarlo. */
+  | 'lider-desde'
+  /** Dominio o Ciencia: el turno en que el ganador quedó "cerca de ganar" por esa vía. */
+  | 'cerca-de-ganar'
+  /** Sin nada antes: el turno de la victoria misma. */
+  | 'victoria';
+
+/** Lo que exporta src/engine/cronica.ts. */
+export interface ApiCronica {
+  /** null mientras final.estado === 'en-curso'. Regla exacta en contratos.md, "Crónica". */
+  turnoDecisivo(estado: SoloLectura<EstadoJuego>): { turno: number; razon: RazonDecisiva } | null;
+  /**
+   * Hasta `max` (por defecto 12) hitos de cronica.hitos para la lista "Momentos clave", en orden
+   * de turno: filtrados por lo que `jugador` puede saber (todo si la partida terminó) y, si
+   * sobran, los de más prioridad. Regla exacta en contratos.md, "Crónica".
+   */
+  momentosClave(datos: SoloLectura<DatosJuego>, estado: SoloLectura<EstadoJuego>, jugador: IdJugador, max?: number): SoloLectura<Evento>[];
 }

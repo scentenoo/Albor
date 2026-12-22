@@ -197,8 +197,8 @@ function jugarRevisando(inicio: EstadoJuego, semilla: number, maxCambios: number
   return { final: copia(estado), acciones, problemas, cuenta };
 }
 
-function repetir(inicio: EstadoJuego, acciones: readonly Accion[]): EstadoJuego {
-  let e: EstadoJuego = copia(inicio);
+function repetir(inicio: EstadoJuego, acciones: readonly Accion[]): SoloLectura<EstadoJuego> {
+  let e: SoloLectura<EstadoJuego> = copia(inicio);
   for (const a of acciones) {
     const r = motor.aplicarAccion(e, a);
     if (!r.ok) throw new Error(`al repetir, rechazada: ${JSON.stringify(a)} → ${r.motivo}`);

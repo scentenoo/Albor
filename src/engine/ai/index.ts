@@ -66,7 +66,7 @@ function ataquesDesde(motor: Motor, e: SoloLectura<EstadoJuego>, yo: IdJugador, 
 
 /** Lo que decide la IA y el estado al que llega (lo comparten decidirTurno y jugarTurno). */
 interface TurnoJugado extends TurnoIA {
-  estado: EstadoJuego | null;
+  estado: SoloLectura<EstadoJuego> | null;
   eventos: Evento[];
 }
 
@@ -84,7 +84,7 @@ function jugar(motor: Motor, estado: SoloLectura<EstadoJuego>, jugador: IdJugado
   const acciones: Accion[] = [];
   const razones: { motivo: string; puntaje: number }[] = [];
   const eventos: Evento[] = [];
-  let ultimo: EstadoJuego | null = null;
+  let ultimo: SoloLectura<EstadoJuego> | null = null;
 
   let e: SoloLectura<EstadoJuego> = estado;
   let lista: Accion[] = motor.accionesValidas(e, jugador);
@@ -102,7 +102,7 @@ function jugar(motor: Motor, estado: SoloLectura<EstadoJuego>, jugador: IdJugado
       elegida = 1 + Math.floor(azar.siguiente() * Math.min(2, puntuadas.length - 1));
     }
     const orden = [elegida, ...puntuadas.map((_, i) => i).filter((i) => i !== elegida)];
-    let hecha: { p: Puntuada; estado: EstadoJuego; eventos: Evento[] } | null = null;
+    let hecha: { p: Puntuada; estado: SoloLectura<EstadoJuego>; eventos: Evento[] } | null = null;
     const descartadas: Accion[] = [];
     for (const i of orden) {
       const p = puntuadas[i]!;
@@ -186,7 +186,7 @@ export function jugarTurno(
   estado: SoloLectura<EstadoJuego>,
   jugador: IdJugador,
   opciones?: OpcionesIA,
-): { estado: EstadoJuego; acciones: Accion[]; eventos: Evento[] } {
+): { estado: SoloLectura<EstadoJuego>; acciones: Accion[]; eventos: Evento[] } {
   const t = jugar(motor, estado, jugador, opciones);
   if (t.estado === null) throw new Error('La IA no hizo ninguna acción.');
   return { estado: t.estado, acciones: t.acciones, eventos: t.eventos };

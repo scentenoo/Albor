@@ -62,7 +62,18 @@ const HITOS: readonly TipoEvento[] = [
   'jugador-eliminado',
   'victoria',
   'partida-terminada',
+  // (A) Etapa 6: diplomacia y "cerca de ganar". 'compra' va aparte (solo la etapa del Horizonte).
+  'guerra-declarada',
+  'paz-firmada',
+  'cerca-de-ganar',
 ];
+
+/** ¿Va a cronica.hitos? Las compras solo si son una etapa del Horizonte (contratos.md, "Hitos"). */
+export function esHito(ev: Evento): boolean {
+  // Dentro del `if`, TypeScript sabe que `ev` es el evento de compra y deja leer `ev.que`.
+  if (ev.tipo === 'compra') return ev.que === 'etapa-horizonte';
+  return HITOS.includes(ev.tipo);
+}
 
 // Una entrada por cada Especializacion: `satisfies Record<...>` hace que tsc avise si la unión crece
 // y aquí falta una clave (o sobra una). La lista se ordena alfabéticamente para que sea determinista.
@@ -210,7 +221,7 @@ function aplicarConCopia(datos: Datos, estado: Estado, accion: Accion, copiar: (
   revisarHumanosEliminados(datos, e, eventos);
   // Formato 4: aparición de ramas e inspiración (sus eventos van al final).
   revisarAparicionEInspiracion(datos, e, eventos);
-  for (const ev of eventos) if (HITOS.includes(ev.tipo)) e.cronica.hitos.push(structuredClone(ev));
+  for (const ev of eventos) if (esHito(ev)) e.cronica.hitos.push(structuredClone(ev));
   return { ok: true, estado: e, eventos };
 }
 

@@ -19,7 +19,7 @@ import { datos } from '../src/data/index.ts';
 import { crearMotor } from '../src/engine/motor.ts';
 import { enteroAleatorio, rngDesdeSemilla } from '../src/engine/aleatorio.ts';
 import { jugarTurno } from '../src/engine/ai/index.ts';
-import type { ConfigPartida, Dificultad, EstadoJuego, IdPueblo, TamanoMapa } from '../src/engine/types.ts';
+import type { ConfigPartida, Dificultad, EstadoJuego, IdPueblo, SoloLectura, TamanoMapa } from '../src/engine/types.ts';
 
 const MAX_ASIENTOS = 5;
 
@@ -138,7 +138,7 @@ function jugarPartida(semilla: number, mapa: TamanoMapa, dificultad: Dificultad)
     victoriasActivas: ['dominio', 'ciencia', 'puntuacion'],
     seguirTrasVictoria: false,
   };
-  let estado: EstadoJuego;
+  let estado: SoloLectura<EstadoJuego>; // solo lectura: el motor puede compartir partes entre estados
   try {
     estado = motor.crearPartida(config);
   } catch (err) {

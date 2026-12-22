@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { jugar, politicaCumbre } from './utiles/azar.ts';
 import { configPueblos, datos, motor, PUEBLOS_REALES } from './utiles/partidas.ts';
 import { indiceDeHex } from '../src/engine/hex.ts';
+import type { EstadoJuego, SoloLectura } from '../src/engine/types.ts';
 import { nivelesEsperados } from './utiles/revisar.ts';
 
 const COMPLETA = process.env['ALBOR_SIM'] === 'completa';
@@ -65,7 +66,7 @@ describe(`cumbre en 60 turnos, mediano, 1 jugador (${COMPLETA ? 'completa: semil
     expect(final.jugadores['j0']!.tecnologiasConocidas).toContain(cumbre);
     // Determinismo: las mismas acciones desde la misma semilla dan el mismo estado final.
     if (semilla === 0) {
-      let e = motor.crearPartida({ ...configPueblos(semilla, 'mediano', [pueblo]), victoriasActivas: ['puntuacion'] });
+      let e: SoloLectura<EstadoJuego> = motor.crearPartida({ ...configPueblos(semilla, 'mediano', [pueblo]), victoriasActivas: ['puntuacion'] });
       for (const a of acciones) {
         const r = motor.aplicarAccion(e, a);
         if (!r.ok) throw new Error(r.motivo);

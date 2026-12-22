@@ -138,7 +138,7 @@ export function combateEsperado(e: Estado, atacante: string, objetivo: Hex): Pre
 export function revisarAtaque(
   e: Estado,
   accion: Extract<Accion, { tipo: 'atacar' }>,
-): { problemas: string[]; estado: EstadoJuego | null; eventos: Evento[] } {
+): { problemas: string[]; estado: Estado | null; eventos: Evento[] } {
   const p: string[] = [];
   const prev = motor.preverCombate(e, accion.unidad, accion.objetivo);
   const r = motor.aplicarAccion(e, accion);

@@ -87,14 +87,28 @@ export function registrarTurno(datos: Datos, estado: EstadoJuego): void {
   estado.cronica.turnos.push({ turno: estado.turno, porJugador });
 }
 
+/**
+ * Etapa 6 (M2): la foto del turno en curso solo si falta (la última foto no tiene este `turno`).
+ * Así nunca hay dos fotos con el mismo `turno` y `turnos` queda en orden creciente.
+ */
+export function registrarTurnoSiFalta(datos: Datos, estado: EstadoJuego): void {
+  const ultima = estado.cronica.turnos[estado.cronica.turnos.length - 1];
+  if (ultima !== undefined && ultima.turno === estado.turno) return;
+  registrarTurno(datos, estado);
+}
+
 // ---------------------------------------------------------------------------
 // Fin de la partida
 // ---------------------------------------------------------------------------
 
-/** Cierra la partida (límite de turnos, o nadie queda en juego). */
+/**
+ * Cierra la partida (límite de turnos, nadie queda en juego, humanos caídos o victoria con
+ * seguirTrasVictoria = false). Etapa 6: primero la foto del turno en curso si falta (a media ronda).
+ */
 export function terminarPartida(datos: Datos, estado: EstadoJuego, eventos: Evento[]): void {
   const f = estado.final;
   if (f.estado === 'terminada') return;
+  registrarTurnoSiFalta(datos, estado);
   if (f.estado === 'ganada') {
     estado.final = { estado: 'terminada', ganador: f.ganador, via: f.via, turno: f.turno };
   } else {
@@ -131,10 +145,8 @@ export function revisarEliminados(datos: Datos, estado: EstadoJuego, eventos: Ev
     j.eliminado = true;
     eventos.push(evento(estado, id, null, { tipo: 'jugador-eliminado', eliminado: id }));
   }
-  if (estado.ordenJugadores.every((id) => estado.jugadores[id]!.eliminado)) {
-    registrarTurno(datos, estado);
-    terminarPartida(datos, estado, eventos);
-  }
+  // terminarPartida toma la foto del turno si falta.
+  if (estado.ordenJugadores.every((id) => estado.jugadores[id]!.eliminado)) terminarPartida(datos, estado, eventos);
 }
 
 // ---------------------------------------------------------------------------
